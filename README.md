@@ -2,6 +2,16 @@
 
 Jasbyte Archive는 개인용 로컬 Markdown 아카이브입니다. 브라우저에서 한 줄을 빠르게 남기고, 키워드로 다시 찾고, 관련 문서를 연결할 수 있습니다. 문서 원본은 저장소 밖에 보관합니다. 외부 AI 호출이나 자동 게시는 지원하지 않습니다.
 
+## Windows에서 더블클릭으로 실행
+
+1. 클론 안의 **`backend\JasbyteArchive.exe`**를 더블클릭하세요. 콘솔 창 없이 서버가 시작되고 기본 브라우저로 [홈](http://127.0.0.1:8000/)이 열립니다.
+2. 브라우저를 닫아도 실행기는 유지됩니다. 다시 열려면 실행 파일을 한 번 더 실행하거나 시계 옆 트레이의 Jasbyte Archive 아이콘을 더블클릭하세요. 아이콘이 안 보이면 숨겨진 아이콘을 펼치세요.
+3. 입력한 내용을 저장한 뒤 트레이 아이콘을 오른쪽 클릭하고 **종료**를 선택하세요. 개발 서버를 시작하거나 빌드를 갱신하기 전에도 종료하세요.
+
+기본 데이터 폴더는 `%USERPROFILE%\Documents\JasbyteArchiveData`입니다. 처음 실행할 때 필요한 하위 폴더를 만들고 이후에도 같은 위치를 사용합니다. 실행기에 전달된 `ARCHIVE_DATA_DIR`가 있으면 해당 기존 폴더를 우선합니다. 유효하지 않으면 실행을 중단합니다. 이전에 다른 폴더를 사용했다면 기존 데이터가 자동으로 이동하지 않습니다. PowerShell에서만 설정한 환경 변수는 탐색기에서 더블클릭할 때 전달되지 않습니다.
+
+이 실행 파일은 Windows x64용이며 .NET 10 Desktop 및 ASP.NET Core 런타임과 클론의 `backend/JasbyteArchive.slnx`, `frontend/dist`를 사용합니다. 파일은 `backend` 안에 두세요. 바탕화면에서 사용하려면 바로 가기를 만들 수 있습니다. 실행 파일은 Git에서 제외하므로 새 클론에서는 아래 준비와 실행 파일 생성이 한 번 필요합니다.
+
 ## 준비
 
 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)와 [Node.js 26 및 npm 11](https://nodejs.org/en/download)이 필요합니다. Windows x64에서 PowerShell 7.7.0, Git 2.55.0, .NET SDK 10.0.404, Node.js 26.13.1과 npm 11.20.0으로 확인했습니다. 모든 명령은 클론 루트에서 실행하세요. [global.json](global.json)이 설치된 안정판 .NET 10 SDK를 선택합니다.
@@ -21,7 +31,17 @@ npm.cmd run browser:install
 
 처음에는 패키지와 테스트용 Chromium을 내려받습니다. `npm.cmd ci`는 이 프로젝트의 기존 `node_modules`를 교체합니다. 다른 작업이 있다면 새 클론에서 시작하세요. 설치 후에는 API 키, 개인 문서, 외부 인터넷 없이 실행할 수 있습니다.
 
+### Windows 실행 파일 생성 및 갱신
+
+실행기를 종료하고 클론 루트의 PowerShell 7.4 이상에서 다음 명령을 실행하세요. [빌드 스크립트](Build-Launcher.ps1)가 .NET 잠금 파일을 확인하고 정적 화면과 Release 실행 파일을 빌드합니다.
+
+```powershell
+.\Build-Launcher.ps1
+```
+
 ## 데이터 폴더 선택
+
+이 절부터는 개발·테스트를 위해 직접 서버를 실행하는 방법입니다. 더블클릭으로 사용하는 경우에는 생략하세요.
 
 PowerShell에서 아래 두 방법 중 하나를 선택하고 같은 창에서 서버를 실행하세요. 설정을 생략하면 연결 상태만 확인할 수 있습니다. 테스트에는 새 임시 폴더를 사용하세요.
 
@@ -151,7 +171,7 @@ npm.cmd run test:e2e
 
 - xUnit은 격리한 임시 폴더와 루프백 포트에서 연결·세션·출처, 문서와 색인, 충돌 보존, 백업·복원을 검사합니다. Vitest는 잘못된 응답과 시간 초과를 확인합니다.
 - Playwright는 Chromium에서 실제 빌드 화면과 API 연결을 확인하고 외부 요청이 발생하면 실패합니다.
-- 의존성 변경 후 두 프로젝트의 `backend/*/packages.lock.json`과 루트 `package-lock.json`을 검토합니다. [xUnit v3](https://xunit.net/docs/getting-started/v3/microsoft-testing-platform)는 Microsoft.Testing.Platform에서 실행합니다.
+- 의존성 변경 후 각 프로젝트의 `backend/*/packages.lock.json`과 루트 `package-lock.json`을 검토합니다. [xUnit v3](https://xunit.net/docs/getting-started/v3/microsoft-testing-platform)는 Microsoft.Testing.Platform에서 실행합니다.
 
 ## 설정과 데이터 경계
 
@@ -169,13 +189,14 @@ npm.cmd run test:e2e
 
 | 증상 | 확인할 내용 |
 |---|---|
+| 실행기를 열어도 브라우저가 안 열림 | 트레이에 아이콘이 있으면 [홈](http://127.0.0.1:8000/)을 직접 여세요. 아이콘이 없으면 설정과 화면 빌드, .NET 런타임을 확인하세요. |
 | 포트 충돌 | 위 포트 확인 명령으로 확인한 뒤 직접 실행한 이전 서버만 종료하세요. |
 | 403 또는 연결 실패 | `localhost` 대신 위의 숫자 주소를 쓰고 API를 확인하세요. 응답을 5초 안에 받지 못하면 수동으로 다시 시도하세요. |
 | UI 빌드 누락 또는 안전하지 않은 경로 | 링크가 없는 작업 사본에서 `npm.cmd run build --workspace frontend`를 실행하세요. |
 | 잠금 파일 불일치 또는 실행 도구 누락 | 버전과 현재 폴더를 확인하고 최초 설치 절차를 다시 실행하세요. 잠금 파일을 임의로 삭제하지 마세요. |
 | Chromium 실행 파일 누락 | `npm.cmd run browser:install`을 다시 실행하세요. |
 
-[기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [백엔드 전환 결정](docs/adr/008-aspnet-core.md) · [P1 명세](specs/002-archive-data/spec.md) · [Archive MVP 명세](specs/003-archive-mvp/spec.md) · [진행 기록](docs/progress.md)
+[기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [백엔드 전환 결정](docs/adr/008-aspnet-core.md) · [P1 명세](specs/002-archive-data/spec.md) · [Archive MVP 명세](specs/003-archive-mvp/spec.md) · [Windows 실행기](specs/004-windows-launcher/spec.md) · [진행 기록](docs/progress.md)
 
 ## 문서 검색 API
 
