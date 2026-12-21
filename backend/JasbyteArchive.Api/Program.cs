@@ -2,9 +2,11 @@ using JasbyteArchive.Api;
 
 try
 {
-    var mode = LocalServer.ParseMode(args);
     LocalServer.ValidateSettings(Environment.GetEnvironmentVariable);
-    await using var app = LocalServer.Create(mode, AppContext.BaseDirectory);
+    if (args is ["restore", ..]) return RestoreCommand.Run(args);
+    var mode = LocalServer.ParseMode(args);
+    await using var app = LocalServer.Create(mode, AppContext.BaseDirectory,
+        dataDirectory: Environment.GetEnvironmentVariable("ARCHIVE_DATA_DIR"));
     app.Lifetime.ApplicationStarted.Register(() =>
         Console.WriteLine("Jasbyte Archive · http://127.0.0.1:8000"));
     await app.RunAsync();

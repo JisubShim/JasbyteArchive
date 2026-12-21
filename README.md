@@ -1,6 +1,6 @@
 # Jasbyte Archive
 
-Jasbyte Archive는 내 PC에서 Markdown 기록을 보관하고 검색하기 위한 개인 지식 아카이브입니다. 현재 **P0 기반 환경**에서는 홈을 열어 로컬 API 연결을 확인할 수 있습니다. 문서 저장·검색과 AI 연동은 아직 제공하지 않습니다.
+Jasbyte Archive는 로컬 Markdown 아카이브입니다. 현재 홈에서는 서버 연결을 확인할 수 있고, **문서 작성·수정·연결·휴지통·재색인·백업은 API로 사용**합니다. 편집 화면과 키워드 검색, AI 기능은 아직 제공하지 않습니다.
 
 ## 준비
 
@@ -58,6 +58,55 @@ Get-NetTCPConnection -State Listen -LocalPort 8000,4321
 
 두 응답은 HTTP 200과 `{"status":"ok"}`이고 두 서버는 `127.0.0.1`에서만 수신합니다. 창 A에서 Ctrl+C를 누르고 개발 화면을 새로고침하면 **연결 실패**가 표시됩니다. A의 명령을 다시 실행한 뒤 **다시 시도**를 누르세요. 상태 확인은 페이지를 열거나 직접 재시도할 때 한 번만 실행됩니다. 종료 시 창 A와 B에서 각각 Ctrl+C를 누릅니다.
 
+## 문서 API 사용하기
+
+데이터 폴더는 명시적으로 지정합니다. 비워 두면 홈과 상태 확인은 사용할 수 있고 인증된 데이터 요청은 503을 반환합니다. 첫 데이터 요청이 폴더 아래에 `vault/notes`, `trash`, `index`를 준비합니다. 백업할 때 `backups`가 추가됩니다. 일반 Markdown을 자동으로 가져오지 않습니다.
+
+**터미널 A**에서 기존 서버를 종료하고 아래 명령을 실행합니다. 예시는 테스트 전용 임시 폴더를 새로 만듭니다. 보관할 기록은 저장소 밖의 별도 로컬 폴더를 미리 만들고 매번 같은 절대 경로를 지정하세요.
+
+```powershell
+$env:ARCHIVE_DATA_DIR = [IO.Directory]::CreateTempSubdirectory('jasbyte-demo-').FullName
+dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode dev
+```
+
+**터미널 B**에서 세션을 열고 한 줄을 작성해 보세요. 제목을 생략하면 첫 비공백 줄의 최대 200자가 제목과 파일명에 사용됩니다. 민감한 내용이 있다면 별도 제목을 지정하세요.
+
+```powershell
+$origin = 'http://127.0.0.1:8000'
+$api = "$origin/api/v1"
+$session = Invoke-RestMethod "$api/session" -SessionVariable archive
+$headers = @{ Origin = $origin; 'X-CSRF-Token' = $session.csrf_token }
+$json = @{ body = '연습용 기록' } | ConvertTo-Json
+$note = Invoke-RestMethod "$api/documents" -Method Post -Headers $headers -WebSession $archive -ContentType 'application/json; charset=utf-8' -Body $json
+$note | Select-Object id, title, ai_policy, index_state
+$detail = Invoke-RestMethod "$api/documents/$($note.id)" -WebSession $archive -ResponseHeadersVariable responseHeaders
+$etag = $responseHeaders.ETag[0]
+```
+
+문서 수정과 삭제에는 직전에 읽은 ETag가 필요합니다. 다음 예시는 위에서 만든 기록의 제목만 변경하며 다른 속성을 유지합니다.
+
+```powershell
+$edit = $detail | Select-Object title, category, tags, type, status, ai_policy, related_ids, body
+$edit.title = '수정한 연습 기록'
+$updated = Invoke-RestMethod "$api/documents/$($note.id)" -Method Put -Headers ($headers + @{ 'If-Match' = $etag }) -WebSession $archive -ContentType 'application/json; charset=utf-8' -Body ($edit | ConvertTo-Json -Depth 4)
+```
+
+| 경로 | 사용 방법 |
+|---|---|
+| `GET /session` | HttpOnly·SameSite=Strict 쿠키와 CSRF 토큰을 발급합니다. 서버 재시작 후 다시 발급하세요. |
+| `GET /documents`, `GET /trash` | 기본 page=1, limit=20, 최대 100입니다. 문서 목록은 category, tag, type, status로 필터링하고 sort=updated_at 또는 title로 정렬합니다. 기본 목록은 보관 문서를 제외합니다. |
+| `POST /documents`, `GET /documents/{id}` | 생성과 상세 조회입니다. 한 줄 생성은 Inbox, inbox, knowledge, local_only로 시작합니다. 본문은 UTF-8 기준 256 KiB까지입니다. |
+| `PUT /documents/{id}`, `DELETE /documents/{id}` | 전체 수정 또는 휴지통 이동입니다. `If-Match`에는 따옴표를 포함한 단일 ETag를 보냅니다. |
+| `POST /trash/{id}/restore` | 원래 이름과 ID가 비어 있을 때 복구합니다. |
+| `GET /index/status`, `POST /index/rebuild` | 색인 상태·오류 조회와 로컬 재색인입니다. |
+| `POST /backups` | [백업과 새 폴더 복원 절차](docs/backup-and-restore.md)를 따르세요. |
+
+모든 경로에는 `/api/v1`을 붙입니다. 상태 확인과 세션 발급 외에는 세션이 필요합니다. 변경 요청은 같은 출처의 Origin과 해당 세션의 `X-CSRF-Token`을 추가합니다. 생성·수정 외 요청은 본문을 비워 둡니다. 이는 로컬 브라우저 요청 보호이며 계정 로그인 기능은 없습니다.
+
+- **외부 편집**은 기존 파일의 본문·지원 속성과 이름만 변경하세요. UUID와 필수 YAML을 보존하고 편집기를 닫은 뒤 재색인하세요. 웹과 외부 편집기에서 동시에 저장하면 마지막 확인과 파일 교체 사이에 변경이 유실될 수 있습니다.
+- **충돌**로 409가 오면 원본을 다시 읽고 비교하세요. 이름을 바꿨다면 먼저 재색인합니다. 삭제·오류 대상의 연결은 남고 제목은 숨겨집니다.
+- **저장 응답이 dirty**이면 원본은 저장됐습니다. 같은 문서를 다시 생성하지 말고 재색인하세요. 복구 전에는 목록과 변경이 제한됩니다. 503이면 저장소 경로·권한과 색인 상태를 확인하세요.
+
 ## 검증
 
 8000번과 4321번 포트를 비운 뒤 실행하세요. 브라우저 검사는 빌드한 정적 화면을 사용하며 자체 서버를 시작하고 종료합니다.
@@ -74,19 +123,19 @@ npm.cmd run build --workspace frontend
 npm.cmd run test:e2e
 ```
 
-- xUnit은 임시 루프백 포트에서 상태 응답, Host·Origin 제한과 API의 JSON 404를 검사합니다. Vitest는 잘못된 응답과 시간 초과를 확인합니다.
+- xUnit은 격리한 임시 폴더와 루프백 포트에서 연결·세션·출처, 문서와 색인, 충돌 보존, 백업·복원을 검사합니다. Vitest는 잘못된 응답과 시간 초과를 확인합니다.
 - Playwright는 Chromium에서 실제 빌드 화면과 API 연결을 확인하고 외부 요청이 발생하면 실패합니다.
 - 의존성 변경 후 두 프로젝트의 `backend/*/packages.lock.json`과 루트 `package-lock.json`을 검토합니다. [xUnit v3](https://xunit.net/docs/getting-started/v3/microsoft-testing-platform)는 Microsoft.Testing.Platform에서 실행합니다.
 
 ## 설정과 데이터 경계
 
-P0는 기본값으로 동작합니다. [설정 예시](.env.example)는 참고용이며 백엔드가 `.env` 파일을 자동으로 읽지 않습니다. 설정이 필요하면 PowerShell 프로세스 환경을 사용합니다.
+상태 확인은 기본값으로 동작합니다. [설정 예시](.env.example)는 참고용이며 백엔드가 `.env` 파일을 자동으로 읽지 않습니다. 설정이 필요하면 PowerShell 프로세스 환경을 사용합니다.
 
-| 환경 변수 | P0 동작 |
+| 환경 변수 | 동작 |
 |---|---|
 | `APP_HOST`, `APP_PORT` | 각각 `127.0.0.1`, `8000`만 허용합니다. 개발 화면은 4321번을 사용합니다. |
 | `AI_ENABLED` | `false`만 허용합니다. AI 공급자를 호출하지 않습니다. |
-| `ARCHIVE_DATA_DIR` | 예약 항목입니다. 경로가 지정돼도 접근하거나 생성하지 않습니다. |
+| `ARCHIVE_DATA_DIR` | 저장소 밖에 미리 만든 데이터 폴더의 로컬 절대 경로입니다. 상태 조회나 세션 발급만으로는 접근하지 않습니다. |
 
 정적 파일은 `frontend/dist`에서만 제공합니다. 개인 문서, 백업, DB와 키는 저장소 밖에 보관하세요. 개발 서버를 공개하거나 외부 주소에 바인딩하지 마세요.
 
@@ -100,4 +149,4 @@ P0는 기본값으로 동작합니다. [설정 예시](.env.example)는 참고�
 | 잠금 파일 불일치 또는 실행 도구 누락 | 버전과 현재 폴더를 확인하고 최초 설치 절차를 다시 실행하세요. 잠금 파일을 임의로 삭제하지 마세요. |
 | Chromium 실행 파일 누락 | `npm.cmd run browser:install`을 다시 실행하세요. |
 
-[기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [백엔드 전환 결정](docs/adr/008-aspnet-core.md) · [P1 명세 초안](specs/002-archive-data/spec.md) · [진행 기록](docs/progress.md)
+[기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [백엔드 전환 결정](docs/adr/008-aspnet-core.md) · [P1 명세](specs/002-archive-data/spec.md) · [진행 기록](docs/progress.md)

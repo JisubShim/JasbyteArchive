@@ -1,0 +1,138 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using JasbyteArchive.Api.Domain;
+using JasbyteArchive.Api.Repositories;
+using JasbyteArchive.Api.Services;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Data.Sqlite;
+
+namespace JasbyteArchive.Api.Endpoints;
+
+internal sealed class ArchiveEndpoints(string? dataDirectory)
+{
+    private const string CookieName = "jasbyte_session";
+    private readonly Dictionary<string, string> sessions = [];
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    internal void Map(WebApplication app)
+    {
+        Func<HttpContext, Task<IResult>> Handler(Operation op) => ctx => HandleAsync(ctx, op);
+        var group = app.MapGroup("/api/v1");
+        group.MapGet("/session", IssueSession);
+        group.MapGet("/documents", Handler(Operation.List));
+        group.MapPost("/documents", Handler(Operation.Create));
+        group.MapGet("/documents/{id}", Handler(Operation.Detail));
+        group.MapPut("/documents/{id}", Handler(Operation.Update));
+        group.MapDelete("/documents/{id}", Handler(Operation.Delete));
+        group.MapGet("/trash", Handler(Operation.Trash));
+        group.MapPost("/trash/{id}/restore", Handler(Operation.Restore));
+        group.MapGet("/index/status", Handler(Operation.Status));
+        group.MapPost("/index/rebuild", Handler(Operation.Rebuild));
+        group.MapPost("/backups", Handler(Operation.Backup));
+    }
+
+    private enum Operation { List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
+
+    private IResult IssueSession(HttpContext ctx)
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        string token;
+        lock (sessions)
+        {
+            var cookie = ctx.Request.Cookies[CookieName];
+            if (cookie == null || !sessions.TryGetValue(cookie, out token!))
+            {
+                if (sessions.Count >= 128) sessions.Remove(sessions.Keys.First());
+                cookie = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+                token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+                sessions.Add(cookie, token);
+                ctx.Response.Cookies.Append(CookieName, cookie,
+                    new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/api/v1" });
+            }
+        }
+        return Results.Json(new { csrf_token = token });
+    }
+
+    private bool Authorized(HttpRequest request)
+    {
+        var cookie = request.Cookies[CookieName];
+        lock (sessions)
+        {
+            if (cookie == null || !sessions.TryGetValue(cookie, out var token)) return false;
+            if (HttpMethods.IsGet(request.Method)) return true;
+            var supplied = request.Headers["X-CSRF-Token"];
+            return request.Headers.Origin.Count == 1 && supplied.Count == 1 && supplied[0] == token;
+        }
+    }
+
+    private static IResult Error(ArchiveError error) => Results.Json(
+        new { error = new { code = error.Code, message = error.Message } }, statusCode: error.Status);
+
+    private async Task<IResult> HandleAsync(HttpContext ctx, Operation operation)
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        var request = ctx.Request;
+        var token = ctx.RequestAborted;
+        try
+        {
+            if (!Authorized(request))
+                return Error(new(403, "FORBIDDEN", "세션과 요청 출처를 확인하세요."));
+            if (operation is not (Operation.List or Operation.Trash) && request.Query.Count != 0)
+                throw ArchiveError.Invalid();
+
+            var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
+            var revision = operation is Operation.Update or Operation.Delete ? ArchiveInput.Revision(request) : null;
+            Fields? fields = null;
+            if (operation is Operation.Create or Operation.Update)
+            {
+                if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limits)
+                    limits.MaxRequestBodySize = 4 * 1024 * 1024;
+                fields = await ArchiveInput.ReadAsync(request, token);
+            }
+            else if (ctx.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+                throw ArchiveError.Invalid();
+
+            await gate.WaitAsync(token);
+            try
+            {
+                var settings = new ArchiveSettings(dataDirectory);
+                settings.Initialize();
+                var service = new ArchiveService(settings);
+                object result = operation switch
+                {
+                    Operation.List => service.List(ArchiveInput.Query(request.Query, false), false),
+                    Operation.Trash => service.List(ArchiveInput.Query(request.Query, true), true),
+                    Operation.Detail => service.Detail(id),
+                    Operation.Create => service.Save(fields!, null, null, token),
+                    Operation.Update => service.Save(fields!, id, revision, token),
+                    Operation.Delete => service.Move(id, false, revision, token),
+                    Operation.Restore => service.Move(id, true, null, token),
+                    Operation.Status => service.Status(),
+                    Operation.Rebuild => service.Rebuild(),
+                    Operation.Backup => Backups.Create(settings, token),
+                    _ => throw ArchiveError.Invalid()
+                };
+                if (result is DocumentView view) ctx.Response.Headers.ETag = $"\"{view.Revision}\"";
+                return Results.Json(result, Json, statusCode: operation is Operation.Create or Operation.Backup ? 201 : 200);
+            }
+            finally { gate.Release(); }
+        }
+        catch (ArchiveError error) { return Error(error); }
+        catch (JsonException) { return Error(ArchiveError.Invalid()); }
+        catch (BadHttpRequestException error)
+        {
+            return Error(error.StatusCode == 413 ? ArchiveError.Large() : ArchiveError.Invalid());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException
+            or ArgumentException or NotSupportedException or FormatException)
+        {
+            return Error(ArchiveError.Storage());
+        }
+    }
+}

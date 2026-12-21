@@ -1,0 +1,168 @@
+using JasbyteArchive.Api.Domain;
+using JasbyteArchive.Api.Repositories;
+using Microsoft.Data.Sqlite;
+
+namespace JasbyteArchive.Api.Services;
+
+internal sealed record IndexStatus(string IndexState, int? Count, List<Issue> Issues);
+internal sealed record Related(Guid Id, string State, string? Title);
+internal sealed record DocumentView(Guid Id, string Title, string Category, string[] Tags, string Type,
+    string Status, string AiPolicy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid[] RelatedIds,
+    string Revision, string? Body, Related[]? RelatedDocuments, string? IndexState);
+
+internal sealed record Listing(int Page, int Limit, string? Category, string? Tag,
+    string? Status, string? Type, string Sort);
+
+internal sealed class ArchiveService(ArchiveSettings settings)
+{
+    private readonly MarkdownRepository files = new(settings);
+    private readonly SqliteIndex index = new(settings);
+
+    public IndexStatus Rebuild()
+    {
+        index.MarkDirty();
+        var inventory = files.Scan();
+        index.Rebuild(inventory);
+        index.MarkReady();
+        return new("ready", inventory.Entries.Values.Count(e => !e.InTrash), inventory.Issues);
+    }
+
+    public IndexStatus Status()
+    {
+        if (index.Dirty) return new("dirty", null, []);
+        if (!index.Present) return Rebuild();
+        var (count, issues) = index.Status();
+        return new("ready", count, issues);
+    }
+
+    private void RequireReady()
+    {
+        if (index.Dirty) throw ArchiveError.Dirty();
+        if (!index.Present) Rebuild();
+    }
+
+    private Inventory Scan()
+    {
+        try { return files.Scan(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArchiveError)
+        {
+            index.MarkDirty();
+            throw;
+        }
+    }
+
+    public object List(Listing query, bool trash)
+    {
+        RequireReady();
+        IEnumerable<Entry> entries = trash
+            ? Scan().Entries.Values.Where(e => e.InTrash)
+            : index.List().Where(e =>
+                (query.Status == null ? e.Note.Fields.Status != "archived" : e.Note.Fields.Status == query.Status) &&
+                (query.Category == null || e.Note.Fields.Category == query.Category) &&
+                (query.Type == null || e.Note.Fields.Type == query.Type) &&
+                (query.Tag == null || e.Note.Fields.Tags.Contains(query.Tag)));
+
+        var sorted = query.Sort == "title"
+            ? entries.OrderBy(e => e.Note.Fields.Title, StringComparer.OrdinalIgnoreCase)
+            : entries.OrderByDescending(e => e.Note.UpdatedAt);
+        var all = sorted.ThenBy(e => e.Note.Id).ToArray();
+        var offset = Math.Min(all.Length, (long)(query.Page - 1) * query.Limit);
+        return new
+        {
+            items = all.Skip((int)offset).Take(query.Limit).Select(e => View(e)).ToArray(),
+            total = all.Length, query.Page, query.Limit
+        };
+    }
+
+    public DocumentView Detail(Guid id)
+    {
+        if (!index.Dirty && !index.Present) Rebuild();
+        var inventory = Scan();
+        var entry = inventory.Find(id);
+        return View(entry, inventory, index.Dirty ? "dirty" : "ready");
+    }
+
+    private static DocumentView View(Entry entry, Inventory? inventory = null, string? state = null)
+    {
+        var note = entry.Note;
+        var f = note.Fields;
+        Related[]? links = inventory == null ? null : f.RelatedIds.Select(id =>
+        {
+            if (!inventory.Entries.TryGetValue(id, out var target) || target.InTrash)
+                return new Related(id, "unavailable", null);
+            var other = target.Note.Fields;
+            return new Related(id, other.Status == "archived" ? "archived" : "available", other.Title);
+        }).ToArray();
+        return new(note.Id, f.Title, f.Category, f.Tags, f.Type, f.Status, f.AiPolicy,
+            note.CreatedAt, note.UpdatedAt, f.RelatedIds, entry.Revision,
+            inventory == null ? null : f.Body, links, state);
+    }
+
+    private Entry Current(Inventory inventory, Guid id, string? revision)
+    {
+        var name = index.Filename(id);
+        if (inventory.Issues.Any(i => i.Id == id && i.Code == "DUPLICATE_ID"))
+            throw ArchiveError.Conflict("DUPLICATE_ID");
+        if (name != null && !inventory.Entries.ContainsKey(id))
+            throw ArchiveError.Conflict();
+        var current = inventory.Find(id);
+        if (current.Filename != name || current.Revision != revision)
+            throw ArchiveError.Conflict();
+        return current;
+    }
+
+    public DocumentView Save(Fields input, Guid? id, string? revision, CancellationToken cancellation)
+    {
+        var key = id ?? Guid.NewGuid();
+        var fields = input.Validate(key, generatingTitle: id == null);
+        RequireReady();
+        var inventory = Scan();
+        var previous = id.HasValue ? Current(inventory, key, revision) : null;
+        if (!id.HasValue && (inventory.Entries.ContainsKey(key) || inventory.Issues.Any(i => i.Id == key)))
+            throw ArchiveError.Conflict("DUPLICATE_ID");
+        foreach (var target in fields.RelatedIds.Except(previous?.Note.Fields.RelatedIds ?? []))
+            if (!inventory.Entries.TryGetValue(target, out var other) || other.InTrash ||
+                other.Note.Fields.Status == "archived")
+                throw ArchiveError.Invalid();
+
+        var now = DateTimeOffset.UtcNow;
+        var note = new Note(key, previous?.Note.CreatedAt ?? now, now, fields);
+        var (entry, state) = Commit(() => files.Save(note, previous, cancellation));
+        return View(entry, inventory, state);
+    }
+
+    public object Move(Guid id, bool restore, string? revision, CancellationToken cancellation)
+    {
+        RequireReady();
+        var inventory = Scan();
+        if (restore && inventory.Issues.Any(i => i.Id == id))
+            throw ArchiveError.Conflict("RESTORE_CONFLICT");
+        var current = restore ? inventory.Find(id, trash: true) : Current(inventory, id, revision);
+        var (_, state) = Commit(() => files.Move(current, cancellation));
+        return new { id, index_state = state };
+    }
+
+    private (Entry, string) Commit(Func<Entry> write)
+    {
+        index.MarkDirty();
+        Entry saved;
+        try { saved = write(); }
+        catch
+        {
+            index.MarkReady();
+            throw;
+        }
+
+        // 원본 확정 이후에는 요청 취소나 색인 실패로 저장 실패를 반환하지 않는다.
+        try
+        {
+            index.Update(saved);
+            index.MarkReady();
+            return (saved, "ready");
+        }
+        catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException or ArchiveError)
+        {
+            return (saved, "dirty");
+        }
+    }
+}

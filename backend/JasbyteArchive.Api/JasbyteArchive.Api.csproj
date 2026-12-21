@@ -2,4 +2,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="JasbyteArchive.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
 </Project>
