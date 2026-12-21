@@ -53,3 +53,13 @@ button:disabled { opacity:.54; cursor:default }
   .connection { padding:0 6px }
   main { margin:0; padding:22px 16px }
 }
+
+.eyebrow { color:var(--teal); letter-spacing:.17em; font-size:.73rem; font-weight:700; margin-bottom:5px }
+.entry { padding:17px 0; border-top:1px solid var(--line); display:grid; gap:7px; grid-template-columns:minmax(0,1fr) }
+.entry:first-child { border-top:none }
+.entry:last-child { padding-bottom:0 }
+.entry p { white-space:pre-wrap; color:#445b5c; font-size:.94rem }
+.note-link { font-weight:650; font-size:1.04rem }
+.note-link:hover { text-decoration:underline; color:var(--teal) }
+.badge { color:#166459; background:var(--tint); padding:2px 8px; border-radius:6px; font-size:.8rem; font-weight:550 }
+.empty { padding:26px 0; text-align:center }

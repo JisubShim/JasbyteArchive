@@ -2,13 +2,50 @@
 import Shell from '../layouts/Shell.astro';
 ---
 <Shell section="홈">
-  <h1>Jasbyte Archive</h1>
-  <div aria-live="polite" id="summary"></div>
+  <header class="row between">
+    <div><p class="eyebrow">WORKSPACE</p><h1>Jasbyte Archive</h1></div>
+    <div id="home-actions" class="row"></div>
+  </header>
+  <section class="summary panel">
+    <div><h2>전체 문서</h2><div id="summary" aria-live="polite"></div></div>
+    <svg viewBox="0 0 240 130" fill="none" stroke="#29675e" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 116H235M23 110H212" stroke="#94bdb1"/>
+      <g fill="#f9f6e8"><rect x="40" y="25" width="28" height="85" rx="4"/><rect x="69" y="10" width="26" height="100" rx="4" fill="#4a8e80"/><rect x="96" y="33" width="23" height="77" rx="4"/><rect x="120" y="19" width="19" height="91" rx="4" fill="#a2d0be"/></g>
+      <path d="M45 36h18m-18 5h18m-18 57h18m39-52h11m-11 52h11m12-68h9m-9 65h9"/>
+      <path d="M74 22h16m-16 5h16m-16 67h16m-16 5h16" stroke="#e2f3ed"/>
+      <g transform="rotate(-21 185 110)"><rect x="166" y="27" width="28" height="77" rx="4" fill="#f6d190"/><path d="M171 38h18m-18 54h18m-18 4h18"/><circle cx="180" cy="65" r="5"/></g>
+    </svg>
+  </section>
+  <div class="columns">
+    <section class="panel"><div class="row between"><h2>최근 수정</h2><a class="textlink" href="/notes/">전체 보기 →</a></div><div id="recent" aria-live="polite"></div></section>
+    <section class="panel"><div class="row between"><h2>미정리</h2><a class="textlink" href="/notes/?status=inbox">전체 보기 →</a></div><div id="inbox" aria-live="polite"></div></section>
+  </div>
 </Shell>
 <script>
-  import { api, load, byId } from '../lib/api';
+  import { api, load, byId, el } from '../lib/api';
+  import { cards, type Page } from '../lib/list';
   load(byId('summary'), async root => {
-    const state = await api<{count?:number}>('/index/status');
-    root.textContent = state.count == null ? '재색인이 필요합니다.' : '전체 문서 ' + state.count + '개';
+    const state = await api<{count?:number; issues:unknown[]}>('/index/status');
+    if (state.count == null) { root.textContent = '재색인이 필요합니다.'; return; }
+    root.replaceChildren(el('strong', state.count.toLocaleString() + '개'));
+    if (state.issues.length) root.append(el('p','색인에서 제외된 파일 ' + state.issues.length + '개', 'error'));
+    else if (!state.count) root.append(el('p','첫 문서를 작성해 보세요.'));
   });
+  for (const id of ['recent','inbox']) {
+    load(byId(id), async root => {
+      const suffix = id === 'inbox' ? '&status=inbox' : '';
+      const data = await api<Page>('/documents?limit=5&sort=updated_at' + suffix);
+      cards(root, data.items, id === 'recent' ? '최근 수정한 문서가 없습니다.' : '정리할 문서가 없습니다.');
+    });
+  }
 </script>
+<style>
+  .summary { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:28px 36px; background:#e5f2ed; border-color:#cfe4dc }
+  .summary svg { width:34%; max-width:230px }
+  .summary :global(strong) { font-size:2.15rem; letter-spacing:-.05em }
+  .summary h2 { font-size:.96rem; color:var(--teal) }
+  .columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px }
+  .columns section > div + div { margin-top:14px }
+  @media(max-width:1040px) { .columns { grid-template-columns:1fr } }
+  @media(max-width:480px) { .summary { padding:20px } }
+</style>
