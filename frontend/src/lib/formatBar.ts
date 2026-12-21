@@ -1,0 +1,38 @@
+import { format, type Format } from './format';
+
+export function bindFormatting(form: HTMLFormElement, body: HTMLTextAreaElement) {
+  const bar = form.querySelector<HTMLElement>('#formats')!;
+  function apply(kind: Format) {
+    if (body.matches(':disabled')) return;
+    const change = format(body.value, body.selectionStart, body.selectionEnd, kind);
+    body.focus({preventScroll:true});
+    body.setSelectionRange(change.from, change.to);
+    // Native text insertion preserves Ctrl+Z history in Chromium.
+    if (!document.execCommand?.('insertText', false, change.text)) {
+      body.setRangeText(change.text, change.from, change.to, 'end');
+      body.dispatchEvent(new Event('input', {bubbles:true}));
+    }
+    body.setSelectionRange(change.start, change.end);
+  }
+
+  for (const control of bar.querySelectorAll<HTMLButtonElement>('button[data-format]')) {
+    control.onmousedown = event => event.preventDefault();
+    control.onclick = () => apply(control.dataset.format as Format);
+  }
+
+  const keys: Record<string, Format> = { KeyB:'bold', KeyI:'italic', KeyK:'link', 'Shift+KeyX':'strike' };
+  form.addEventListener('keydown', event => {
+    if (event.isComposing || event.key === 'Process' || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    if (!event.shiftKey && event.code === 'KeyS') {
+      event.preventDefault();
+      if (!event.repeat && !body.matches(':disabled')) form.requestSubmit();
+      return;
+    }
+    if (event.target !== body) return;
+    const command = keys[(event.shiftKey ? 'Shift+' : '') + event.code];
+    if (command) {
+      event.preventDefault();
+      if (!event.repeat) apply(command);
+    }
+  });
+}

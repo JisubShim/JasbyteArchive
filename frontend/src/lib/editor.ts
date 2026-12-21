@@ -1,6 +1,7 @@
 import { api, reindexLink, button, byId, el, failure, RequestError } from './api';
 import { categories, detail, meta, noteLink, states, types, type Note } from './notes';
 
+import { bindFormatting } from './formatBar';
 import { picker } from './related';
 import { options } from './list';
 import { markdown } from './markdown';
@@ -12,6 +13,7 @@ export function editor() {
   const body = byId<HTMLTextAreaElement>('body');
   const message = byId('message');
 
+  bindFormatting(form, body);
   form.oninput = () => { form.dataset.dirty = 'true'; };
   window.addEventListener('beforeunload', event => {
     if (form.dataset.dirty) { event.preventDefault(); }
