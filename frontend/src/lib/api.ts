@@ -63,6 +63,7 @@ export function failure(root: HTMLElement, error: unknown, retry?: () => void) {
       : error.message
     : '서버 응답을 확인할 수 없습니다. 변경 중이었다면 다른 탭에서 저장 여부를 먼저 확인하세요.';
   root.replaceChildren(el('p', message, 'error'));
+  if (error instanceof RequestError && error.code === 'INDEX_DIRTY') root.append(reindexLink());
   if (retry) root.append(button('다시 시도', retry));
 }
 
@@ -70,4 +71,11 @@ export async function load(root: HTMLElement, render: (root: HTMLElement) => Pro
   root.textContent = '불러오는 중…';
   try { await render(root); }
   catch (error) { failure(root, error, () => load(root, render)); }
+}
+
+export function reindexLink() {
+  const a = link('설정에서 재색인 ↗', '/settings/#index', 'btn');
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
 }

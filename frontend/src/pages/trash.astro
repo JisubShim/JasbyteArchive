@@ -9,7 +9,7 @@ import Shell from '../layouts/Shell.astro';
   <div id="trash" class="stack panel" aria-live="polite"></div>
 </Shell>
 <script>
-  import { byId, load, el, button, api, failure, RequestError } from '../lib/api';
+  import { byId, reindexLink, load, el, button, api, failure, RequestError } from '../lib/api';
   import { pager, type Page } from '../lib/list';
   import { meta, noteLink } from '../lib/notes';
 
@@ -28,7 +28,7 @@ import Shell from '../layouts/Shell.astro';
           try {
             const result = await api<{index_state:string}>('/trash/' + note.id + '/restore', {method:'POST'});
             if (result.index_state === 'dirty') {
-              message.replaceChildren('복구되었습니다. 재색인이 필요합니다. ', noteLink(note.id, '문서 열기'));
+              message.replaceChildren('복구되었습니다. 재색인이 필요합니다. ', noteLink(note.id, '문서 열기'), reindexLink());
             } else location.replace('/notes/view/?id=' + note.id);
           } catch (error) {
             failure(message, error);

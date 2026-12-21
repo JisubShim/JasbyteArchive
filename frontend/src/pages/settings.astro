@@ -1,0 +1,56 @@
+---
+import Shell from '../layouts/Shell.astro';
+---
+<Shell section="설정">
+  <header class="row between"><h1>설정</h1><span class="badge">AI 꺼짐</span></header>
+  <section id="index" class="stack panel">
+    <h2>검색 색인</h2>
+    <div id="state" aria-live="polite" class="stack"></div>
+    <div><button id="rebuild" class="primary">재색인</button></div>
+    <details>
+      <summary>Obsidian에서 편집하기</summary>
+      <p>데이터 폴더의 vault를 열고 notes 안의 기존 문서만 편집하세요. 파일의 ID와 YAML 구조를 유지하세요. 앱과 동시에 저장하지 마세요. 본문이나 파일명을 바꾸면 여기서 재색인을 실행하세요.</p>
+    </details>
+  </section>
+</Shell>
+<script>
+  import { api, byId, el, failure } from '../lib/api';
+  interface State {
+    index_state: string;
+    count?: number;
+    issues: {code:string; filename:string}[];
+  }
+  const state = byId('state');
+  const rebuild = byId<HTMLButtonElement>('rebuild');
+  const reasons: Record<string,string> = {
+    DUPLICATE_ID:'중복 ID', INVALID_DOCUMENT:'문서 형식 오류', TRASH_ID_MISMATCH:'휴지통 ID 불일치',
+  };
+  async function inspect(refresh = false) {
+    rebuild.disabled = true;
+    state.textContent = refresh ? '원본 확인 및 재색인 중…' : '상태 확인 중…';
+    try {
+      const data = await api<State>(refresh ? '/index/rebuild' : '/index/status', refresh ? { method:'POST' } : {});
+      if (data.index_state === 'dirty') {
+        state.textContent = '색인이 최신 상태가 아닙니다. 재색인을 실행하세요.';
+        return;
+      }
+      state.textContent = (refresh ? '재색인 완료 · ' : '') + '정상 문서 ' + data.count + '개';
+      if (data.issues.length) {
+        state.append(el('p', '제외된 파일 ' + data.issues.length + '개', 'error'));
+        const list = el('ul');
+        for (const issue of data.issues)
+          list.append(el('li', issue.filename + ' · ' + (reasons[issue.code] ?? issue.code)));
+        state.append(list);
+      }
+    } catch (error) {
+      failure(state, error, () => inspect());
+      if (refresh) state.prepend('재색인을 완료하지 못했습니다. 접근 권한과 원본 폴더를 확인하세요.');
+    } finally { rebuild.disabled = false; }
+  }
+  rebuild.onclick = () => inspect(true);
+  inspect();
+</script>
+<style>
+  summary { cursor:pointer; color:var(--teal); font-weight:600 }
+  details p { margin-top:10px }
+</style>

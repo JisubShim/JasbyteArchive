@@ -22,13 +22,13 @@ import Shell from '../layouts/Shell.astro';
   </div>
 </Shell>
 <script>
-  import { api, load, byId, el } from '../lib/api';
+  import { api, load, byId, el, reindexLink } from '../lib/api';
   import { cards, type Page } from '../lib/list';
   load(byId('summary'), async root => {
     const state = await api<{count?:number; issues:unknown[]}>('/index/status');
-    if (state.count == null) { root.textContent = '재색인이 필요합니다.'; return; }
+    if (state.count == null) { root.replaceChildren('재색인이 필요합니다. ', reindexLink()); return; }
     root.replaceChildren(el('strong', state.count.toLocaleString() + '개'));
-    if (state.issues.length) root.append(el('p','색인에서 제외된 파일 ' + state.issues.length + '개', 'error'));
+    if (state.issues.length) root.append(el('p','색인에서 제외된 파일 ' + state.issues.length + '개', 'error'), reindexLink());
     else if (!state.count) root.append(el('p','첫 문서를 작성해 보세요.'));
   });
   for (const id of ['recent','inbox']) {

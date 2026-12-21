@@ -1,4 +1,4 @@
-import { api, button, byId, el, failure, RequestError } from './api';
+import { api, reindexLink, button, byId, el, failure, RequestError } from './api';
 import { categories, detail, noteLink, states, types, type Note } from './notes';
 
 import { picker } from './related';
@@ -133,7 +133,7 @@ export function editor() {
       delete form.dataset.dirty;
       if (result.index_state === 'dirty') {
         message.replaceChildren(el('p','저장되었습니다. 검색하려면 재색인이 필요합니다.'),
-          noteLink(result.id, '저장한 문서 열기'));
+          noteLink(result.id, '저장한 문서 열기'), reindexLink());
       } else location.replace('/notes/view/?id=' + result.id);
     } catch (error) {
       fields.disabled = false;

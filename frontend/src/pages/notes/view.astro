@@ -5,7 +5,7 @@ import Shell from '../../layouts/Shell.astro';
   <article id="document" class="stack reading" aria-live="polite"></article>
 </Shell>
 <script>
-  import { api, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
+  import { api, reindexLink, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
   import { detail, meta } from '../../lib/notes';
   import { relatedSection } from '../../lib/related';
   import { markdown } from '../../lib/markdown';
@@ -28,7 +28,7 @@ import Shell from '../../layouts/Shell.astro';
           method:'DELETE', headers:{'If-Match':current.etag},
         });
         if (moved.index_state === 'dirty') {
-          root.replaceChildren(el('p','휴지통으로 이동했습니다. 재색인이 필요합니다.'));
+          root.replaceChildren(el('p','휴지통으로 이동했습니다. 재색인이 필요합니다.'), reindexLink());
         } else location.replace('/trash/');
       } catch (error) {
         failure(result, error);
@@ -65,6 +65,6 @@ import Shell from '../../layouts/Shell.astro';
     const content = el('div', '', 'markdown');
     markdown(content, note.body, outline);
     root.replaceChildren(el('h1', note.title), info, actions, result, outline, content, relatedSection(note));
-    if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'));
+    if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'), reindexLink());
   });
 </script>
