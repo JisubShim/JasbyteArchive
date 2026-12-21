@@ -27,3 +27,26 @@ test('quick capture retains input on failure and never replays an uncertain or d
   await expect(save).toBeDisabled();
   expect(calls).toBe(3);
 });
+
+test('editing a category preserves source line endings, title and tag boundaries', async ({page}) => {
+  const original = { id:'test', title:'첫 줄\n두 번째', body:'첫 줄\r\n끝', tags:['태그\n하나'],
+    type:'knowledge', category:'Inbox', status:'inbox', ai_policy:'local_only',
+    related_ids:[], related_documents:[] };
+  await page.route('**/api/v1/documents/test', route => {
+    if (route.request().method() === 'PUT') return route.fulfill({
+      status:409, json:{error:{code:'REVISION_CONFLICT',message:'원본 변경'}},
+    });
+    return route.fulfill({ headers:{ETag:'"first"'}, json:original });
+  });
+  await page.goto('/notes/edit/?id=test');
+  await page.locator('#category').selectOption('Ideas');
+  const sent = page.waitForRequest(req => req.method() === 'PUT');
+  await page.locator('#save').click();
+  const update = await sent;
+  expect(update.headers()['if-match']).toBe('"first"');
+  expect(update.postDataJSON()).toMatchObject({
+    category:'Ideas', title:original.title, body:original.body, tags:original.tags,
+  });
+  await expect(page.locator('.comparison pre')).toHaveCount(2);
+  await expect(page.locator('#category')).toHaveValue('Ideas');
+});

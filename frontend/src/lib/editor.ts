@@ -1,5 +1,5 @@
 import { api, reindexLink, button, byId, el, failure, RequestError } from './api';
-import { categories, detail, noteLink, states, types, type Note } from './notes';
+import { categories, detail, meta, noteLink, states, types, type Note } from './notes';
 
 import { picker } from './related';
 import { options } from './list';
@@ -32,6 +32,7 @@ export function editor() {
   options(category, categories);
   options(type, types);
   options(status, Object.keys(states), states);
+  let original: { title:string; body:string; tags:string } | undefined;
   let connections: () => string[];
   let current: Awaited<ReturnType<typeof detail>> | undefined;
 
@@ -67,6 +68,8 @@ export function editor() {
       status.value = note.status;
       ai.value = note.ai_policy;
       tags.value = note.tags.join('\n');
+      // HTML controls normalize line endings. Preserve untouched source fields verbatim.
+      original = { title:title.value, body:body.value, tags:tags.value };
       byId<HTMLAnchorElement>('cancel').href = '/notes/view/?id=' + note.id;
       message.textContent = '';
       if (archiving) {
@@ -95,7 +98,19 @@ export function editor() {
     panel.append(el('h2', '최신 원본과 비교'), '위의 입력을 복사한 뒤 최신 버전에서 편집하세요.');
     try {
       const latest = await detail(id!);
-      panel.append(el('pre', JSON.stringify(latest.note, null, 2), 'scroll'),
+      const note = latest.note;
+      const comparison = el('div', '', 'comparison');
+      const text = (label: string, title: string, body: string) => {
+        const column = el('div', '', 'stack');
+        column.append(el('h3', label), el('strong', title), el('pre', body));
+        return column;
+      };
+      comparison.append(text('내 입력', title.value, body.value), text('최신 원본', note.title, note.body));
+      const properties = meta(note);
+      properties.append(note.type, note.ai_policy === 'local_only' ? '외부 전송 금지' : '외부 전송 허용');
+      const links = note.related_documents.map(target => target.title ?? '이용할 수 없는 문서');
+      panel.append(comparison, el('h3','최신 원본 속성'), properties,
+        el('p', links.length ? '관련 문서 · ' + links.join(', ') : '관련 문서 없음', 'muted'),
         button('최신 버전에서 다시 편집', () => {
           if (!confirm('현재 입력을 버리고 최신 버전을 불러올까요?')) return;
           delete form.dataset.dirty;
@@ -115,11 +130,14 @@ export function editor() {
       body.focus();
       return;
     }
+    const saved = current?.note;
     const input = {
-      body: body.value, title: title.value.trim() || undefined,
+      body: saved && body.value === original?.body ? saved.body : body.value,
+      title: saved && title.value === original?.title ? saved.title : title.value.trim() || undefined,
       ...quick ? {} : {
         category: category.value, type: type.value, status: status.value, ai_policy: ai.value,
-        tags: tags.value.split('\n').map(t => t.trim()).filter(Boolean),
+        tags: saved && tags.value === original?.tags
+          ? saved.tags : tags.value.split('\n').map(t => t.trim()).filter(Boolean),
         related_ids: connections(),
       },
     };

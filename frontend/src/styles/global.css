@@ -63,3 +63,7 @@ button:disabled { opacity:.54; cursor:default }
 .note-link:hover { text-decoration:underline; color:var(--teal) }
 .badge { color:#166459; background:var(--tint); padding:2px 8px; border-radius:6px; font-size:.8rem; font-weight:550 }
 .empty { padding:26px 0; text-align:center }
+
+.comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:16px }
+.comparison > div { align-content:start }
+.comparison pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:26rem; overflow:auto; padding:14px; background:#f1f6f4; border-radius:8px; font-size:.92rem }
