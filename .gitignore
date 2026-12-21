@@ -1,0 +1,62 @@
+# Local environment and private keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Keep live data outside the repository, even with these safeguards.
+JasbyteArchiveData/
+KnowledgeOSData/
+vault/
+.obsidian/
+/index/
+/trash/
+backups/
+logs/
+*.log
+*.log.*
+
+# SQLite databases, journals, WAL and shared memory
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Python / FastAPI
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node / Astro
+node_modules/
+.astro/
+dist/
+*.tsbuildinfo
+
+# Tests and browser artifacts
+coverage/
+playwright-report/
+blob-report/
+test-results/
+**/playwright/.cache/
+**/playwright/.auth/
+
+# Local tools and OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
