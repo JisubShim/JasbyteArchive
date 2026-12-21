@@ -1,0 +1,246 @@
+# Jasbyte Archive 사용 및 개발 안내
+
+## Windows에서 더블클릭으로 실행
+
+1. 클론 안의 **`backend\JasbyteArchive.exe`**를 더블클릭하세요. 콘솔 창 없이 서버가 시작되고 기본 브라우저로 [홈](http://127.0.0.1:8000/)이 열립니다.
+2. 브라우저를 닫아도 실행기는 유지됩니다. 다시 열려면 실행 파일을 한 번 더 실행하거나 시계 옆 트레이의 Jasbyte Archive 아이콘을 더블클릭하세요. 아이콘이 안 보이면 숨겨진 아이콘을 펼치세요.
+3. 입력한 내용을 저장한 뒤 트레이 아이콘을 오른쪽 클릭하고 **종료**를 선택하세요. 개발 서버를 시작하거나 빌드를 갱신하기 전에도 종료하세요.
+
+기본 데이터 폴더는 `%USERPROFILE%\Documents\JasbyteArchiveData`입니다. 처음 실행할 때 필요한 하위 폴더를 만들고 이후에도 같은 위치를 사용합니다. 실행기에 전달된 `ARCHIVE_DATA_DIR`가 있으면 해당 기존 폴더를 우선합니다. 유효하지 않으면 실행을 중단합니다. 이전에 다른 폴더를 사용했다면 기존 데이터가 자동으로 이동하지 않습니다. PowerShell에서만 설정한 환경 변수는 탐색기에서 더블클릭할 때 전달되지 않습니다.
+
+이 실행 파일은 Windows x64용이며 .NET 10 Desktop 및 ASP.NET Core 런타임과 클론의 `backend/JasbyteArchive.slnx`, `frontend/dist`를 사용합니다. 파일은 `backend` 안에 두세요. 바탕화면에서 사용하려면 바로 가기를 만들 수 있습니다. 실행 파일은 Git에서 제외하므로 새 클론에서는 아래 준비와 실행 파일 생성이 한 번 필요합니다.
+
+## 준비
+
+[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)와 [Node.js 26 및 npm 11](https://nodejs.org/en/download)이 필요합니다. Windows x64에서 PowerShell 7.7.0, Git 2.55.0, .NET SDK 10.0.404, Node.js 26.13.1과 npm 11.20.0으로 확인했습니다. 모든 명령은 클론 루트에서 실행하세요. [global.json](../global.json)이 설치된 안정판 .NET 10 SDK를 선택합니다.
+
+### 처음 설치하거나 기존 백엔드에서 전환할 때
+
+기존 클론에서도 `package-lock.json`이 바뀌었다면 `npm.cmd ci`를 다시 실행하세요. Markdown 미리보기는 [Marked](https://marked.js.org/)의 토큰에서 허용한 요소만 생성합니다.
+
+```powershell
+dotnet --version
+node --version
+npm.cmd --version
+dotnet restore backend/JasbyteArchive.slnx --locked-mode
+npm.cmd ci
+npm.cmd run browser:install
+```
+
+처음에는 패키지와 테스트용 Chromium을 내려받습니다. `npm.cmd ci`는 이 프로젝트의 기존 `node_modules`를 교체합니다. 다른 작업이 있다면 새 클론에서 시작하세요. 설치 후에는 API 키, 개인 문서, 외부 인터넷 없이 실행할 수 있습니다.
+
+### Windows 실행 파일 생성 및 갱신
+
+실행기를 종료하고 클론 루트의 PowerShell 7.4 이상에서 다음 명령을 실행하세요. [빌드 스크립트](../Build-Launcher.ps1)가 .NET 잠금 파일을 확인하고 정적 화면과 Release 실행 파일을 빌드합니다.
+
+```powershell
+.\Build-Launcher.ps1
+```
+
+## 데이터 폴더 선택
+
+이 절부터는 개발·테스트를 위해 직접 서버를 실행하는 방법입니다. 더블클릭으로 사용하는 경우에는 생략하세요.
+
+PowerShell에서 아래 두 방법 중 하나를 선택하고 같은 창에서 서버를 실행하세요. 설정을 생략하면 연결 상태만 확인할 수 있습니다. 테스트에는 새 임시 폴더를 사용하세요.
+
+```powershell
+$env:ARCHIVE_DATA_DIR = [IO.Directory]::CreateTempSubdirectory('jasbyte-demo-').FullName
+```
+
+계속 보관할 때는 저장소 밖에 전용 로컬 폴더를 미리 만들고 매번 **같은 경로**를 입력하세요. 기존 Obsidian 보관함을 직접 지정하지 마세요. 아래 명령은 이번 PowerShell 세션에만 적용됩니다.
+
+```powershell
+$env:ARCHIVE_DATA_DIR = Read-Host '전용 데이터 폴더의 절대 경로'
+```
+
+## 빌드한 화면 열기
+
+```powershell
+$env:ASTRO_TELEMETRY_DISABLED = '1'
+npm.cmd run build --workspace frontend
+dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode built
+```
+
+[홈 열기](http://127.0.0.1:8000/)에서 **연결됨**을 확인합니다. ASP.NET Core 서버 하나가 UI와 API를 함께 제공합니다. 정적 화면이 바뀌지 않았다면 다음부터는 마지막 명령만 실행하세요. 종료할 때는 해당 터미널에서 **Ctrl+C**를 누릅니다.
+
+## 첫 기록부터 복구까지
+
+1. 홈이나 공통 메뉴에서 **빠른 기록**을 열고 한 줄을 저장하세요. 제목을 생략하면 첫 비공백 줄로 파일명을 만듭니다. 민감한 내용이 있다면 별도 제목을 입력하세요.
+2. **검색**에서 한글 일부나 `C#` 같은 단어를 입력하세요. 여러 단어를 모두 포함한 문서가 먼저 나옵니다. **아카이브**에서는 검색어 없이 분류·태그·상태·유형으로도 찾을 수 있습니다.
+3. 문서를 열어 **편집**에서 속성을 바꾸거나 다른 문서를 제목으로 찾아 연결하세요. **미리보기**에서 코드와 표를 확인한 뒤 저장하세요. 원격 이미지는 대체 텍스트만 표시합니다.
+4. **보관**한 문서는 상태 필터에서 찾습니다. **휴지통으로 이동**한 문서는 휴지통에서 복구합니다. **Markdown 내보내기**는 YAML과 연결 ID를 포함하므로 공개 전에 내려받은 파일을 검토하세요.
+5. **설정**에서 [외부 편집 후 재색인](#obsidian에서-기존-문서-편집하기)과 [백업·복원](backup-and-restore.md)을 확인하세요. 백업은 꺼내 쓸 수 있도록 별도 장치에도 안전하게 보관하세요.
+
+저장 응답을 받지 못했다면 현재 화면을 유지한 채 다른 탭에서 최근 문서를 먼저 확인하세요. 브라우저를 닫으면 저장하지 않은 입력은 사라집니다.
+
+## Markdown 편집기
+
+빠른 기록과 새 문서·편집 화면에서 본문을 선택하고 서식 버튼을 누르세요. **H1·H2·H3**는 현재 줄의 제목 수준을 바꿉니다. 여러 줄을 선택해 인용, 글머리 목록, 번호 목록을 넣을 수도 있습니다. 코드 블록에 언어를 지정하려면 여는 백틱 뒤에 `csharp`처럼 언어 이름을 적으세요.
+
+| 동작 | Windows 단축키 |
+|---|---|
+| 굵게 | Ctrl+B |
+| 기울임 | Ctrl+I |
+| 취소선 | Ctrl+Shift+X |
+| 링크 | Ctrl+K |
+| 이미지 붙여넣기 | Ctrl+V |
+| 저장 | Ctrl+S |
+
+이미 입력한 글자를 선택한 뒤 링크를 누르면 주소 부분이 선택됩니다. 주소를 붙여넣으면 됩니다. 서식 단축키는 본문에서, 저장은 편집 폼에서 작동합니다. 저장하기 전에 화면을 닫으면 입력이 사라질 수 있습니다.
+
+넓은 창에서는 **나란히**로 원문과 미리보기를 비교하고 **작성**이나 **미리보기**로 한쪽을 넓게 볼 수 있습니다. 창 너비가 1024px 미만이면 작성과 미리보기를 전환하세요. 문서 속성은 본문 아래에 있으며 빠른 기록에서는 **상세 설정**을 눌러 펼칩니다.
+
+### 이미지 붙여넣기
+
+1. Windows에서 **Win+Shift+S**로 캡처하거나 이미지를 복사하세요.
+2. 본문에서 원하는 위치를 클릭하고 **Ctrl+V**를 누르세요. 선택한 글자가 있다면 이미지로 바뀝니다. 미리보기에서 확인하고 대괄호 안의 ‘이미지’를 설명으로 바꿀 수 있습니다.
+3. **Ctrl+S**로 저장하세요. 저장 전에 실행 취소하거나 경로를 지우면 해당 파일을 저장하지 않습니다.
+
+클립보드의 PNG·JPEG·WebP 한 장을 PNG로 변환합니다. 변환 전후 각각 최대 8 MiB, 가로·세로 각각 최대 8192px, 전체 16,777,216픽셀까지 지원합니다. 이미지 주소만 복사하면 텍스트로 붙습니다. 외부 이미지와 HTML은 자동으로 불러오지 않습니다.
+
+이미지는 문서 저장 시 `vault/jasbyte-images/`에 먼저 기록합니다. 문서 저장이 실패하거나 나중에 링크를 지워도 이미 기록된 파일은 유지되며 [백업](backup-and-restore.md)에 포함됩니다. Markdown 한 개를 다운로드하면 이미지 경로만 들어갑니다. 다른 도구로 옮길 때는 `vault/notes/`와 `vault/jasbyte-images/`를 함께 복사하세요.
+
+## 개발 모드
+
+빌드 없이 작업할 수 있습니다. 실행 중인 빌드 서버를 먼저 종료하고 PowerShell 창 두 개를 엽니다.
+
+**창 A · API** — 데이터 폴더를 선택한 창에서 실행하세요.
+
+```powershell
+dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode dev
+```
+
+**창 B · Astro**
+
+```powershell
+$env:ASTRO_TELEMETRY_DISABLED = '1'
+npm.cmd run dev --workspace frontend
+```
+
+[개발 화면](http://127.0.0.1:4321/)을 엽니다. 브라우저는 상대 주소 `/api/v1/health`를 요청하고 Astro가 같은 경로로 API에 전달합니다. 새 터미널에서 다음 명령으로 직접 요청과 프록시 응답을 비교할 수 있습니다.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
+Invoke-RestMethod http://127.0.0.1:4321/api/v1/health
+Get-NetTCPConnection -State Listen -LocalPort 8000,4321
+```
+
+두 응답은 HTTP 200과 `{"status":"ok"}`이고 두 서버는 `127.0.0.1`에서만 수신합니다. 창 A에서 Ctrl+C를 누르고 개발 화면을 새로고침하면 **연결 실패**가 표시됩니다. A의 명령을 다시 실행한 뒤 **다시 시도**를 누르세요. 상태 확인은 페이지를 열거나 직접 재시도할 때 한 번만 실행됩니다. 종료 시 창 A와 B에서 각각 Ctrl+C를 누릅니다.
+
+## 문서 API 사용하기
+
+데이터 폴더는 명시적으로 지정합니다. 비워 두면 홈과 상태 확인은 사용할 수 있고 인증된 데이터 요청은 503을 반환합니다. 첫 데이터 요청이 폴더 아래에 `vault/notes`, `trash`, `index`를 준비합니다. 백업할 때 `backups`가 추가됩니다. 일반 Markdown을 자동으로 가져오지 않습니다.
+
+**터미널 A**에서 기존 서버를 종료하고 아래 명령을 실행합니다. 예시는 테스트 전용 임시 폴더를 새로 만듭니다. 보관할 기록은 저장소 밖의 별도 로컬 폴더를 미리 만들고 매번 같은 절대 경로를 지정하세요.
+
+```powershell
+$env:ARCHIVE_DATA_DIR = [IO.Directory]::CreateTempSubdirectory('jasbyte-demo-').FullName
+dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode dev
+```
+
+**터미널 B**에서 세션을 열고 한 줄을 작성해 보세요. 제목을 생략하면 첫 비공백 줄의 최대 200자가 제목과 파일명에 사용됩니다. 민감한 내용이 있다면 별도 제목을 지정하세요.
+
+```powershell
+$origin = 'http://127.0.0.1:8000'
+$api = "$origin/api/v1"
+$session = Invoke-RestMethod "$api/session" -SessionVariable archive
+$headers = @{ Origin = $origin; 'X-CSRF-Token' = $session.csrf_token }
+$json = @{ body = '연습용 기록' } | ConvertTo-Json
+$note = Invoke-RestMethod "$api/documents" -Method Post -Headers $headers -WebSession $archive -ContentType 'application/json; charset=utf-8' -Body $json
+$note | Select-Object id, title, ai_policy, index_state
+$detail = Invoke-RestMethod "$api/documents/$($note.id)" -WebSession $archive -ResponseHeadersVariable responseHeaders
+$etag = $responseHeaders.ETag[0]
+```
+
+문서 수정과 삭제에는 직전에 읽은 ETag가 필요합니다. 다음 예시는 위에서 만든 기록의 제목만 변경하며 다른 속성을 유지합니다.
+
+```powershell
+$edit = $detail | Select-Object title, category, tags, type, status, ai_policy, related_ids, body
+$edit.title = '수정한 연습 기록'
+$updated = Invoke-RestMethod "$api/documents/$($note.id)" -Method Put -Headers ($headers + @{ 'If-Match' = $etag }) -WebSession $archive -ContentType 'application/json; charset=utf-8' -Body ($edit | ConvertTo-Json -Depth 4)
+```
+
+| 경로 | 사용 방법 |
+|---|---|
+| `GET /session` | HttpOnly·SameSite=Strict 쿠키와 CSRF 토큰을 발급합니다. 서버 재시작 후 다시 발급하세요. |
+| `GET /documents`, `GET /trash` | 기본 page=1, limit=20, 최대 100입니다. 문서 목록은 category, tag, type, status로 필터링하고 sort=updated_at 또는 title로 정렬합니다. 기본 목록은 보관 문서를 제외합니다. |
+| `POST /documents`, `GET /documents/{id}` | 생성과 상세 조회입니다. 한 줄 생성은 Inbox, inbox, knowledge, local_only로 시작합니다. 본문은 UTF-8 기준 256 KiB까지입니다. |
+| `PUT /documents/{id}`, `DELETE /documents/{id}` | 전체 수정 또는 휴지통 이동입니다. `If-Match`에는 따옴표를 포함한 단일 ETag를 보냅니다. |
+| `POST /trash/{id}/restore` | 원래 이름과 ID가 비어 있을 때 복구합니다. |
+| `GET /index/status`, `POST /index/rebuild` | 색인 상태·오류 조회와 로컬 재색인입니다. |
+| `GET /search` | [검색 API](#문서-검색-api)로 제목·본문·태그를 검색합니다. |
+| `GET /documents/{id}/export` | [다운로드 API](#markdown-다운로드-api)에 검토한 버전의 `If-Match`를 보냅니다. |
+| `PUT /images/{id}` | 세션·Origin·CSRF와 Content-Length가 포함된 `image/png`를 전송합니다. 새 UUID 또는 동일 바이트 재시도는 204, 충돌은 409, 크기 초과는 413, 형식 오류는 422입니다. |
+| `GET /images/{id}` | 세션이 필요합니다. 성공하면 PNG를 반환하고 파일이 없으면 404입니다. |
+| `POST /backups` | [백업과 새 폴더 복원 절차](backup-and-restore.md)를 따르세요. |
+
+모든 경로에는 `/api/v1`을 붙입니다. 상태 확인과 세션 발급 외에는 세션이 필요합니다. 변경 요청은 같은 출처의 Origin과 해당 세션의 `X-CSRF-Token`을 추가합니다. 생성·수정 외 요청은 본문을 비워 둡니다. 이는 로컬 브라우저 요청 보호이며 계정 로그인 기능은 없습니다.
+
+- **외부 편집**은 기존 파일의 본문·지원 속성과 이름만 변경하세요. UUID와 필수 YAML을 보존하고 편집기를 닫은 뒤 재색인하세요. 웹과 외부 편집기에서 동시에 저장하면 마지막 확인과 파일 교체 사이에 변경이 유실될 수 있습니다.
+- **충돌**로 409가 오면 원본을 다시 읽고 비교하세요. 이름을 바꿨다면 먼저 재색인합니다. 삭제·오류 대상의 연결은 남고 제목은 숨겨집니다.
+- **저장 응답이 dirty**이면 원본은 저장됐습니다. 같은 문서를 다시 생성하지 말고 재색인하세요. 복구 전에는 목록과 변경이 제한됩니다. 503이면 저장소 경로·권한과 색인 상태를 확인하세요.
+
+## 검증
+
+8000번과 4321번 포트를 비운 뒤 실행하세요. 브라우저 검사는 빌드한 정적 화면과 별도 임시 데이터 폴더를 사용하며 자체 서버를 시작하고 종료합니다.
+
+```powershell
+$env:ASTRO_TELEMETRY_DISABLED = '1'
+$env:TESTINGPLATFORM_TELEMETRY_OPTOUT = '1'
+dotnet build backend/JasbyteArchive.slnx --no-restore
+dotnet test --solution backend/JasbyteArchive.slnx --no-restore
+npm.cmd run lint --workspace frontend
+npm.cmd run typecheck --workspace frontend
+npm.cmd run test --workspace frontend
+npm.cmd run build --workspace frontend
+npm.cmd run test:e2e
+```
+
+- xUnit은 격리한 임시 폴더와 루프백 포트에서 연결·세션·출처, 문서와 색인, 충돌 보존, 백업·복원을 검사합니다. Vitest는 잘못된 응답과 시간 초과를 확인합니다.
+- Playwright는 Chromium에서 실제 빌드 화면과 API 연결을 확인하고 외부 요청이 발생하면 실패합니다.
+- 의존성 변경 후 각 프로젝트의 `backend/*/packages.lock.json`과 루트 `package-lock.json`을 검토합니다. [xUnit v3](https://xunit.net/docs/getting-started/v3/microsoft-testing-platform)는 Microsoft.Testing.Platform에서 실행합니다.
+
+## 설정과 데이터 경계
+
+상태 확인은 기본값으로 동작합니다. [설정 예시](../.env.example)는 참고용이며 백엔드가 `.env` 파일을 자동으로 읽지 않습니다. 설정이 필요하면 PowerShell 프로세스 환경을 사용합니다.
+
+| 환경 변수 | 동작 |
+|---|---|
+| `APP_HOST`, `APP_PORT` | 각각 `127.0.0.1`, `8000`만 허용합니다. 개발 화면은 4321번을 사용합니다. |
+| `AI_ENABLED` | `false`만 허용합니다. AI 공급자를 호출하지 않습니다. |
+| `ARCHIVE_DATA_DIR` | 저장소 밖에 미리 만든 데이터 폴더의 로컬 절대 경로입니다. 상태 조회나 세션 발급만으로는 접근하지 않습니다. |
+
+정적 파일은 `frontend/dist`에서만 제공합니다. 개인 문서, 백업, DB와 키는 저장소 밖에 보관하세요. 개발 서버를 공개하거나 외부 주소에 바인딩하지 마세요.
+
+## 문제가 생기면
+
+| 증상 | 확인할 내용 |
+|---|---|
+| 실행기를 열어도 브라우저가 안 열림 | 트레이에 아이콘이 있으면 [홈](http://127.0.0.1:8000/)을 직접 여세요. 아이콘이 없으면 설정과 화면 빌드, .NET 런타임을 확인하세요. |
+| 포트 충돌 | 위 포트 확인 명령으로 확인한 뒤 직접 실행한 이전 서버만 종료하세요. |
+| 403 또는 연결 실패 | `localhost` 대신 위의 숫자 주소를 쓰고 API를 확인하세요. 응답을 5초 안에 받지 못하면 수동으로 다시 시도하세요. |
+| UI 빌드 누락 또는 안전하지 않은 경로 | 링크가 없는 작업 사본에서 `npm.cmd run build --workspace frontend`를 실행하세요. |
+| 잠금 파일 불일치 또는 실행 도구 누락 | 버전과 현재 폴더를 확인하고 최초 설치 절차를 다시 실행하세요. 잠금 파일을 임의로 삭제하지 마세요. |
+| Chromium 실행 파일 누락 | `npm.cmd run browser:install`을 다시 실행하세요. |
+
+[기획서](../PRODUCT_SPEC.md) · [개발 계획](../PLANS.md) · [P0 명세](../specs/001-project-foundation/spec.md) · [백엔드 전환 결정](adr/008-aspnet-core.md) · [P1 명세](../specs/002-archive-data/spec.md) · [Archive MVP 명세](../specs/003-archive-mvp/spec.md) · [Windows 실행기](../specs/004-windows-launcher/spec.md) · [진행 기록](progress.md)
+
+## 문서 검색 API
+
+세션 발급 후 `GET /api/v1/search?q=C%23&category=Programming&page=1&limit=20`으로 검색합니다. `q`는 양 끝 공백을 제거한 후 1~200자로 제한합니다. `URLSearchParams` 등으로 기호를 인코딩하세요. `scope=title`은 제목만 검색합니다. 기본 범위는 제목·태그·본문입니다. `category`, `tag`, `status`, `type` 필터와 최대 100개씩 페이지 조회를 지원합니다. 보관 문서는 `status=archived`로 따로 찾습니다.
+
+응답 예시는 `{"items":[],"total":0,"page":1,"limit":20}`입니다. 각 결과의 `id`로 상세를 열고 `excerpt`는 텍스트로 표시합니다. 입력 오류는 422, 세션 누락은 403, 재색인이 필요하면 503입니다. 검색에는 [Unicode 17.0의 기본 전체 대소문자 매핑](https://www.unicode.org/Public/17.0.0/ucd/CaseFolding.txt)에서 C와 F 항목을 추출해 사용합니다. [라이선스](../backend/JasbyteArchive.Api/Unicode/LICENSE.txt)를 함께 배포합니다.
+
+## Markdown 다운로드 API
+
+세션을 발급하고 `GET /api/v1/documents/{id}`의 ETag를 따옴표까지 그대로 `If-Match` 헤더에 넣어 `GET /api/v1/documents/{id}/export`를 요청하세요. 200 응답은 YAML과 본문을 포함한 원본 파일입니다. 다운로드 이름은 `<uuid>.md`입니다. 경로 지정과 버전 누락은 422, 삭제·누락은 404, 중복 ID·버전 충돌은 409입니다. 충돌 시 최신 원본을 다시 열어 검토하세요. 자동 게시는 없습니다.
+
+## Obsidian에서 기존 문서 편집하기
+
+데이터 폴더 안의 `vault`를 Obsidian에서 열고 `notes` 바로 아래에 앱이 만든 Markdown을 선택합니다. 본문이나 파일명을 바꿀 수 있습니다. YAML의 ID와 기존 필드를 유지하세요. 앱과 동시에 저장하거나 같은 ID를 복제하지 마세요. 하위 폴더와 일반 Markdown 가져오기는 지원하지 않습니다.
+
+저장 후 앱의 **설정 → 재색인**을 누르고 정상 수와 제외된 파일을 확인하세요. 상태가 최신으로 표시되어도 외부 편집은 직접 재색인해야 합니다. 오류 파일을 보존하고 중복 ID나 형식을 확인하세요. 충돌하면 편집 중인 내용을 복사한 뒤 최신 원본을 다시 열어 반영하세요.
+
+## 2주 실사용 점검
+
+앱을 열어 둔 채 홈과 다른 화면에서 각각 첫 글자를 입력하기까지 10초 이내인지, 첫 문서 작성 시작부터 검색 결과 확인까지 3분 이내인지 직접 측정합니다. 2주간 직접 작성 10개, 검색 10회, 연결을 통한 이동 1회를 목표로 합니다. 미뤘던 기록이나 찾기 어려웠던 상황을 회고하세요. 실제 문서·검색어·개인 경로는 공개 저장소에 남기지 마세요.
