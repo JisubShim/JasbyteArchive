@@ -7,6 +7,7 @@ import Shell from '../../layouts/Shell.astro';
 <script>
   import { byId, el, link, load } from '../../lib/api';
   import { detail, meta } from '../../lib/notes';
+  import { relatedSection } from '../../lib/related';
   import { markdown } from '../../lib/markdown';
 
   load(byId('document'), async root => {
@@ -23,7 +24,7 @@ import Shell from '../../layouts/Shell.astro';
     outline.setAttribute('aria-label', '목차');
     const content = el('div', '', 'markdown');
     markdown(content, note.body, outline);
-    root.replaceChildren(el('h1', note.title), info, actions, outline, content);
+    root.replaceChildren(el('h1', note.title), info, actions, outline, content, relatedSection(note));
     if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'));
   });
 </script>

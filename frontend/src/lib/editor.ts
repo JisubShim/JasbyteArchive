@@ -1,6 +1,7 @@
 import { api, button, byId, el, failure, RequestError } from './api';
 import { categories, detail, noteLink, states, types, type Note } from './notes';
 
+import { picker } from './related';
 import { options } from './list';
 import { markdown } from './markdown';
 
@@ -31,6 +32,7 @@ export function editor() {
   options(category, categories);
   options(type, types);
   options(status, Object.keys(states), states);
+  let connections: () => string[];
   let current: Awaited<ReturnType<typeof detail>> | undefined;
 
   function full() {
@@ -81,6 +83,7 @@ export function editor() {
         }
       }
     }
+    connections = picker(byId('related'), current?.note);
     fields.disabled = false;
     (quick ? body : archiving ? status : title).focus();
   }
@@ -117,7 +120,7 @@ export function editor() {
       ...quick ? {} : {
         category: category.value, type: type.value, status: status.value, ai_policy: ai.value,
         tags: tags.value.split('\n').map(t => t.trim()).filter(Boolean),
-        related_ids: current?.note.related_ids ?? [],
+        related_ids: connections(),
       },
     };
     fields.disabled = true;
