@@ -223,7 +223,9 @@ npm.cmd run test:e2e
 | 잠금 파일 불일치 또는 실행 도구 누락 | 버전과 현재 폴더를 확인하고 최초 설치 절차를 다시 실행하세요. 잠금 파일을 임의로 삭제하지 마세요. |
 | Chromium 실행 파일 누락 | `npm.cmd run browser:install`을 다시 실행하세요. |
 
-[기획서](../PRODUCT_SPEC.md) · [개발 계획](../PLANS.md) · [P0 명세](../specs/001-project-foundation/spec.md) · [백엔드 전환 결정](adr/008-aspnet-core.md) · [P1 명세](../specs/002-archive-data/spec.md) · [Archive MVP 명세](../specs/003-archive-mvp/spec.md) · [Windows 실행기](../specs/004-windows-launcher/spec.md) · [진행 기록](progress.md)
+## 설계 결정
+
+[문서 ID와 파일명](adr/007-note-identity.md) · [ASP.NET Core 백엔드](adr/008-aspnet-core.md) · [Windows 실행기](adr/009-windows-launcher.md) · [이미지 저장](adr/010-local-images.md)
 
 ## 문서 검색 API
 

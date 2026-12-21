@@ -1,6 +1,6 @@
 # ADR 009 — Windows 트레이에서 로컬 서버 관리
 
-상태는 채택이다. 사용자가 [Windows 실행기](../../specs/004-windows-launcher/spec.md)를 요청했다.
+상태는 채택이다. [Windows 실행 안내](../guide.md#windows에서-더블클릭으로-실행)에서 사용법을 확인할 수 있다.
 
 ## 결정
 

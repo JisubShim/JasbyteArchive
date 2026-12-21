@@ -71,3 +71,11 @@ Desktop.ini
 
 # Windows launcher output
 /backend/JasbyteArchive.exe
+
+# Local project instructions and internal planning documents
+/AGENTS.md
+/PRODUCT_SPEC.md
+/PLANS.md
+/specs/
+/docs/progress.md
+/JasbyteArchive-Internal/
