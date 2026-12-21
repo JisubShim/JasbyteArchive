@@ -9,7 +9,7 @@ const baseURL = 'http://127.0.0.1:8000';
 
 export default defineConfig({
   metadata: { archiveRoot },
-  globalTeardown: './tests/cleanup.ts',
+  globalSetup: './tests/cleanup.ts',
   workers: 1,
   testDir: './tests/e2e',
   use: { baseURL, browserName: 'chromium', serviceWorkers: 'block' },

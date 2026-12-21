@@ -1,0 +1,27 @@
+---
+import Shell from '../../layouts/Shell.astro';
+---
+<Shell section="아카이브">
+  <article id="document" class="stack reading" aria-live="polite"></article>
+</Shell>
+<script>
+  import { byId, el, load } from '../../lib/api';
+  import { detail, meta } from '../../lib/notes';
+  import { markdown } from '../../lib/markdown';
+
+  load(byId('document'), async root => {
+    const id = new URLSearchParams(location.search).get('id');
+    if (!id) { root.textContent = '문서 ID가 없습니다.'; return; }
+    const current = await detail(id);
+    const {note} = current;
+    const actions = el('div', '', 'row');
+    const info = meta(note);
+    info.append(note.type, note.ai_policy === 'allow_external' ? '외부 전송 허용' : '외부 전송 금지');
+    const outline = el('div', '', 'outline panel');
+    outline.setAttribute('aria-label', '목차');
+    const content = el('div', '', 'markdown');
+    markdown(content, note.body, outline);
+    root.replaceChildren(el('h1', note.title), info, actions, outline, content);
+    if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'));
+  });
+</script>
