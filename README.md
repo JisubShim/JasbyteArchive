@@ -85,11 +85,22 @@ dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode built
 | 기울임 | Ctrl+I |
 | 취소선 | Ctrl+Shift+X |
 | 링크 | Ctrl+K |
+| 이미지 붙여넣기 | Ctrl+V |
 | 저장 | Ctrl+S |
 
 이미 입력한 글자를 선택한 뒤 링크를 누르면 주소 부분이 선택됩니다. 주소를 붙여넣으면 됩니다. 서식 단축키는 본문에서, 저장은 편집 폼에서 작동합니다. 저장하기 전에 화면을 닫으면 입력이 사라질 수 있습니다.
 
 넓은 창에서는 **나란히**로 원문과 미리보기를 비교하고 **작성**이나 **미리보기**로 한쪽을 넓게 볼 수 있습니다. 창 너비가 1024px 미만이면 작성과 미리보기를 전환하세요. 문서 속성은 본문 아래에 있으며 빠른 기록에서는 **상세 설정**을 눌러 펼칩니다.
+
+### 이미지 붙여넣기
+
+1. Windows에서 **Win+Shift+S**로 캡처하거나 이미지를 복사하세요.
+2. 본문에서 원하는 위치를 클릭하고 **Ctrl+V**를 누르세요. 선택한 글자가 있다면 이미지로 바뀝니다. 미리보기에서 확인하고 대괄호 안의 ‘이미지’를 설명으로 바꿀 수 있습니다.
+3. **Ctrl+S**로 저장하세요. 저장 전에 실행 취소하거나 경로를 지우면 해당 파일을 저장하지 않습니다.
+
+클립보드의 PNG·JPEG·WebP 한 장을 PNG로 변환합니다. 변환 전후 각각 최대 8 MiB, 가로·세로 각각 최대 8192px, 전체 16,777,216픽셀까지 지원합니다. 이미지 주소만 복사하면 텍스트로 붙습니다. 외부 이미지와 HTML은 자동으로 불러오지 않습니다.
+
+이미지는 문서 저장 시 `vault/jasbyte-images/`에 먼저 기록합니다. 문서 저장이 실패하거나 나중에 링크를 지워도 이미 기록된 파일은 유지되며 [백업](docs/backup-and-restore.md)에 포함됩니다. Markdown 한 개를 다운로드하면 이미지 경로만 들어갑니다. 다른 도구로 옮길 때는 `vault/notes/`와 `vault/jasbyte-images/`를 함께 복사하세요.
 
 ## 개발 모드
 
@@ -161,6 +172,8 @@ $updated = Invoke-RestMethod "$api/documents/$($note.id)" -Method Put -Headers (
 | `GET /index/status`, `POST /index/rebuild` | 색인 상태·오류 조회와 로컬 재색인입니다. |
 | `GET /search` | [검색 API](#문서-검색-api)로 제목·본문·태그를 검색합니다. |
 | `GET /documents/{id}/export` | [다운로드 API](#markdown-다운로드-api)에 검토한 버전의 `If-Match`를 보냅니다. |
+| `PUT /images/{id}` | 세션·Origin·CSRF와 Content-Length가 포함된 `image/png`를 전송합니다. 새 UUID 또는 동일 바이트 재시도는 204, 충돌은 409, 크기 초과는 413, 형식 오류는 422입니다. |
+| `GET /images/{id}` | 세션이 필요합니다. 성공하면 PNG를 반환하고 파일이 없으면 404입니다. |
 | `POST /backups` | [백업과 새 폴더 복원 절차](docs/backup-and-restore.md)를 따르세요. |
 
 모든 경로에는 `/api/v1`을 붙입니다. 상태 확인과 세션 발급 외에는 세션이 필요합니다. 변경 요청은 같은 출처의 Origin과 해당 세션의 `X-CSRF-Token`을 추가합니다. 생성·수정 외 요청은 본문을 비워 둡니다. 이는 로컬 브라우저 요청 보호이며 계정 로그인 기능은 없습니다.
