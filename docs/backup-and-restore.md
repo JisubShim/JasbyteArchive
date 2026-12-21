@@ -13,7 +13,7 @@ $backup = Invoke-RestMethod "$api/backups" -WebSession $archive -Headers $header
 $backup | Select-Object id, documents, trash, needs_review
 ```
 
-`backups/<id>/`에는 `vault/notes/` 바로 아래의 Markdown, `trash/<uuid>/`의 Markdown과 `manifest.json`이 생깁니다. manifest에는 ID, 생성 시각, 상대 경로, 파일별 SHA-256, 파일 수와 검토 여부가 있습니다. 다른 하위 폴더, SQLite 인덱스, 설정과 로그는 복사하지 않습니다.
+`backups/<id>/`에는 `vault/notes/` 바로 아래의 Markdown, `vault/jasbyte-images/`의 PNG, `trash/<uuid>/`의 Markdown과 `manifest.json`이 생깁니다. manifest에는 ID, 생성 시각, 상대 경로, 파일별 SHA-256, 문서·휴지통 수와 검토 여부가 있습니다. 이미지 수는 문서 수에 포함되지 않습니다. 참조가 사라진 PNG도 함께 복사합니다. 이미지가 있는 사본은 이미지 기능이 포함된 버전으로 복원하세요. 기존 이미지 없는 사본도 복원할 수 있습니다. 다른 하위 폴더, SQLite 인덱스, 설정과 로그는 복사하지 않습니다.
 
 - `needs_review`가 true이면 내용 오류나 ID 충돌이 있는 원본도 보존한 사본입니다. CLI는 이 사본의 자동 복원을 거부합니다. 원본과 사본을 보존한 상태로 오류를 검토하고 재색인한 뒤 새 백업을 만드세요.
 - 파일 복사 중 변경이나 오류가 발생하면 백업 완료로 표시하지 않습니다. `.partial-*` 폴더는 미완성 사본일 수 있습니다. 개인 데이터와 동일하게 보호하고 복원 대상으로 지정하지 마세요.

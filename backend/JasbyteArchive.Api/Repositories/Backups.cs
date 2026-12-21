@@ -35,16 +35,20 @@ internal static class Backups
 
             var vault = Path.Join(data.Root, "vault");
             RequireDirectory(vault);
-            if (Directory.EnumerateFileSystemEntries(vault).Any(p => Path.GetFileName(p) != "notes"))
+            if (Directory.EnumerateFileSystemEntries(vault).Any(p => Path.GetFileName(p) is not ("notes" or "jasbyte-images")))
                 throw ArchiveError.Invalid();
             RequireDirectory(data.Notes);
             if (Directory.EnumerateFileSystemEntries(data.Notes)
                 .Any(p => !p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || !Exists(p)))
                 throw ArchiveError.Invalid();
         }
+        var images = new ImageRepository(data);
+        var imageFiles = images.Ids().Select(id => new SnapshotFile(
+            $"vault/jasbyte-images/{id:D}.png", Frontmatter.Revision(images.Get(id))));
         return new MarkdownRepository(data).Files()
             .Select(f => new SnapshotFile(Path.GetRelativePath(data.Root, f.Path).Replace('\\', '/'),
                 Frontmatter.Revision(Read(f.Path))))
+            .Concat(imageFiles)
             .OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
     }
 
@@ -56,6 +60,13 @@ internal static class Backups
             token.ThrowIfCancellationRequested();
             var directory = trashId.HasValue ? EnsureChild(target.Trash, trashId.Value.ToString("D")) : target.Notes;
             CreateFile(Path.Join(directory, Path.GetFileName(path)), Read(path));
+        }
+        var images = new ImageRepository(source);
+        var output = new ImageRepository(target);
+        foreach (var id in images.Ids())
+        {
+            token.ThrowIfCancellationRequested();
+            output.Save(id, images.Get(id), token);
         }
         if (!inventory.SequenceEqual(Inspect(source)) || !inventory.SequenceEqual(Inspect(target)))
             throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
@@ -79,9 +90,10 @@ internal static class Backups
         var files = Inspect(source);
         var stage = Stage(parent);
         Copy(source, stage, files, token);
-        var notes = files.Count(f => f.Path.StartsWith("vault/", StringComparison.Ordinal));
+        var notes = files.Count(f => f.Path.StartsWith("vault/notes/", StringComparison.Ordinal));
+        var trash = files.Count(f => f.Path.StartsWith("trash/", StringComparison.Ordinal));
         var review = new MarkdownRepository(stage).Scan().Issues.Count != 0;
-        var snapshot = new Snapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, notes, files.Length - notes, review, files);
+        var snapshot = new Snapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, notes, trash, review, files);
         CreateFile(Path.Join(stage.Root, Manifest), JsonSerializer.SerializeToUtf8Bytes(snapshot, Options));
         var destination = Path.Join(parent, snapshot.Id.ToString());
         RequireDirectory(stage.Root);
@@ -101,8 +113,8 @@ internal static class Backups
             ?? throw ArchiveError.Invalid();
         var files = Inspect(snapshot, snapshot: true);
         if (manifest.Id != id || manifest.NeedsReview || !files.SequenceEqual(manifest.Files) ||
-            manifest.Documents != files.Count(f => f.Path.StartsWith("vault/", StringComparison.Ordinal)) ||
-            manifest.Trash != files.Length - manifest.Documents)
+            manifest.Documents != files.Count(f => f.Path.StartsWith("vault/notes/", StringComparison.Ordinal)) ||
+            manifest.Trash != files.Count(f => f.Path.StartsWith("trash/", StringComparison.Ordinal)))
             throw ArchiveError.Invalid();
 
         var stage = Stage(Path.GetDirectoryName(full)!);

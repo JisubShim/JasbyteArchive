@@ -415,11 +415,15 @@ public sealed class ArchiveTests : IAsyncLifetime
         Assert.Equal(1, (int)(await Send("POST", "index/rebuild"))["count"]!);
     }
 
-    [Fact]
-    public async Task BackupRestoresIntoNewDirectoryAndRejectsTampering()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BackupRestoresIntoNewDirectoryAndRejectsTampering(bool withImage)
     {
         await Login();
-        await Create("보존");
+        var image = Guid.NewGuid();
+        if (withImage) await PutImage(image, Pixel(), 204);
+        await Create(withImage ? $"보존\n![이미지](../jasbyte-images/{image}.png)" : "보존");
         var b = await Create("휴지통");
         await Send("DELETE", "documents/" + b["id"], revision: b["revision"]!.ToString());
         var response = await Send("POST", "backups", status: 201);
@@ -434,6 +438,7 @@ public sealed class ArchiveTests : IAsyncLifetime
             Assert.Equal(0, await RestoreCli(id, restored));
             var data = new ArchiveSettings(restored);
             Assert.Single(new SqliteIndex(data).List());
+            if (withImage) Assert.Equal(Pixel(), new ImageRepository(data).Get(image));
             foreach (var (path, _) in new MarkdownRepository(source).Files())
                 Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(Path.Join(restored, Path.GetRelativePath(source.Root, path))));
             Assert.Equal(1, await RestoreCli(id, restored));
@@ -441,6 +446,16 @@ public sealed class ArchiveTests : IAsyncLifetime
             string manifest = Path.Join(snapshot, "manifest.json");
             var text = File.ReadAllText(manifest);
             var bad = Path.Join(output.FullName, "rejected");
+            if (withImage)
+            {
+                var path = Path.Join(snapshot, "vault", "jasbyte-images", $"{image}.png");
+                File.Move(path, path + ".bak");
+                Assert.Throws<ArchiveError>(() => Backups.Restore(source, id, bad));
+                File.Move(path + ".bak", path);
+                File.AppendAllText(path, "changed");
+                Assert.Throws<ArchiveError>(() => Backups.Restore(source, id, bad));
+                File.WriteAllBytes(path, Pixel());
+            }
             File.WriteAllText(manifest, text.Replace("vault/notes/", "../"));
             Assert.Throws<ArchiveError>(() => Backups.Restore(source, id, bad));
             File.WriteAllText(manifest, text);

@@ -7,6 +7,17 @@ internal sealed class ImageRepository(ArchiveSettings data)
 {
     private string PathFor(Guid id) => Path.Join(data.Images, $"{id:D}.png");
 
+    public IEnumerable<Guid> Ids()
+    {
+        if (!Exists(data.Images, directory: true)) yield break;
+        foreach (var path in Directory.EnumerateFileSystemEntries(data.Images))
+        {
+            var id = Fields.Id(Path.GetFileNameWithoutExtension(path));
+            if (path != PathFor(id) || !Exists(path)) throw ArchiveError.Storage();
+            yield return id;
+        }
+    }
+
     public byte[] Get(Guid id)
     {
         var path = PathFor(id);
