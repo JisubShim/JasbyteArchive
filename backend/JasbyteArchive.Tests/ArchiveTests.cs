@@ -79,6 +79,35 @@ public sealed class ArchiveTests : IAsyncLifetime
     };
 
     [Fact]
+    public async Task SearchRanksLiteralTermsAndRespectsFiltersAndIndexState()
+    {
+        await Send("GET", "search?q=test", status: 403);
+        await Login();
+        foreach (var query in new[] { "", "q=%20", "q=a&q=b", "q=a&limit=101", "q=a&scope=file", "q=" + new string('a', 201) })
+            await Send("GET", "search?" + query, status: 422);
+
+        var first = await Send("POST", "documents", new { title = "풀", body = "단독" }, 201);
+        var body = new string('ß', 150) + " 풀 구독 Ｃ# C++ %_ Straße";
+        var both = await Send("POST", "documents", new { title = "참고", body, category = "Ideas",
+            tags = new[] { "Unity" } }, 201);
+        await Send("POST", "documents", new { title = "보관", body, status = "archived" }, 201);
+        var all = await Send("GET", "search?q=풀%20구독&limit=1");
+        Assert.Equal(2, (int)all["total"]!);
+        Assert.Equal(both["id"]!.ToString(), all["items"]![0]!["id"]!.ToString());
+        Assert.Contains("구독", all["items"]![0]!["excerpt"]!.ToString());
+        var second = await Send("GET", "search?q=풀%20구독&limit=1&page=2");
+        Assert.Equal(first["id"]!.ToString(), second["items"]![0]!["id"]!.ToString());
+        foreach (var term in new[] { "독", "구독".Normalize(NormalizationForm.FormD), "c#", "C++", "%_", "STRASSE", "unity" })
+            Assert.Equal(1, (int)(await Send("GET", "search?q=" + Uri.EscapeDataString(term) + "&tag=Unity&category=Ideas"))["total"]!);
+        Assert.Equal(0, (int)(await Send("GET", "search?q=구독&scope=title"))["total"]!);
+        Assert.Equal(1, (int)(await Send("GET", "search?q=구독&status=archived"))["total"]!);
+        await Send("DELETE", "documents/" + both["id"], revision: both["revision"]!.ToString());
+        Assert.Equal(0, (int)(await Send("GET", "search?q=구독"))["total"]!);
+        File.WriteAllText(Path.Join(root.FullName, "index", "dirty"), "1");
+        await Send("GET", "search?q=풀", status: 503);
+    }
+
+    [Fact]
     public async Task SessionOriginTokenAndInputAreRequiredBeforeWriting()
     {
         await Send("GET", "documents", status: 403);

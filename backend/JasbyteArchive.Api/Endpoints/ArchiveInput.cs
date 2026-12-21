@@ -50,6 +50,18 @@ internal static class ArchiveInput
         return tag[1..^1];
     }
 
+    public static SearchQuery Search(IQueryCollection query)
+    {
+        if (query.Any(p => p.Value.Count != 1 || p.Key == "sort")) throw ArchiveError.Invalid();
+        var text = query["q"].ToString().Trim();
+        var scope = query.ContainsKey("scope") ? query["scope"].ToString() : "all";
+        if (text.EnumerateRunes().Count() is < 1 or > 200 || scope is not ("all" or "title"))
+            throw ArchiveError.Invalid();
+        var filters = new QueryCollection(query.Where(p => p.Key is not ("scope" or "q"))
+            .ToDictionary(p => p.Key, p => p.Value));
+        return new(Query(filters, false), text, scope == "title");
+    }
+
     public static Listing Query(IQueryCollection query, bool trash)
     {
         string[] keys = trash ? ["page", "limit"] : ["page", "limit", "tag", "type", "status", "category", "sort"];

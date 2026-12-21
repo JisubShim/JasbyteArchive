@@ -150,3 +150,9 @@ npm.cmd run test:e2e
 | Chromium 실행 파일 누락 | `npm.cmd run browser:install`을 다시 실행하세요. |
 
 [기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [백엔드 전환 결정](docs/adr/008-aspnet-core.md) · [P1 명세](specs/002-archive-data/spec.md) · [진행 기록](docs/progress.md)
+
+## 문서 검색 API
+
+세션 발급 후 `GET /api/v1/search?q=C%23&category=Programming&page=1&limit=20`으로 검색합니다. `q`는 양 끝 공백을 제거한 후 1~200자로 제한합니다. `URLSearchParams` 등으로 기호를 인코딩하세요. `scope=title`은 제목만 검색합니다. 기본 범위는 제목·태그·본문입니다. `category`, `tag`, `status`, `type` 필터와 최대 100개씩 페이지 조회를 지원합니다. 보관 문서는 `status=archived`로 따로 찾습니다.
+
+응답 예시는 `{"items":[],"total":0,"page":1,"limit":20}`입니다. 각 결과의 `id`로 상세를 열고 `excerpt`는 텍스트로 표시합니다. 입력 오류는 422, 세션 누락은 403, 재색인이 필요하면 503입니다. 검색에는 [Unicode 17.0의 기본 전체 대소문자 매핑](https://www.unicode.org/Public/17.0.0/ucd/CaseFolding.txt)에서 C와 F 항목을 추출해 사용합니다. [라이선스](backend/JasbyteArchive.Api/Unicode/LICENSE.txt)를 함께 배포합니다.

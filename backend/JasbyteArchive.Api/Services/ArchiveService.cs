@@ -51,16 +51,25 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         }
     }
 
+    public object Find(SearchQuery query)
+    {
+        RequireReady();
+        return Search.Run(Filter(index.List(includeBody: true), query.Filters), query);
+    }
+
+    private static IEnumerable<Entry> Filter(IEnumerable<Entry> entries, Listing query) =>
+        entries.Where(e =>
+            (query.Status == null ? e.Note.Fields.Status != "archived" : e.Note.Fields.Status == query.Status) &&
+            (query.Category == null || e.Note.Fields.Category == query.Category) &&
+            (query.Type == null || e.Note.Fields.Type == query.Type) &&
+            (query.Tag == null || e.Note.Fields.Tags.Contains(query.Tag)));
+
     public object List(Listing query, bool trash)
     {
         RequireReady();
         IEnumerable<Entry> entries = trash
             ? Scan().Entries.Values.Where(e => e.InTrash)
-            : index.List().Where(e =>
-                (query.Status == null ? e.Note.Fields.Status != "archived" : e.Note.Fields.Status == query.Status) &&
-                (query.Category == null || e.Note.Fields.Category == query.Category) &&
-                (query.Type == null || e.Note.Fields.Type == query.Type) &&
-                (query.Tag == null || e.Note.Fields.Tags.Contains(query.Tag)));
+            : Filter(index.List(), query);
 
         var sorted = query.Sort == "title"
             ? entries.OrderBy(e => e.Note.Fields.Title, StringComparer.OrdinalIgnoreCase)

@@ -25,6 +25,7 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
         Func<HttpContext, Task<IResult>> Handler(Operation op) => ctx => HandleAsync(ctx, op);
         var group = app.MapGroup("/api/v1");
         group.MapGet("/session", IssueSession);
+        group.MapGet("/search", Handler(Operation.Search));
         group.MapGet("/documents", Handler(Operation.List));
         group.MapPost("/documents", Handler(Operation.Create));
         group.MapGet("/documents/{id}", Handler(Operation.Detail));
@@ -37,7 +38,7 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
         group.MapPost("/backups", Handler(Operation.Backup));
     }
 
-    private enum Operation { List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
+    private enum Operation { Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -83,7 +84,7 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
         {
             if (!Authorized(request))
                 return Error(new(403, "FORBIDDEN", "세션과 요청 출처를 확인하세요."));
-            if (operation is not (Operation.List or Operation.Trash) && request.Query.Count != 0)
+            if (operation is not (Operation.List or Operation.Trash or Operation.Search) && request.Query.Count != 0)
                 throw ArchiveError.Invalid();
 
             var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
@@ -106,6 +107,7 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
                 var service = new ArchiveService(settings);
                 object result = operation switch
                 {
+                    Operation.Search => service.Find(ArchiveInput.Search(request.Query)),
                     Operation.List => service.List(ArchiveInput.Query(request.Query, false), false),
                     Operation.Trash => service.List(ArchiveInput.Query(request.Query, true), true),
                     Operation.Detail => service.Detail(id),

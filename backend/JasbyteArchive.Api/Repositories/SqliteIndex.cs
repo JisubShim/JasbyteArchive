@@ -158,16 +158,18 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
         return (count, issues);
     }
 
-    public List<Entry> List()
+    public List<Entry> List(bool includeBody = false)
     {
         using var db = Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
             SELECT id,filename,revision,created_at,updated_at,title,category,type,status,ai_policy,
               (SELECT json_group_array(tag ORDER BY ordinal) FROM document_tags WHERE doc_id=d.id),
-              (SELECT json_group_array(target_id ORDER BY ordinal) FROM document_links WHERE source_id=d.id)
+              (SELECT json_group_array(target_id ORDER BY ordinal) FROM document_links WHERE source_id=d.id),
+              CASE WHEN $body THEN body ELSE '' END
             FROM documents d
             """;
+        cmd.Parameters.AddWithValue("$body", includeBody);
         using var reader = cmd.ExecuteReader();
         var entries = new List<Entry>();
         while (reader.Read())
@@ -175,7 +177,7 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
             var fields = new Fields(reader.GetString(5), reader.GetString(6),
                 JsonSerializer.Deserialize<string[]>(reader.GetString(10))!, reader.GetString(7),
                 reader.GetString(8), reader.GetString(9),
-                JsonSerializer.Deserialize<Guid[]>(reader.GetString(11))!, "");
+                JsonSerializer.Deserialize<Guid[]>(reader.GetString(11))!, reader.GetString(12));
             var note = new Note(reader.GetGuid(0), reader.GetDateTimeOffset(3), reader.GetDateTimeOffset(4), fields);
             entries.Add(new(note, reader.GetString(1), reader.GetString(2), false));
         }
