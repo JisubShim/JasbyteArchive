@@ -6,7 +6,7 @@
 
 ## 1. 백업 만들기
 
-터미널 B에서 다음 명령을 실행하세요.
+앱의 **설정 → 백업 만들기**를 선택해 백업 ID와 검토 필요 여부를 확인하세요. API를 사용할 경우 터미널 B에서 다음 명령을 실행하세요.
 
 ```powershell
 $backup = Invoke-RestMethod "$api/backups" -WebSession $archive -Headers $headers -Method Post
