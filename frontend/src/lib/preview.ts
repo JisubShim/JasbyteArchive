@@ -1,7 +1,7 @@
 import { byId } from './api';
 import { markdown } from './markdown';
 
-export function bindPreview(body: HTMLTextAreaElement) {
+export function bindPreview(body: HTMLTextAreaElement, pendingImage: (id: string) => string | undefined) {
   const workspace = byId('workspace');
   const source = byId('source');
   const preview = byId('preview');
@@ -19,7 +19,7 @@ export function bindPreview(body: HTMLTextAreaElement) {
   function refresh() {
     clearTimeout(timer);
     if (preview.hidden) return;
-    markdown(render, body.value);
+    markdown(render, body.value, undefined, pendingImage);
     syncScroll();
   }
 

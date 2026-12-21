@@ -42,7 +42,7 @@ export async function request(path: string, options: RequestInit = {}) {
   }));
   const headers = new Headers(options.headers);
   if (options.method && options.method !== 'GET') headers.set('X-CSRF-Token', token);
-  if (options.body) headers.set('Content-Type', 'application/json');
+  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const response = await fetch('/api/v1' + path, {
     signal: AbortSignal.timeout(30000), ...options, headers, cache: 'no-store', redirect: 'error',
   });

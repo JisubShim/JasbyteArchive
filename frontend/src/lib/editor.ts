@@ -1,6 +1,7 @@
 import { api, reindexLink, button, byId, el, failure, RequestError } from './api';
 import { categories, detail, meta, noteLink, states, types, type Note } from './notes';
 
+import { bindClipboardImages } from './clipboardImages';
 import { bindFormatting } from './formatBar';
 import { picker } from './related';
 import { options } from './list';
@@ -25,7 +26,8 @@ export function editor() {
   const heading = byId('heading');
   const props = byId('properties');
   const expand = byId('expand');
-  const preview = bindPreview(body);
+  const images = bindClipboardImages(body);
+  const preview = bindPreview(body, images.preview);
   const category = byId<HTMLSelectElement>('category');
   const type = byId<HTMLSelectElement>('type');
   const status = byId<HTMLSelectElement>('status');
@@ -121,7 +123,7 @@ export function editor() {
 
   form.onsubmit = async event => {
     event.preventDefault();
-    if (fields.disabled) return;
+    if (fields.disabled || images.deferSave()) return;
     if (quick && !body.value.trim()) {
       preview.defaultView();
       message.replaceChildren(el('p','본문을 입력하세요.', 'error'));
@@ -143,6 +145,7 @@ export function editor() {
     fields.disabled = true;
     message.textContent = '저장 중…';
     try {
+      await images.save(input.body);
       const result = await api<Note>(current ? '/documents/' + current.note.id : '/documents', {
         method: current ? 'PUT' : 'POST',
         headers: current ? { 'If-Match':current.etag } : {}, body: JSON.stringify(input),

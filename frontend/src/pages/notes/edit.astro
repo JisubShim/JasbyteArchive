@@ -34,7 +34,9 @@ import Shell from '../../layouts/Shell.astro';
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 12-12 3 3L9 18l-5 2zM14 7l3 3M13 20h8" /></svg>
               본문
             </label>
-            <textarea id="body" rows="12" placeholder="잊기 전에 한 줄로 기록하세요." spellcheck="false"></textarea>
+            <span id="paste-hint" class="muted">Ctrl+V로 이미지 붙여넣기</span>
+            <p id="image-status" role="status"></p>
+            <textarea id="body" aria-describedby="paste-hint" rows="12" placeholder="잊기 전에 한 줄로 기록하세요." spellcheck="false"></textarea>
           </div>
           <section id="preview" class="pane" aria-labelledby="preview-label">
             <h2 id="preview-label">
@@ -99,6 +101,9 @@ import Shell from '../../layouts/Shell.astro';
   #source label,#preview h2 { display:flex; align-items:center; gap:7px; padding:0 22px;
     font-size:.83rem; line-height:1.5; font-weight:600; color:var(--teal); letter-spacing:-.015em }
   svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round }
+  #source { position:relative }
+  #paste-hint { position:absolute; top:16px; right:16px; font-size:.78rem }
+  #image-status:not(:empty) { padding:6px 16px; font-size:.88rem }
   #body,#render { display:block; width:100%; height:clamp(300px,calc(100dvh - 400px),860px); padding:16px 22px 24px;
     overflow:auto; scrollbar-color:#bdd0c9 transparent; scrollbar-width:thin }
   #body { font:1rem/1.85 Consolas,"Malgun Gothic",monospace; resize:none; border:0; border-radius:0 0 14px 14px; background:transparent }

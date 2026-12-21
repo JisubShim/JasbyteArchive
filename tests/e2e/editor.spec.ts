@@ -49,7 +49,7 @@ test('live Markdown remains local and the narrow view keeps the same input', asy
   await expect(body).toBeFocused();
   await body.fill('## 첫 제목');
   await expect(preview.locator('h2')).toHaveText('첫 제목');
-  const input = '## 수정한 제목\n\n~~~\n<code>\n~~~\n\n![x](https://example.invalid/a)\n\n<img src="https://example.invalid/b"> [x](javascript:alert(1))';
+  const input = '## 수정한 제목\n\n~~~\n<code>\n~~~\n\n![x](https://example.invalid/a) ![x](data:image/png;base64,AA) ![x](../jasbyte-images/other.png) ![x](../jasbyte-images/../../bad.png)\n\n<img src="https://example.invalid/b"> [x](javascript:alert(1))';
   await body.fill(input);
   await expect(preview.locator('h2')).toHaveText('수정한 제목');
   await expect(preview.locator('code')).toHaveText('<code>');
@@ -70,4 +70,78 @@ test('live Markdown remains local and the narrow view keeps the same input', asy
   await expect(page.locator('#category')).toHaveValue('Ideas');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(external).toEqual([]);
+});
+
+test('pasted image survives undo, save retry, reload and editing without sending removed images', async ({page}) => {
+  const uploads: string[] = [];
+  let writes = 0;
+  await page.route('**/api/v1/images/*', route => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    uploads.push(route.request().url());
+    if (uploads.length === 1) return route.fulfill({
+      status:503, json:{error:{code:'STORAGE_UNAVAILABLE',message:'저장 공간 확인'}},
+    });
+    return route.continue();
+  });
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().endsWith('/documents')) writes++;
+  });
+  await page.goto('/notes/edit/?mode=quick');
+  const body = page.getByLabel('본문', {exact:true});
+  const paste = (type: string, saveImmediately = false) => body.evaluate(async (node: HTMLTextAreaElement, {type, saveImmediately}) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '일반 텍스트');
+    if (type === 'image/png') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 72;
+      canvas.height = 40;
+      canvas.getContext('2d')!.fillRect(0, 0, 72, 40);
+      const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!)));
+      clipboardData.items.add(new File([blob], 'synthetic.png', {type}));
+    } else if (type !== 'text/plain') {
+      clipboardData.items.add(new File(['<svg/>'], 'invalid.svg', {type}));
+    }
+    const allowed = node.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}));
+    if (saveImmediately) node.form!.requestSubmit();
+    return allowed;
+  }, {type, saveImmediately});
+  await body.fill('앞선택뒤');
+  await body.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(1, 3));
+  expect(await paste('text/plain')).toBe(true);
+  expect(await paste('image/svg+xml')).toBe(false);
+  await expect(page.locator('#image-status')).toContainText('PNG');
+  await expect(body).toHaveValue('앞선택뒤');
+  const image = page.locator('.markdown img');
+  expect(await paste('image/png')).toBe(false);
+  await expect(image).toHaveJSProperty('naturalWidth', 72);
+  await expect(body).toHaveValue(/^앞!\[이미지\]\(\.\.\/jasbyte-images\/[0-9a-f-]{36}\.png\)뒤$/);
+  await body.press('Control+z');
+  await expect(body).toHaveValue('앞선택뒤');
+  await expect(image).toHaveCount(0);
+  await body.fill('이미지 검증\n\n');
+  await body.press('Control+End');
+  await paste('image/png');
+  await expect(image).toHaveJSProperty('naturalWidth', 72);
+  const markdown = await body.inputValue();
+  expect(uploads).toEqual([]);
+  await body.press('Control+s');
+  await expect(page.locator('#message')).toContainText('이미지를 저장하지 못했습니다');
+  await expect(body).toHaveValue(markdown);
+  expect(writes).toBe(0);
+  await page.locator('#save').click();
+  await expect(page).toHaveURL(/\/notes\/view\//);
+  await expect(image).toHaveJSProperty('naturalWidth', 72);
+  expect(uploads).toHaveLength(2);
+  expect(uploads[0]).toEqual(uploads[1]);
+  expect(writes).toBe(1);
+  await page.reload();
+  await expect(image).toHaveJSProperty('naturalWidth', 72);
+  await page.getByRole('link',{name:'편집',exact:true}).click();
+  await expect(body).toHaveValue(markdown);
+  await expect(image).toHaveJSProperty('naturalWidth', 72);
+  await body.press('Control+End');
+  await paste('image/png', true);
+  await expect(page).toHaveURL(/\/notes\/view\//);
+  await expect(image.nth(1)).toHaveJSProperty('naturalWidth', 72);
+  expect(uploads).toHaveLength(3);
 });

@@ -11,7 +11,12 @@ function destination(href: string) {
   } catch { return; }
 }
 
-export function markdown(root: HTMLElement, source: string, outline?: HTMLElement) {
+const localImage = /^\.\.\/jasbyte-images\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.png$/;
+
+export function markdown(root: HTMLElement, source: string, outline?: HTMLElement,
+  pendingImage?: (id: string) => string | undefined) {
+  // Reuse the same image during typing so each keystroke doesn't fetch it again.
+  const existing = Array.from(root.querySelectorAll('img'));
   let headings = 0;
   outline?.replaceChildren();
   function append(parent: HTMLElement, tokens: Token[] = []) {
@@ -67,7 +72,22 @@ export function markdown(root: HTMLElement, source: string, outline?: HTMLElemen
           parent.append(box);
           break;
         }
-        case 'image': parent.append(token.text || '[이미지]'); break;
+        case 'image': {
+          const id = localImage.exec(token.href)?.[1];
+          const alt = token.text || '[이미지]';
+          if (!id) { parent.append(alt); break; }
+          const src = pendingImage?.(id) ?? '/api/v1/images/' + id;
+          const index = existing.findIndex(node => node.getAttribute('src') === src);
+          const image = index < 0 ? el('img') : existing.splice(index, 1)[0];
+          image.alt = alt;
+          image.onerror = () => image.replaceWith(el('span', alt + ' (이미지를 열 수 없습니다)', 'muted'));
+          if (index < 0) {
+            image.loading = 'lazy';
+            image.src = src;
+          }
+          parent.append(image);
+          break;
+        }
         case 'link': {
           const href = destination(token.href);
           if (!href) { append(parent, token.tokens); break; }

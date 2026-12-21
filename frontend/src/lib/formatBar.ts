@@ -1,17 +1,21 @@
 import { format, type Format } from './format';
 
+export function insertText(body: HTMLTextAreaElement, text: string) {
+  // Native text insertion preserves Ctrl+Z history in Chromium.
+  if (!document.execCommand?.('insertText', false, text)) {
+    body.setRangeText(text, body.selectionStart, body.selectionEnd, 'end');
+    body.dispatchEvent(new Event('input', {bubbles:true}));
+  }
+}
+
 export function bindFormatting(form: HTMLFormElement, body: HTMLTextAreaElement) {
   const bar = form.querySelector<HTMLElement>('#formats')!;
   function apply(kind: Format) {
-    if (body.matches(':disabled')) return;
+    if (body.readOnly || body.matches(':disabled')) return;
     const change = format(body.value, body.selectionStart, body.selectionEnd, kind);
     body.focus({preventScroll:true});
     body.setSelectionRange(change.from, change.to);
-    // Native text insertion preserves Ctrl+Z history in Chromium.
-    if (!document.execCommand?.('insertText', false, change.text)) {
-      body.setRangeText(change.text, change.from, change.to, 'end');
-      body.dispatchEvent(new Event('input', {bubbles:true}));
-    }
+    insertText(body, change.text);
     body.setSelectionRange(change.start, change.end);
   }
 

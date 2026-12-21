@@ -38,7 +38,7 @@ import Shell from '../../layouts/Shell.astro';
       }
     });
     const download = button('Markdown 내보내기', async () => {
-      if (!confirm('YAML 속성, 제목, 태그, 연결 ID와 본문이 포함됩니다. 공개 전에 내용을 검토하세요. 파일을 받을까요?')) return;
+      if (!confirm('YAML 속성, 제목, 태그, 연결 ID와 본문이 포함됩니다. 이미지는 경로만 포함됩니다. 공개 전에 내용을 검토하세요. 파일을 받을까요?')) return;
       download.disabled = true;
       result.textContent = '원본 확인 중…';
       try {
