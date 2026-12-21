@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="JasbyteArchive.Api/JasbyteArchive.Api.csproj" />
+  <Project Path="JasbyteArchive.Launcher/JasbyteArchive.Launcher.csproj" />
+  <Project Path="JasbyteArchive.Launcher.Tests/JasbyteArchive.Launcher.Tests.csproj" />
   <Project Path="JasbyteArchive.Tests/JasbyteArchive.Tests.csproj" />
 </Solution>

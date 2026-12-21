@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>JasbyteArchive</AssemblyName>
+    <RootNamespace>JasbyteArchive.Launcher</RootNamespace>
+    <Product>Jasbyte Archive</Product>
+    <ApplicationIcon>archive.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../JasbyteArchive.Api/JasbyteArchive.Api.csproj" />
+    <InternalsVisibleTo Include="JasbyteArchive.Launcher.Tests" />
+  </ItemGroup>
+</Project>

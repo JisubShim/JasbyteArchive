@@ -68,3 +68,6 @@ test-results/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Windows launcher output
+/backend/JasbyteArchive.exe
