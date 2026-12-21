@@ -83,6 +83,13 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         };
     }
 
+    public byte[] Export(Guid id, string revision)
+    {
+        var entry = Scan().Find(id);
+        if (entry.Revision != revision) throw ArchiveError.Conflict();
+        return files.Original(entry);
+    }
+
     public DocumentView Detail(Guid id)
     {
         if (!index.Dirty && !index.Present) Rebuild();

@@ -156,3 +156,7 @@ npm.cmd run test:e2e
 세션 발급 후 `GET /api/v1/search?q=C%23&category=Programming&page=1&limit=20`으로 검색합니다. `q`는 양 끝 공백을 제거한 후 1~200자로 제한합니다. `URLSearchParams` 등으로 기호를 인코딩하세요. `scope=title`은 제목만 검색합니다. 기본 범위는 제목·태그·본문입니다. `category`, `tag`, `status`, `type` 필터와 최대 100개씩 페이지 조회를 지원합니다. 보관 문서는 `status=archived`로 따로 찾습니다.
 
 응답 예시는 `{"items":[],"total":0,"page":1,"limit":20}`입니다. 각 결과의 `id`로 상세를 열고 `excerpt`는 텍스트로 표시합니다. 입력 오류는 422, 세션 누락은 403, 재색인이 필요하면 503입니다. 검색에는 [Unicode 17.0의 기본 전체 대소문자 매핑](https://www.unicode.org/Public/17.0.0/ucd/CaseFolding.txt)에서 C와 F 항목을 추출해 사용합니다. [라이선스](backend/JasbyteArchive.Api/Unicode/LICENSE.txt)를 함께 배포합니다.
+
+## Markdown 다운로드 API
+
+세션을 발급하고 `GET /api/v1/documents/{id}`의 ETag를 따옴표까지 그대로 `If-Match` 헤더에 넣어 `GET /api/v1/documents/{id}/export`를 요청하세요. 200 응답은 YAML과 본문을 포함한 원본 파일입니다. 다운로드 이름은 `<uuid>.md`입니다. 경로 지정과 버전 누락은 422, 삭제·누락은 404, 중복 ID·버전 충돌은 409입니다. 충돌 시 최신 원본을 다시 열어 검토하세요. 자동 게시는 없습니다.

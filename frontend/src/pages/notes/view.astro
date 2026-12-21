@@ -5,7 +5,7 @@ import Shell from '../../layouts/Shell.astro';
   <article id="document" class="stack reading" aria-live="polite"></article>
 </Shell>
 <script>
-  import { api, button, byId, el, failure, link, load, RequestError } from '../../lib/api';
+  import { api, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
   import { detail, meta } from '../../lib/notes';
   import { relatedSection } from '../../lib/related';
   import { markdown } from '../../lib/markdown';
@@ -37,7 +37,27 @@ import Shell from '../../layouts/Shell.astro';
         } else remove.disabled = false;
       }
     });
-    actions.append(remove);
+    const download = button('Markdown 내보내기', async () => {
+      if (!confirm('YAML 속성, 제목, 태그, 연결 ID와 본문이 포함됩니다. 공개 전에 내용을 검토하세요. 파일을 받을까요?')) return;
+      download.disabled = true;
+      result.textContent = '원본 확인 중…';
+      try {
+        const response = await request('/documents/' + note.id + '/export', {
+          headers:{'If-Match':current.etag},
+        });
+        if (response.headers.get('ETag') !== current.etag) throw new Error('버전 불일치');
+        const url = URL.createObjectURL(await response.blob());
+        const a = link('다운로드', url);
+        a.download = note.id + '.md';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        result.textContent = '다운로드를 요청했습니다.';
+      } catch (error) {
+        failure(result, error);
+        result.append(link('원본 다시 확인', '/notes/view/?id=' + note.id, 'textlink'));
+      } finally { download.disabled = false; }
+    });
+    actions.append(download, remove);
     const info = meta(note);
     info.append(note.type, note.ai_policy === 'allow_external' ? '외부 전송 허용' : '외부 전송 금지');
     const outline = el('div', '', 'outline panel');

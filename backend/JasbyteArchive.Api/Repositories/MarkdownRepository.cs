@@ -95,12 +95,19 @@ internal sealed class MarkdownRepository(ArchiveSettings settings)
         return result;
     }
 
-    private static void Verify(string path, Entry original)
+    public byte[] Original(Entry entry)
+    {
+        RequireDirectory(settings.Notes);
+        return Verify(Path.Join(settings.Notes, entry.Filename), entry);
+    }
+
+    private static byte[] Verify(string path, Entry original)
     {
         if (!Exists(path)) throw ArchiveError.Conflict();
         var current = Read(path);
         if (Frontmatter.Revision(current) != original.Revision ||
             Frontmatter.Read(current).Id != original.Note.Id) throw ArchiveError.Conflict();
+        return current;
     }
 
     private HashSet<string> Occupied()

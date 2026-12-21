@@ -28,6 +28,7 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
         group.MapGet("/search", Handler(Operation.Search));
         group.MapGet("/documents", Handler(Operation.List));
         group.MapPost("/documents", Handler(Operation.Create));
+        group.MapGet("/documents/{id}/export", Handler(Operation.Export));
         group.MapGet("/documents/{id}", Handler(Operation.Detail));
         group.MapPut("/documents/{id}", Handler(Operation.Update));
         group.MapDelete("/documents/{id}", Handler(Operation.Delete));
@@ -38,7 +39,7 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
         group.MapPost("/backups", Handler(Operation.Backup));
     }
 
-    private enum Operation { Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
+    private enum Operation { Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -88,7 +89,7 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
                 throw ArchiveError.Invalid();
 
             var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
-            var revision = operation is Operation.Update or Operation.Delete ? ArchiveInput.Revision(request) : null;
+            var revision = operation is Operation.Update or Operation.Delete or Operation.Export ? ArchiveInput.Revision(request) : null;
             Fields? fields = null;
             if (operation is Operation.Create or Operation.Update)
             {
@@ -105,6 +106,12 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
                 var settings = new ArchiveSettings(dataDirectory);
                 settings.Initialize();
                 var service = new ArchiveService(settings);
+                if (operation == Operation.Export)
+                {
+                    var bytes = service.Export(id, revision!);
+                    return Results.Bytes(bytes, "text/markdown; charset=utf-8", $"{id:D}.md",
+                        entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{revision}\""));
+                }
                 object result = operation switch
                 {
                     Operation.Search => service.Find(ArchiveInput.Search(request.Query)),

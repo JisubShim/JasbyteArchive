@@ -108,6 +108,39 @@ public sealed class ArchiveTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ExportOnlyReturnsTheReviewedOriginal()
+    {
+        await Send("GET", $"documents/{Guid.NewGuid()}/export", status: 403);
+        await Login();
+        var note = await Create("원본\n아래 줄");
+        var id = note["id"]!.ToString();
+        var rev = note["revision"]!.ToString();
+        var path = $"documents/{id}/export";
+        var source = Directory.GetFiles(Notes).Single();
+        var original = File.ReadAllBytes(source);
+        await Send("GET", path, status: 422);
+        await Send("GET", path + "?path=other.md", status: 422, revision: rev);
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.TryAddWithoutValidation("If-Match", $"\"{rev}\"");
+        using var response = await client.SendAsync(request, Token);
+        Assert.Equal(200, (int)response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal($"\"{rev}\"", response.Headers.ETag?.Tag);
+        Assert.Equal("text/markdown", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal($"{id}.md", response.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Equal(original, await response.Content.ReadAsByteArrayAsync(Token));
+        File.AppendAllText(source, "수정");
+        await Send("GET", path, status: 409, revision: rev);
+        File.WriteAllBytes(source, original);
+        var duplicate = Path.Join(Notes, "copy.md");
+        File.Copy(source, duplicate);
+        await Send("GET", path, status: 409, revision: rev);
+        File.Delete(duplicate);
+        await Send("DELETE", $"documents/{id}", revision: rev);
+        await Send("GET", path, status: 404, revision: rev);
+    }
+
+    [Fact]
     public async Task SessionOriginTokenAndInputAreRequiredBeforeWriting()
     {
         await Send("GET", "documents", status: 403);
