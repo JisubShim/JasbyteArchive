@@ -5,7 +5,7 @@ import Shell from '../../layouts/Shell.astro';
   <article id="document" class="stack reading" aria-live="polite"></article>
 </Shell>
 <script>
-  import { byId, el, load } from '../../lib/api';
+  import { byId, el, link, load } from '../../lib/api';
   import { detail, meta } from '../../lib/notes';
   import { markdown } from '../../lib/markdown';
 
@@ -15,6 +15,8 @@ import Shell from '../../layouts/Shell.astro';
     const current = await detail(id);
     const {note} = current;
     const actions = el('div', '', 'row');
+    actions.append(link('편집', '/notes/edit/?id=' + note.id, 'btn primary'),
+      link(note.status === 'archived' ? '보관 해제' : '보관', '/notes/edit/?id=' + note.id + '&mode=archive', 'btn'));
     const info = meta(note);
     info.append(note.type, note.ai_policy === 'allow_external' ? '외부 전송 허용' : '외부 전송 금지');
     const outline = el('div', '', 'outline panel');

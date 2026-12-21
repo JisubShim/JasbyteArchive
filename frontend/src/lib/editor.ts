@@ -1,5 +1,8 @@
-import { api, byId, el, failure } from './api';
-import { noteLink, type Note } from './notes';
+import { api, button, byId, el, failure, RequestError } from './api';
+import { categories, detail, noteLink, states, types, type Note } from './notes';
+
+import { options } from './list';
+import { markdown } from './markdown';
 
 export function editor() {
   const form = byId<HTMLFormElement>('editor');
@@ -10,23 +13,119 @@ export function editor() {
 
   form.oninput = () => { form.dataset.dirty = 'true'; };
   window.addEventListener('beforeunload', event => {
-    if (form.dataset.dirty) { event.preventDefault(); event.returnValue = true; }
+    if (form.dataset.dirty) { event.preventDefault(); }
   });
-  body.focus();
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id');
+  let quick = !id && params.get('mode') === 'quick';
+  const archiving = params.get('mode') === 'archive';
+  const heading = byId('heading');
+  const props = byId('properties');
+  const expand = byId('expand');
+  const preview = byId<HTMLDetailsElement>('preview');
+  const category = byId<HTMLSelectElement>('category');
+  const type = byId<HTMLSelectElement>('type');
+  const status = byId<HTMLSelectElement>('status');
+  const ai = byId<HTMLSelectElement>('ai');
+  const tags = byId<HTMLTextAreaElement>('tags');
+  options(category, categories);
+  options(type, types);
+  options(status, Object.keys(states), states);
+  let current: Awaited<ReturnType<typeof detail>> | undefined;
+
+  function full() {
+    quick = false;
+    props.hidden = false;
+    expand.hidden = true;
+    heading.textContent = id ? '문서 편집' : '새 문서';
+    byId('policy').textContent = id ? '제목을 바꿔도 기존 파일명은 유지됩니다.' :
+      '제목이 파일명에 쓰입니다. 비워 두면 본문 첫 비공백 줄을 사용합니다.';
+  }
+  expand.onclick = () => { full(); category.focus(); };
+  const render = () => { if (preview.open) markdown(byId('render'), body.value); };
+  preview.ontoggle = render;
+  let timer = 0;
+  body.oninput = () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(render, 200);
+  };
+
+  async function start() {
+    if (!quick) full();
+    if (id) {
+      message.textContent = '불러오는 중…';
+      try { current = await detail(id); }
+      catch (error) { failure(message, error, start); return; }
+      const { note } = current;
+      title.value = note.title;
+      title.required = true;
+      body.value = note.body;
+      category.value = note.category;
+      type.value = note.type;
+      status.value = note.status;
+      ai.value = note.ai_policy;
+      tags.value = note.tags.join('\n');
+      byId<HTMLAnchorElement>('cancel').href = '/notes/view/?id=' + note.id;
+      message.textContent = '';
+      if (archiving) {
+        if (note.status === 'archived') {
+          heading.textContent = '보관 해제';
+          status.remove(status.length - 1);
+          status.selectedIndex = -1;
+          status.required = true;
+          message.textContent = '보관 해제 후 사용할 상태를 선택하세요.';
+        } else {
+          heading.textContent = '문서 보관';
+          status.value = 'archived';
+          message.textContent = '저장하면 기본 목록과 검색에서 제외됩니다.';
+        }
+      }
+    }
+    fields.disabled = false;
+    (quick ? body : archiving ? status : title).focus();
+  }
+  start();
+
+  async function compare() {
+    const panel = el('div', '', 'panel stack');
+    message.append(panel);
+    panel.append(el('h2', '최신 원본과 비교'), '위의 입력을 복사한 뒤 최신 버전에서 편집하세요.');
+    try {
+      const latest = await detail(id!);
+      panel.append(el('pre', JSON.stringify(latest.note, null, 2), 'scroll'),
+        button('최신 버전에서 다시 편집', () => {
+          if (!confirm('현재 입력을 버리고 최신 버전을 불러올까요?')) return;
+          delete form.dataset.dirty;
+          location.replace('/notes/edit/?id=' + latest.note.id);
+        }));
+    } catch {
+      panel.append('원본을 열 수 없습니다. 입력을 복사하고 재색인 후 다시 확인하세요.');
+    }
+    panel.scrollIntoView();
+  }
+
   form.onsubmit = async event => {
     event.preventDefault();
     if (fields.disabled) return;
-    if (!body.value.trim()) {
+    if (quick && !body.value.trim()) {
       message.replaceChildren(el('p','본문을 입력하세요.', 'error'));
       body.focus();
       return;
     }
-    const input = { body: body.value, title: title.value.trim() || undefined };
+    const input = {
+      body: body.value, title: title.value.trim() || undefined,
+      ...quick ? {} : {
+        category: category.value, type: type.value, status: status.value, ai_policy: ai.value,
+        tags: tags.value.split('\n').map(t => t.trim()).filter(Boolean),
+        related_ids: current?.note.related_ids ?? [],
+      },
+    };
     fields.disabled = true;
     message.textContent = '저장 중…';
     try {
-      const result = await api<Note>('/documents', {
-        method: 'POST', body: JSON.stringify(input),
+      const result = await api<Note>(current ? '/documents/' + current.note.id : '/documents', {
+        method: current ? 'PUT' : 'POST',
+        headers: current ? { 'If-Match':current.etag } : {}, body: JSON.stringify(input),
       });
       delete form.dataset.dirty;
       if (result.index_state === 'dirty') {
@@ -36,6 +135,7 @@ export function editor() {
     } catch (error) {
       fields.disabled = false;
       failure(message, error);
+      if (id && error instanceof RequestError && [404,409].includes(error.status)) await compare();
     }
   };
 }
