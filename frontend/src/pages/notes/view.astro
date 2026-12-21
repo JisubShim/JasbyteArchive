@@ -5,7 +5,7 @@ import Shell from '../../layouts/Shell.astro';
   <article id="document" class="stack reading" aria-live="polite"></article>
 </Shell>
 <script>
-  import { byId, el, link, load } from '../../lib/api';
+  import { api, button, byId, el, failure, link, load, RequestError } from '../../lib/api';
   import { detail, meta } from '../../lib/notes';
   import { relatedSection } from '../../lib/related';
   import { markdown } from '../../lib/markdown';
@@ -18,13 +18,33 @@ import Shell from '../../layouts/Shell.astro';
     const actions = el('div', '', 'row');
     actions.append(link('편집', '/notes/edit/?id=' + note.id, 'btn primary'),
       link(note.status === 'archived' ? '보관 해제' : '보관', '/notes/edit/?id=' + note.id + '&mode=archive', 'btn'));
+    const result = el('div');
+    const remove = button('휴지통으로 이동', async () => {
+      if (!confirm('이 문서를 휴지통으로 옮길까요? 복구할 수 있습니다.')) return;
+      remove.disabled = true;
+      result.textContent = '이동 중…';
+      try {
+        const moved = await api<{index_state:string}>('/documents/' + note.id, {
+          method:'DELETE', headers:{'If-Match':current.etag},
+        });
+        if (moved.index_state === 'dirty') {
+          root.replaceChildren(el('p','휴지통으로 이동했습니다. 재색인이 필요합니다.'));
+        } else location.replace('/trash/');
+      } catch (error) {
+        failure(result, error);
+        if (error instanceof RequestError && [404,409].includes(error.status)) {
+          result.append(link('최신 원본 다시 확인', location.href.split('#')[0], 'textlink'));
+        } else remove.disabled = false;
+      }
+    });
+    actions.append(remove);
     const info = meta(note);
     info.append(note.type, note.ai_policy === 'allow_external' ? '외부 전송 허용' : '외부 전송 금지');
     const outline = el('div', '', 'outline panel');
     outline.setAttribute('aria-label', '목차');
     const content = el('div', '', 'markdown');
     markdown(content, note.body, outline);
-    root.replaceChildren(el('h1', note.title), info, actions, outline, content, relatedSection(note));
+    root.replaceChildren(el('h1', note.title), info, actions, result, outline, content, relatedSection(note));
     if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'));
   });
 </script>

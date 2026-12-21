@@ -1,0 +1,48 @@
+---
+import Shell from '../layouts/Shell.astro';
+---
+<Shell section="휴지통">
+  <header class="stack">
+    <h1>휴지통</h1>
+    <p class="muted">원래 파일명과 문서 ID로 복구합니다. 기존 파일은 덮어쓰지 않습니다.</p>
+  </header>
+  <div id="trash" class="stack panel" aria-live="polite"></div>
+</Shell>
+<script>
+  import { byId, load, el, button, api, failure, RequestError } from '../lib/api';
+  import { pager, type Page } from '../lib/list';
+  import { meta, noteLink } from '../lib/notes';
+
+  const area = byId('trash');
+  function show(page = 1) {
+    load(area, async root => {
+      const data = await api<Page>('/trash?page=' + page);
+      root.textContent = data.total ? '휴지통 ' + data.total + '개' : '휴지통이 비어 있습니다.';
+      for (const note of data.items) {
+        const item = el('div', '', 'entry');
+        const row = el('div', '', 'row between');
+        const message = el('div');
+        const restore = button('복구', async () => {
+          restore.disabled = true;
+          message.textContent = '복구 중…';
+          try {
+            const result = await api<{index_state:string}>('/trash/' + note.id + '/restore', {method:'POST'});
+            if (result.index_state === 'dirty') {
+              message.replaceChildren('복구되었습니다. 재색인이 필요합니다. ', noteLink(note.id, '문서 열기'));
+            } else location.replace('/notes/view/?id=' + note.id);
+          } catch (error) {
+            failure(message, error);
+            if (error instanceof RequestError && error.status === 409)
+              message.append('원래 파일명이나 ID가 사용 중입니다. 두 원본을 보존하고 충돌을 해결한 후 재색인하세요.');
+            restore.disabled = false;
+          }
+        });
+        row.append(el('strong', note.title), restore);
+        item.append(row, meta(note), message);
+        root.append(item);
+      }
+      pager(root, data, show);
+    });
+  }
+  show();
+</script>
