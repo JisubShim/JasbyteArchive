@@ -1,6 +1,6 @@
 # Jasbyte Archive
 
-Jasbyte Archive는 로컬 Markdown 아카이브입니다. 현재 홈에서는 서버 연결을 확인할 수 있고, **문서 작성·수정·연결·휴지통·재색인·백업은 API로 사용**합니다. 편집 화면과 키워드 검색, AI 기능은 아직 제공하지 않습니다.
+Jasbyte Archive는 개인용 로컬 Markdown 아카이브입니다. 브라우저에서 한 줄을 빠르게 남기고, 키워드로 다시 찾고, 관련 문서를 연결할 수 있습니다. 문서 원본은 저장소 밖에 보관합니다. 외부 AI 호출이나 자동 게시는 지원하지 않습니다.
 
 ## 준비
 
@@ -8,7 +8,7 @@ Jasbyte Archive는 로컬 Markdown 아카이브입니다. 현재 홈에서는 �
 
 ### 처음 설치하거나 기존 백엔드에서 전환할 때
 
-이미 프런트엔드를 설치했다면 `dotnet --version`과 `dotnet restore` 명령만 실행하세요. 서버는 기존 가상환경을 사용하지 않습니다.
+기존 클론에서도 `package-lock.json`이 바뀌었다면 `npm.cmd ci`를 다시 실행하세요. Markdown 미리보기는 [Marked](https://marked.js.org/)의 토큰에서 허용한 요소만 생성합니다.
 
 ```powershell
 dotnet --version
@@ -21,6 +21,20 @@ npm.cmd run browser:install
 
 처음에는 패키지와 테스트용 Chromium을 내려받습니다. `npm.cmd ci`는 이 프로젝트의 기존 `node_modules`를 교체합니다. 다른 작업이 있다면 새 클론에서 시작하세요. 설치 후에는 API 키, 개인 문서, 외부 인터넷 없이 실행할 수 있습니다.
 
+## 데이터 폴더 선택
+
+PowerShell에서 아래 두 방법 중 하나를 선택하고 같은 창에서 서버를 실행하세요. 설정을 생략하면 연결 상태만 확인할 수 있습니다. 테스트에는 새 임시 폴더를 사용하세요.
+
+```powershell
+$env:ARCHIVE_DATA_DIR = [IO.Directory]::CreateTempSubdirectory('jasbyte-demo-').FullName
+```
+
+계속 보관할 때는 저장소 밖에 전용 로컬 폴더를 미리 만들고 매번 **같은 경로**를 입력하세요. 기존 Obsidian 보관함을 직접 지정하지 마세요. 아래 명령은 이번 PowerShell 세션에만 적용됩니다.
+
+```powershell
+$env:ARCHIVE_DATA_DIR = Read-Host '전용 데이터 폴더의 절대 경로'
+```
+
 ## 빌드한 화면 열기
 
 ```powershell
@@ -31,11 +45,21 @@ dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode built
 
 [홈 열기](http://127.0.0.1:8000/)에서 **연결됨**을 확인합니다. ASP.NET Core 서버 하나가 UI와 API를 함께 제공합니다. 정적 화면이 바뀌지 않았다면 다음부터는 마지막 명령만 실행하세요. 종료할 때는 해당 터미널에서 **Ctrl+C**를 누릅니다.
 
+## 첫 기록부터 복구까지
+
+1. 홈이나 공통 메뉴에서 **빠른 기록**을 열고 한 줄을 저장하세요. 제목을 생략하면 첫 비공백 줄로 파일명을 만듭니다. 민감한 내용이 있다면 별도 제목을 입력하세요.
+2. **검색**에서 한글 일부나 `C#` 같은 단어를 입력하세요. 여러 단어를 모두 포함한 문서가 먼저 나옵니다. **아카이브**에서는 검색어 없이 분류·태그·상태·유형으로도 찾을 수 있습니다.
+3. 문서를 열어 **편집**에서 속성을 바꾸거나 다른 문서를 제목으로 찾아 연결하세요. **미리보기**에서 코드와 표를 확인한 뒤 저장하세요. 원격 이미지는 대체 텍스트만 표시합니다.
+4. **보관**한 문서는 상태 필터에서 찾습니다. **휴지통으로 이동**한 문서는 휴지통에서 복구합니다. **Markdown 내보내기**는 YAML과 연결 ID를 포함하므로 공개 전에 내려받은 파일을 검토하세요.
+5. **설정**에서 [외부 편집 후 재색인](#obsidian에서-기존-문서-편집하기)과 [백업·복원](docs/backup-and-restore.md)을 확인하세요. 백업은 꺼내 쓸 수 있도록 별도 장치에도 안전하게 보관하세요.
+
+저장 응답을 받지 못했다면 현재 화면을 유지한 채 다른 탭에서 최근 문서를 먼저 확인하세요. 브라우저를 닫으면 저장하지 않은 입력은 사라집니다.
+
 ## 개발 모드
 
 빌드 없이 작업할 수 있습니다. 실행 중인 빌드 서버를 먼저 종료하고 PowerShell 창 두 개를 엽니다.
 
-**창 A · API**
+**창 A · API** — 데이터 폴더를 선택한 창에서 실행하세요.
 
 ```powershell
 dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode dev
@@ -99,6 +123,8 @@ $updated = Invoke-RestMethod "$api/documents/$($note.id)" -Method Put -Headers (
 | `PUT /documents/{id}`, `DELETE /documents/{id}` | 전체 수정 또는 휴지통 이동입니다. `If-Match`에는 따옴표를 포함한 단일 ETag를 보냅니다. |
 | `POST /trash/{id}/restore` | 원래 이름과 ID가 비어 있을 때 복구합니다. |
 | `GET /index/status`, `POST /index/rebuild` | 색인 상태·오류 조회와 로컬 재색인입니다. |
+| `GET /search` | [검색 API](#문서-검색-api)로 제목·본문·태그를 검색합니다. |
+| `GET /documents/{id}/export` | [다운로드 API](#markdown-다운로드-api)에 검토한 버전의 `If-Match`를 보냅니다. |
 | `POST /backups` | [백업과 새 폴더 복원 절차](docs/backup-and-restore.md)를 따르세요. |
 
 모든 경로에는 `/api/v1`을 붙입니다. 상태 확인과 세션 발급 외에는 세션이 필요합니다. 변경 요청은 같은 출처의 Origin과 해당 세션의 `X-CSRF-Token`을 추가합니다. 생성·수정 외 요청은 본문을 비워 둡니다. 이는 로컬 브라우저 요청 보호이며 계정 로그인 기능은 없습니다.
@@ -109,7 +135,7 @@ $updated = Invoke-RestMethod "$api/documents/$($note.id)" -Method Put -Headers (
 
 ## 검증
 
-8000번과 4321번 포트를 비운 뒤 실행하세요. 브라우저 검사는 빌드한 정적 화면을 사용하며 자체 서버를 시작하고 종료합니다.
+8000번과 4321번 포트를 비운 뒤 실행하세요. 브라우저 검사는 빌드한 정적 화면과 별도 임시 데이터 폴더를 사용하며 자체 서버를 시작하고 종료합니다.
 
 ```powershell
 $env:ASTRO_TELEMETRY_DISABLED = '1'
@@ -149,7 +175,7 @@ npm.cmd run test:e2e
 | 잠금 파일 불일치 또는 실행 도구 누락 | 버전과 현재 폴더를 확인하고 최초 설치 절차를 다시 실행하세요. 잠금 파일을 임의로 삭제하지 마세요. |
 | Chromium 실행 파일 누락 | `npm.cmd run browser:install`을 다시 실행하세요. |
 
-[기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [백엔드 전환 결정](docs/adr/008-aspnet-core.md) · [P1 명세](specs/002-archive-data/spec.md) · [진행 기록](docs/progress.md)
+[기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [백엔드 전환 결정](docs/adr/008-aspnet-core.md) · [P1 명세](specs/002-archive-data/spec.md) · [Archive MVP 명세](specs/003-archive-mvp/spec.md) · [진행 기록](docs/progress.md)
 
 ## 문서 검색 API
 
@@ -166,3 +192,7 @@ npm.cmd run test:e2e
 데이터 폴더 안의 `vault`를 Obsidian에서 열고 `notes` 바로 아래에 앱이 만든 Markdown을 선택합니다. 본문이나 파일명을 바꿀 수 있습니다. YAML의 ID와 기존 필드를 유지하세요. 앱과 동시에 저장하거나 같은 ID를 복제하지 마세요. 하위 폴더와 일반 Markdown 가져오기는 지원하지 않습니다.
 
 저장 후 앱의 **설정 → 재색인**을 누르고 정상 수와 제외된 파일을 확인하세요. 상태가 최신으로 표시되어도 외부 편집은 직접 재색인해야 합니다. 오류 파일을 보존하고 중복 ID나 형식을 확인하세요. 충돌하면 편집 중인 내용을 복사한 뒤 최신 원본을 다시 열어 반영하세요.
+
+## 2주 실사용 점검
+
+앱을 열어 둔 채 홈과 다른 화면에서 각각 첫 글자를 입력하기까지 10초 이내인지, 첫 문서 작성 시작부터 검색 결과 확인까지 3분 이내인지 직접 측정합니다. 2주간 직접 작성 10개, 검색 10회, 연결을 통한 이동 1회를 목표로 합니다. 미뤘던 기록이나 찾기 어려웠던 상황을 회고하세요. 실제 문서·검색어·개인 경로는 공개 저장소에 남기지 마세요.
