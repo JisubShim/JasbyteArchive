@@ -36,10 +36,12 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
         group.MapPost("/trash/{id}/restore", Handler(Operation.Restore));
         group.MapGet("/index/status", Handler(Operation.Status));
         group.MapPost("/index/rebuild", Handler(Operation.Rebuild));
+        group.MapGet("/images/{id}", Handler(Operation.Image));
+        group.MapPut("/images/{id}", Handler(Operation.SaveImage));
         group.MapPost("/backups", Handler(Operation.Backup));
     }
 
-    private enum Operation { Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
+    private enum Operation { Image, SaveImage, Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -91,11 +93,20 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
             var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
             var revision = operation is Operation.Update or Operation.Delete or Operation.Export ? ArchiveInput.Revision(request) : null;
             Fields? fields = null;
+            byte[]? image = null;
             if (operation is Operation.Create or Operation.Update)
             {
                 if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limits)
                     limits.MaxRequestBodySize = 4 * 1024 * 1024;
                 fields = await ArchiveInput.ReadAsync(request, token);
+            }
+            else if (operation == Operation.SaveImage)
+            {
+                if (request.ContentLength > ClipboardPng.MaxBytes) throw ClipboardPng.TooLarge();
+                if (request.ContentLength is not > 0 || request.ContentType != "image/png")
+                    throw ClipboardPng.Invalid();
+                image = new byte[request.ContentLength.Value];
+                await request.Body.ReadExactlyAsync(image, token);
             }
             else if (ctx.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
                 throw ArchiveError.Invalid();
@@ -105,6 +116,18 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
             {
                 var settings = new ArchiveSettings(dataDirectory);
                 settings.Initialize();
+                if (operation == Operation.SaveImage)
+                {
+                    new ImageRepository(settings).Save(id, image!, token);
+                    return Results.NoContent();
+                }
+                if (operation == Operation.Image)
+                {
+                    ctx.Response.Headers.XContentTypeOptions = "nosniff";
+                    ctx.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+                    ctx.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+                    return Results.Bytes(new ImageRepository(settings).Get(id), "image/png");
+                }
                 var service = new ArchiveService(settings);
                 if (operation == Operation.Export)
                 {

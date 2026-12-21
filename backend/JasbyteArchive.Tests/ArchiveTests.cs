@@ -70,6 +70,45 @@ public sealed class ArchiveTests : IAsyncLifetime
         return data;
     }
 
+    private static byte[] Pixel() => Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+
+    private async Task PutImage(Guid id, byte[] bytes, int status)
+    {
+        using var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new("image/png");
+        using var result = await client.PutAsync($"images/{id}", content, Token);
+        Assert.Equal(status, (int)result.StatusCode);
+    }
+
+    [Fact]
+    public async Task ClipboardImagesRequireSessionValidPngAndImmutableId()
+    {
+        var id = Guid.NewGuid();
+        var bytes = Pixel();
+        await PutImage(id, bytes, 403);
+        await Send("GET", $"images/{id}", status: 403);
+        await Login();
+        await Send("GET", "images/other.png", status: 422);
+        await Send("PUT", $"images/{id}", new { path = "../other" }, 422);
+        await PutImage(id, "<svg/>"u8.ToArray(), 422);
+        await PutImage(id, bytes[..^1], 422);
+        var huge = Pixel();
+        huge[16] = 1;
+        await PutImage(id, huge, 422);
+        await PutImage(id, new byte[8 * 1024 * 1024 + 1], 413);
+        await Send("GET", $"images/{id}", status: 404);
+        await PutImage(id, bytes, 204);
+        await PutImage(id, bytes, 204);
+        var other = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        await PutImage(id, other, 409);
+        using var image = await client.GetAsync($"images/{id}", Token);
+        Assert.Equal("image/png", image.Content.Headers.ContentType!.MediaType);
+        Assert.True(image.Headers.CacheControl?.NoStore);
+        Assert.Equal(bytes, await image.Content.ReadAsByteArrayAsync(Token));
+    }
+
     private Task<JsonNode> Create(string body) => Send("POST", "documents", new { body }, 201);
 
     private static object Edit(string title, string[] links, string status = "reviewed") => new

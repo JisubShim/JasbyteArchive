@@ -8,6 +8,7 @@ internal sealed class ArchiveSettings
 {
     public string Root { get; }
     public string Notes => Path.Join(Root, "vault", "notes");
+    public string Images => Path.Join(Root, "vault", "jasbyte-images");
     public string Trash => Path.Join(Root, "trash");
     public string Index => Path.Join(Root, "index");
     public string Backups => Path.Join(Root, "backups");
