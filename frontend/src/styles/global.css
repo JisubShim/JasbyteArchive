@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+body {
+  font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+  color: #143836;
+  background: radial-gradient(ellipse at 50% 35%, #fffefa, #f2f6f2);
+}
+
+[role="status"] {
+  background: #edf1f1;
+  color: #475965;
+}
+
+[role="status"]::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+[data-state="ready"] {
+  background: #e0f4e9;
+  color: #126348;
+}
+
+[data-state="error"] {
+  background: #ffebe5;
+  color: #9b3216;
+}
+
+button {
+  background: #143836;
+  color: white;
+}
+
+button:hover { background: #15695d; }
+button:focus-visible { outline: 3px solid #15695d; outline-offset: 4px; }

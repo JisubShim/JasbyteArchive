@@ -1,0 +1,19 @@
+{
+  "name": "jasbyte-archive",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "frontend"
+  ],
+  "engines": {
+    "node": "26.x",
+    "npm": "11.x"
+  },
+  "scripts": {
+    "browser:install": "playwright install chromium",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

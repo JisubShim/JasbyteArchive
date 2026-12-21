@@ -1,0 +1,51 @@
+---
+import '../styles/global.css';
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <link rel="icon" href="/archive.svg" type="image/svg+xml" />
+    <title>Jasbyte Archive</title>
+  </head>
+  <body class="grid min-h-dvh place-items-center px-4">
+    <main class="flex -translate-y-4 flex-col items-center text-center">
+      <img src="/archive.svg" width="92" height="92" alt="" />
+      <h1 class="mt-5 text-[clamp(2rem,6vw,3.25rem)] leading-tight font-semibold tracking-[-0.055em]">
+        Jasbyte Archive
+      </h1>
+      <div class="relative mt-5">
+        <p role="status" data-state="loading" class="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium">
+          연결 확인 중
+        </p>
+        <button type="button" hidden disabled class="absolute top-full left-1/2 mt-4 -translate-x-1/2 cursor-pointer rounded-lg px-5 py-3 text-sm whitespace-nowrap">
+          다시 시도
+        </button>
+      </div>
+    </main>
+    <script>
+      import { isConnected } from '../lib/health';
+
+      const indicator = document.querySelector<HTMLElement>('[role="status"]')!;
+      const retry = document.querySelector('button')!;
+
+      async function check() {
+        retry.disabled = true;
+        retry.hidden = true;
+        indicator.dataset.state = 'loading';
+        indicator.textContent = '연결 확인 중';
+
+        const connected = await isConnected();
+        indicator.dataset.state = connected ? 'ready' : 'error';
+        indicator.textContent = connected ? '연결됨' : '연결 실패';
+        retry.hidden = connected;
+        retry.disabled = connected;
+      }
+
+      retry.addEventListener('click', check);
+      check();
+    </script>
+  </body>
+</html>
