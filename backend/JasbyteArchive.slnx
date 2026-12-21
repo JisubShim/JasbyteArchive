@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="JasbyteArchive.Api/JasbyteArchive.Api.csproj" />
+  <Project Path="JasbyteArchive.Tests/JasbyteArchive.Tests.csproj" />
+</Solution>

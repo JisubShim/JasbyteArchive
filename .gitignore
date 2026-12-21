@@ -27,7 +27,15 @@ logs/
 *.sqlite3
 *.sqlite3-*
 
-# Python / FastAPI
+# .NET / ASP.NET Core
+/backend/**/bin/
+/backend/**/obj/
+TestResults/
+.vs/
+*.user
+*.suo
+
+# Local caches from the previous backend
 .venv/
 venv/
 __pycache__/

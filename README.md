@@ -4,16 +4,17 @@ Jasbyte Archive는 내 PC에서 Markdown 기록을 보관하고 검색하기 위
 
 ## 준비
 
-Windows x64에서 PowerShell 7.7.0, Git 2.55.0, Python 3.12.10, uv 0.12.3, Node.js 26.13.1, npm 11.20.0으로 확인했습니다. Python 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/), [Node.js 26과 npm 11](https://nodejs.org/en/download)이 필요합니다. 모든 명령은 클론의 루트에서 실행하세요.
+[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)와 [Node.js 26 및 npm 11](https://nodejs.org/en/download)이 필요합니다. Windows x64에서 PowerShell 7.7.0, Git 2.55.0, .NET SDK 10.0.404, Node.js 26.13.1과 npm 11.20.0으로 확인했습니다. 모든 명령은 클론 루트에서 실행하세요. [global.json](global.json)이 설치된 안정판 .NET 10 SDK를 선택합니다.
 
-### 처음 설치할 때
+### 처음 설치하거나 기존 백엔드에서 전환할 때
+
+이미 프런트엔드를 설치했다면 `dotnet --version`과 `dotnet restore` 명령만 실행하세요. 서버는 기존 가상환경을 사용하지 않습니다.
 
 ```powershell
-python --version
-uv --version
+dotnet --version
 node --version
 npm.cmd --version
-uv sync --directory backend --locked
+dotnet restore backend/JasbyteArchive.slnx --locked-mode
 npm.cmd ci
 npm.cmd run browser:install
 ```
@@ -25,10 +26,10 @@ npm.cmd run browser:install
 ```powershell
 $env:ASTRO_TELEMETRY_DISABLED = '1'
 npm.cmd run build --workspace frontend
-uv run --directory backend --locked --offline python -m app --mode built
+dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode built
 ```
 
-[홈 열기](http://127.0.0.1:8000/)에서 **연결됨**을 확인합니다. FastAPI 하나가 UI와 API를 함께 제공합니다. 정적 화면이 바뀌지 않았다면 다음부터는 마지막 명령만 실행하세요. 종료할 때는 해당 터미널에서 **Ctrl+C**를 누릅니다.
+[홈 열기](http://127.0.0.1:8000/)에서 **연결됨**을 확인합니다. ASP.NET Core 서버 하나가 UI와 API를 함께 제공합니다. 정적 화면이 바뀌지 않았다면 다음부터는 마지막 명령만 실행하세요. 종료할 때는 해당 터미널에서 **Ctrl+C**를 누릅니다.
 
 ## 개발 모드
 
@@ -37,7 +38,7 @@ uv run --directory backend --locked --offline python -m app --mode built
 **창 A · API**
 
 ```powershell
-uv run --directory backend --locked --offline python -m app --mode dev
+dotnet run --project backend/JasbyteArchive.Api --no-restore -- --mode dev
 ```
 
 **창 B · Astro**
@@ -63,7 +64,9 @@ Get-NetTCPConnection -State Listen -LocalPort 8000,4321
 
 ```powershell
 $env:ASTRO_TELEMETRY_DISABLED = '1'
-uv run --directory backend --locked --offline python -m pytest
+$env:TESTINGPLATFORM_TELEMETRY_OPTOUT = '1'
+dotnet build backend/JasbyteArchive.slnx --no-restore
+dotnet test --solution backend/JasbyteArchive.slnx --no-restore
 npm.cmd run lint --workspace frontend
 npm.cmd run typecheck --workspace frontend
 npm.cmd run test --workspace frontend
@@ -71,9 +74,9 @@ npm.cmd run build --workspace frontend
 npm.cmd run test:e2e
 ```
 
-- pytest는 상태 응답, Host·Origin 제한과 API의 JSON 404를 검사합니다. Vitest는 잘못된 응답과 시간 초과를 확인합니다.
+- xUnit은 임시 루프백 포트에서 상태 응답, Host·Origin 제한과 API의 JSON 404를 검사합니다. Vitest는 잘못된 응답과 시간 초과를 확인합니다.
 - Playwright는 Chromium에서 실제 빌드 화면과 API 연결을 확인하고 외부 요청이 발생하면 실패합니다.
-- 의존성 변경 후 `backend/uv.lock`과 루트 `package-lock.json`을 함께 검토합니다. UI는 [Astro 검사](https://docs.astro.build/en/reference/cli-reference/)와 ESLint가 지원하는 TypeScript 6을 사용합니다. Python 검사는 [Starlette TestClient](https://starlette.dev/testclient/)의 httpx2를 사용합니다.
+- 의존성 변경 후 두 프로젝트의 `backend/*/packages.lock.json`과 루트 `package-lock.json`을 검토합니다. [xUnit v3](https://xunit.net/docs/getting-started/v3/microsoft-testing-platform)는 Microsoft.Testing.Platform에서 실행합니다.
 
 ## 설정과 데이터 경계
 
@@ -97,4 +100,4 @@ P0는 기본값으로 동작합니다. [설정 예시](.env.example)는 참고�
 | 잠금 파일 불일치 또는 실행 도구 누락 | 버전과 현재 폴더를 확인하고 최초 설치 절차를 다시 실행하세요. 잠금 파일을 임의로 삭제하지 마세요. |
 | Chromium 실행 파일 누락 | `npm.cmd run browser:install`을 다시 실행하세요. |
 
-[기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [진행 기록](docs/progress.md)
+[기획서](PRODUCT_SPEC.md) · [개발 계획](PLANS.md) · [P0 명세](specs/001-project-foundation/spec.md) · [백엔드 전환 결정](docs/adr/008-aspnet-core.md) · [P1 명세 초안](specs/002-archive-data/spec.md) · [진행 기록](docs/progress.md)
