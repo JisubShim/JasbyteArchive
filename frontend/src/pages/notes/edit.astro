@@ -3,47 +3,121 @@ import FormatBar from '../../components/FormatBar.astro';
 import Shell from '../../layouts/Shell.astro';
 ---
 <Shell section="아카이브">
-  <div class="reading stack">
-    <h1 id="heading">빠른 기록</h1>
-    <form id="editor" class="stack" autocomplete="off">
-      <fieldset id="fields" class="stack" disabled>
-        <label>제목<input id="title" placeholder="선택 사항" /></label>
-        <p class="muted" id="policy">Inbox · 외부 전송 금지<br/>제목이 파일명에 쓰입니다. 비워 두면 본문 첫 줄에서 제목을 가져옵니다.</p>
-        <button type="button" id="expand">상세 설정</button>
-        <div id="properties" class="stack panel" hidden>
-          <div class="row">
-            <label>분류<select id="category"></select></label>
-            <label>유형<select id="type"></select></label>
-            <label>상태<select id="status"></select></label>
-            <label>AI 정책<select id="ai">
-              <option value="local_only">외부 전송 금지</option>
-              <option value="allow_external">외부 전송 허용</option>
-            </select></label>
-          </div>
-          <p class="muted">AI는 꺼져 있습니다. 정책을 바꿔도 전송되지 않습니다.</p>
-          <div id="related" class="stack"></div>
-          <label>태그 (한 줄에 하나씩)<textarea rows="2" id="tags"></textarea></label>
-        </div>
-        <FormatBar />
-        <label>본문<textarea id="body" rows="12" placeholder="잊기 전에 한 줄로 기록하세요." ></textarea></label>
-        <details id="preview"><summary>미리보기</summary><div id="render" class="markdown panel"></div></details>
-        <div class="row">
-          <button type="submit" class="primary" id="save" title="저장 (Ctrl+S)" aria-keyshortcuts="Control+S Meta+S">저장</button>
-          <a class="btn" id="cancel" href="/">취소</a>
-        </div>
-      </fieldset>
-    </form>
+  <form id="editor" autocomplete="off">
     <div id="message" aria-live="polite"></div>
-  </div>
+    <fieldset id="fields" class="stack" disabled>
+      <header class="row between">
+        <h1 id="heading">빠른 기록</h1>
+        <div class="row">
+          <a class="btn" id="cancel" href="/">취소</a>
+          <button type="submit" class="primary" id="save" title="저장 (Ctrl+S)" aria-keyshortcuts="Control+S Meta+S">저장</button>
+        </div>
+      </header>
+
+      <div class="title-line">
+        <input id="title" aria-label="제목" placeholder="제목을 입력하세요 (선택)" />
+        <p class="muted" id="policy">Inbox · 외부 전송 금지 · 제목을 비우면 본문 첫 비공백 줄이 제목과 파일명에 쓰입니다.</p>
+      </div>
+
+      <div id="workspace">
+        <div class="tools row between">
+          <FormatBar />
+          <div id="views" role="group" aria-label="편집 화면">
+            <button type="button" data-mode="write" aria-controls="source">작성</button>
+            <button type="button" data-mode="split" aria-controls="source preview">나란히</button>
+            <button type="button" data-mode="preview" aria-controls="preview">미리보기</button>
+          </div>
+        </div>
+        <div class="panes">
+          <div id="source" class="pane">
+            <label for="body">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 12-12 3 3L9 18l-5 2zM14 7l3 3M13 20h8" /></svg>
+              본문
+            </label>
+            <textarea id="body" rows="12" placeholder="잊기 전에 한 줄로 기록하세요." spellcheck="false"></textarea>
+          </div>
+          <section id="preview" class="pane" aria-labelledby="preview-label">
+            <h2 id="preview-label">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12q10-16 20 0-10 16-20 0z"/><circle cx="12" cy="12" r="3"/></svg>
+              미리보기
+            </h2>
+            <div id="render" class="markdown" tabindex="0"></div>
+          </section>
+        </div>
+      </div>
+
+      <div class="row between">
+        <button type="button" id="expand" aria-controls="properties">상세 설정</button>
+        <span class="muted hint">Ctrl+B 굵게　 Ctrl+I 기울임　 Ctrl+K 링크　 Ctrl+S 저장</span>
+      </div>
+      <div id="properties" class="stack panel" hidden>
+        <h2>문서 속성</h2>
+        <div class="row">
+          <label>분류<select id="category"></select></label>
+          <label>유형<select id="type"></select></label>
+          <label>상태<select id="status"></select></label>
+          <label>AI 정책<select id="ai">
+            <option value="local_only">외부 전송 금지</option>
+            <option value="allow_external">외부 전송 허용</option>
+          </select></label>
+        </div>
+        <p class="muted">AI는 꺼져 있습니다. 정책을 바꿔도 전송되지 않습니다.</p>
+        <label>태그 (한 줄에 하나씩)<textarea rows="2" id="tags"></textarea></label>
+        <div id="related" class="stack"></div>
+      </div>
+    </fieldset>
+  </form>
 </Shell>
 <script>
   import { editor } from '../../lib/editor';
   editor();
 </script>
 <style>
-  form label { display:grid; gap:6px; font-weight:600; font-size:.92rem }
-  form input,form textarea { font-weight:400; font-size:1rem; width:100% }
-  form textarea { resize:vertical; font-family:Consolas,"Malgun Gothic",monospace; line-height:1.8 }
-  summary { cursor:pointer; font-weight:600; padding-block:6px }
-  fieldset { min-width:0 }
+  :global(main:has(#editor)) { padding:clamp(18px,3vw,48px) }
+  #editor { max-width:1480px }
+  #message:not(:empty) { margin-bottom:18px }
+  fieldset { min-width:0; gap:20px }
+  header h1 { font-size:1.42rem }
+  #save { min-width:84px }
+  #title { width:100%; padding:5px 0; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent;
+    font-size:clamp(1.55rem,2.6vw,2.3rem); font-weight:700; line-height:1.4; letter-spacing:-.04em }
+  #title:focus { outline:none; border-color:var(--teal) }
+  #title::placeholder { color:#869a96 }
+  #policy { margin-top:5px }
+  #workspace { border:1px solid #cddcd8; border-radius:14px; background:white; min-width:0 }
+  .tools { padding:10px 14px; border-bottom:1px solid var(--line) }
+  #views { display:flex; border-radius:8px; padding:3px; gap:2px; background:#eff4f2; margin-left:auto }
+  #views button { font-size:.85rem; padding:5px 11px; background:transparent; border:0; color:var(--muted); border-radius:6px }
+  #views button:hover { color:var(--teal) }
+  #views [aria-pressed=true] { background:white; color:var(--teal); box-shadow:0 1px 3px #12393722 }
+  .panes { display:grid; grid-template-columns:minmax(0,1fr) }
+  #workspace[data-view=split] .panes { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #workspace[data-view=split] #preview { border-left:1px solid var(--line) }
+  #workspace[data-view=preview] :global(#formats) { display:none }
+  .pane { min-width:0; padding:16px 0 0; border-radius:0 0 14px 14px }
+  #preview { background:#f8fbfa }
+  #source label,#preview h2 { display:flex; align-items:center; gap:7px; padding:0 22px;
+    font-size:.83rem; line-height:1.5; font-weight:600; color:var(--teal); letter-spacing:-.015em }
+  svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round }
+  #body,#render { display:block; width:100%; height:clamp(300px,calc(100dvh - 400px),860px); padding:16px 22px 24px;
+    overflow:auto; scrollbar-color:#bdd0c9 transparent; scrollbar-width:thin }
+  #body { font:1rem/1.85 Consolas,"Malgun Gothic",monospace; resize:none; border:0; border-radius:0 0 14px 14px; background:transparent }
+  #source:focus-within { box-shadow:inset 0 0 0 2px #328878 }
+  #body:focus { outline:none }
+  #render:focus-visible { outline-offset:-3px }
+  #render :global(> :first-child) { margin-top:0 }
+  #render:empty::before { content:"작성한 내용이 여기에 표시됩니다."; font-size:.95rem; color:var(--muted) }
+  .hint { margin-left:auto; font-size:.8rem }
+  #properties label { display:grid; gap:6px; font-weight:600; font-size:.92rem; min-width:0 }
+  #properties textarea { font-weight:400; width:100%; resize:vertical }
+  @media (max-width:1023px) {
+    .tools { padding:9px; gap:6px }
+    #views { order:-1; margin-inline:0; width:100% }
+    #views button { flex:1 }
+    #body,#render { padding:12px 14px; height:clamp(280px,48dvh,650px) }
+    #source label,#preview h2 { padding-inline:14px }
+    #title { font-size:1.45rem }
+    .hint { display:none }
+    .row:has(#expand[hidden]) { display:none }
+  }
 </style>

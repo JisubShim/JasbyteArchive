@@ -42,6 +42,7 @@ test('capture, find, edit, link, export, trash, restore and follow the same link
   await follow(title);
   await follow('편집');
   await expect(body).toHaveValue(title);
+  await expect(page.locator('#render')).toContainText(title);
   await body.fill(title + '\n\n## 해결 방법\n\n연결을 확인한다.');
   await page.locator('#tags').fill('Unity\nC#');
   await page.getByLabel('관련 문서 제목').fill('일관성');

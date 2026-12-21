@@ -9,6 +9,11 @@ test('format at selection, undo, ignore IME and save the Markdown once', async (
   await page.goto('/notes/edit/?mode=quick');
   const body = page.getByLabel('본문', {exact:true});
   await expect(body).toBeFocused();
+  await page.getByRole('button',{name:'링크',exact:true}).click();
+  await expect(body).toHaveValue('[링크 제목](https://)');
+  await expect(page.locator('#editor')).toHaveAttribute('data-dirty','true');
+  await page.keyboard.insertText('사용법');
+  await expect(body).toHaveValue('[사용법](https://)');
   await body.fill('한글 문장');
   await body.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(0, 2));
   await page.getByRole('button',{name:'굵게',exact:true}).click();
@@ -27,4 +32,42 @@ test('format at selection, undo, ignore IME and save the Markdown once', async (
   await expect(page.locator('#message')).toHaveText('저장 확인');
   await expect(body).toHaveValue('*한글 문장*');
   expect(posts).toEqual(['*한글 문장*']);
+});
+
+test('live Markdown remains local and the narrow view keeps the same input', async ({page,baseURL}) => {
+  const external: string[] = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === baseURL) return route.continue();
+    external.push(url.origin);
+    return route.abort();
+  });
+  await page.setViewportSize({width:1360,height:850});
+  await page.goto('/notes/edit/?mode=quick');
+  const body = page.locator('#body');
+  const preview = page.locator('#render');
+  await expect(body).toBeFocused();
+  await body.fill('## 첫 제목');
+  await expect(preview.locator('h2')).toHaveText('첫 제목');
+  const input = '## 수정한 제목\n\n~~~\n<code>\n~~~\n\n![x](https://example.invalid/a)\n\n<img src="https://example.invalid/b"> [x](javascript:alert(1))';
+  await body.fill(input);
+  await expect(preview.locator('h2')).toHaveText('수정한 제목');
+  await expect(preview.locator('code')).toHaveText('<code>');
+  await expect(preview.locator('a,img,script')).toHaveCount(0);
+  expect((await body.boundingBox())!.x).toBeLessThan((await preview.boundingBox())!.x);
+  await page.setViewportSize({width:360,height:740});
+  await expect(preview).toBeHidden();
+  await page.locator('#title').fill('기록 제목');
+  await page.locator('#expand').click();
+  await page.locator('#category').selectOption('Ideas');
+  await page.getByRole('button',{name:'미리보기',exact:true}).click();
+  await expect(body).toBeHidden();
+  await expect(preview.locator('h2')).toHaveText('수정한 제목');
+  await page.getByRole('button',{name:'작성',exact:true}).click();
+  await expect(body).toHaveValue(input);
+  await expect(body).toBeFocused();
+  await expect(page.locator('#title')).toHaveValue('기록 제목');
+  await expect(page.locator('#category')).toHaveValue('Ideas');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(external).toEqual([]);
 });

@@ -4,7 +4,7 @@ import { categories, detail, meta, noteLink, states, types, type Note } from './
 import { bindFormatting } from './formatBar';
 import { picker } from './related';
 import { options } from './list';
-import { markdown } from './markdown';
+import { bindPreview } from './preview';
 
 export function editor() {
   const form = byId<HTMLFormElement>('editor');
@@ -25,7 +25,7 @@ export function editor() {
   const heading = byId('heading');
   const props = byId('properties');
   const expand = byId('expand');
-  const preview = byId<HTMLDetailsElement>('preview');
+  const preview = bindPreview(body);
   const category = byId<HTMLSelectElement>('category');
   const type = byId<HTMLSelectElement>('type');
   const status = byId<HTMLSelectElement>('status');
@@ -47,13 +47,6 @@ export function editor() {
       '제목이 파일명에 쓰입니다. 비워 두면 본문 첫 비공백 줄을 사용합니다.';
   }
   expand.onclick = () => { full(); category.focus(); };
-  const render = () => { if (preview.open) markdown(byId('render'), body.value); };
-  preview.ontoggle = render;
-  let timer = 0;
-  body.oninput = () => {
-    clearTimeout(timer);
-    timer = window.setTimeout(render, 200);
-  };
 
   async function start() {
     if (!quick) full();
@@ -64,6 +57,7 @@ export function editor() {
       const { note } = current;
       title.value = note.title;
       title.required = true;
+      title.placeholder = '제목을 입력하세요';
       body.value = note.body;
       category.value = note.category;
       type.value = note.type;
@@ -88,6 +82,7 @@ export function editor() {
         }
       }
     }
+    preview.refresh();
     connections = picker(byId('related'), current?.note);
     fields.disabled = false;
     (quick ? body : archiving ? status : title).focus();
@@ -97,7 +92,7 @@ export function editor() {
   async function compare() {
     const panel = el('div', '', 'panel stack');
     message.append(panel);
-    panel.append(el('h2', '최신 원본과 비교'), '위의 입력을 복사한 뒤 최신 버전에서 편집하세요.');
+    panel.append(el('h2', '최신 원본과 비교'), '내 입력을 복사한 뒤 최신 버전에서 편집하세요.');
     try {
       const latest = await detail(id!);
       const note = latest.note;
@@ -121,15 +116,17 @@ export function editor() {
     } catch {
       panel.append('원본을 열 수 없습니다. 입력을 복사하고 재색인 후 다시 확인하세요.');
     }
-    panel.scrollIntoView();
+    panel.scrollIntoView({block:'start'});
   }
 
   form.onsubmit = async event => {
     event.preventDefault();
     if (fields.disabled) return;
     if (quick && !body.value.trim()) {
+      preview.defaultView();
       message.replaceChildren(el('p','본문을 입력하세요.', 'error'));
       body.focus();
+      message.scrollIntoView({block:'nearest'});
       return;
     }
     const saved = current?.note;
@@ -158,6 +155,7 @@ export function editor() {
     } catch (error) {
       fields.disabled = false;
       failure(message, error);
+      message.scrollIntoView({block:'nearest'});
       if (id && error instanceof RequestError && [404,409].includes(error.status)) await compare();
     }
   };
