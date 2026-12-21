@@ -1,0 +1,30 @@
+---
+import Shell from '../../layouts/Shell.astro';
+---
+<Shell section="빠른 기록">
+  <div class="reading stack">
+    <h1 id="heading">빠른 기록</h1>
+    <form id="editor" class="stack" autocomplete="off">
+      <fieldset id="fields" class="stack">
+        <label>제목<input id="title" placeholder="선택 사항" /></label>
+        <p class="muted" id="policy">Inbox · 외부 전송 금지<br/>제목이 파일명에 쓰입니다. 비워 두면 본문 첫 줄에서 제목을 가져옵니다.</p>
+        <label>본문<textarea id="body" rows="12" placeholder="잊기 전에 한 줄로 기록하세요." required></textarea></label>
+        <div class="row">
+          <button type="submit" class="primary" id="save">저장</button>
+          <a class="btn" id="cancel" href="/">취소</a>
+        </div>
+      </fieldset>
+    </form>
+    <div id="message" aria-live="polite"></div>
+  </div>
+</Shell>
+<script>
+  import { editor } from '../../lib/editor';
+  editor();
+</script>
+<style>
+  form label { display:grid; gap:6px; font-weight:600; font-size:.92rem }
+  form input,form textarea { font-weight:400; font-size:1rem; width:100% }
+  form textarea { resize:vertical; font-family:Consolas,"Malgun Gothic",monospace; line-height:1.8 }
+  fieldset { min-width:0 }
+</style>
