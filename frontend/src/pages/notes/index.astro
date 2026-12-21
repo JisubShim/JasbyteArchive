@@ -1,19 +1,8 @@
 ---
+import Browser from '../../components/Browser.astro';
 import Shell from '../../layouts/Shell.astro';
 ---
 <Shell section="아카이브">
-  <header class="row between"><h1>아카이브</h1><a class="btn primary" href="/notes/edit/">새 문서</a></header>
-  <form id="filters" class="panel row">
-    <select id="category" name="category" aria-label="분류"><option value="">모든 분류</option></select>
-    <select id="status" name="status" aria-label="상태"><option value="">보관 제외</option></select>
-    <select id="type" name="type" aria-label="유형"><option value="">모든 유형</option></select>
-    <input name="tag" aria-label="태그" placeholder="태그" size="12" />
-    <select name="sort" aria-label="정렬"><option value="updated_at">최근 수정순</option><option value="title">제목순</option></select>
-    <button class="primary">적용</button><button type="reset">초기화</button>
-  </form>
-  <section class="panel" id="results" aria-live="polite"></section>
+  <header class="row between"><h1>아카이브</h1></header>
+  <Browser />
 </Shell>
-<script>
-  import { browse } from '../../lib/list';
-  browse();
-</script>

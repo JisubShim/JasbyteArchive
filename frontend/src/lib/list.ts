@@ -50,9 +50,15 @@ export function browse() {
     for (const [key,value] of new FormData(form)) {
       if (String(value).trim()) query.set(key, String(value).trim());
     }
+    const search = query.get('q');
+    const only = form.dataset.search === 'only';
+    byId<HTMLSelectElement>('sort').hidden = !!search || only;
+    if (search) query.delete('sort');
+    if (!search && only) { root.textContent = '검색어를 입력하세요.'; return; }
+    if (search && [...search].length > 200) { root.textContent = '검색어는 200자까지 입력하세요.'; return; }
     root.textContent = '불러오는 중…';
     try {
-      const result = await api<Page>('/documents?' + query, {
+      const result = await api<Page>((search ? '/search?' : '/documents?') + query, {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
       });
       if (order !== version) return;
@@ -63,6 +69,14 @@ export function browse() {
       if (order === version) failure(root, error, () => show(page));
     }
   }
+  const input = byId<HTMLInputElement>('query');
+  if (form.dataset.search === 'only') input.focus();
+  input.oninput = () => {
+    version++;
+    controller?.abort();
+    if (!input.value.trim()) show();
+    else root.textContent = 'Enter 키를 눌러 검색하세요.';
+  };
   form.onsubmit = event => { event.preventDefault(); show(); };
   form.onchange = event => { if (event.target instanceof HTMLSelectElement) show(); };
   form.onreset = () => queueMicrotask(() => show());

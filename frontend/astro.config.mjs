@@ -18,6 +18,12 @@ export default defineConfig({
         enforce: 'pre',
         configureServer(server) {
           if (!server.httpServer) return;
+          const { logger } = server.config;
+          const report = logger.error.bind(logger);
+          logger.error = (message, options) => {
+            if (message.includes('/api/v1/')) report('Local API proxy request failed');
+            else report(message, options);
+          };
           const options = server.config.server;
           if (options.host !== host || options.port !== port) {
             throw new Error('Development server requires ' + authority);

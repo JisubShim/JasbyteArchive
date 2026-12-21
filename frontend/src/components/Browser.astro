@@ -1,0 +1,18 @@
+---
+interface Props { searchOnly?: boolean }
+const { searchOnly } = Astro.props;
+---
+<form id="filters" class="panel row" autocomplete="off" data-search={searchOnly ? 'only' : 'optional'}>
+    <input type="search" id="query" name="q" aria-label="검색어" placeholder="제목, 태그, 본문에서 검색" class="w-full" />
+    <select id="category" name="category" aria-label="분류"><option value="">모든 분류</option></select>
+    <select id="status" name="status" aria-label="상태"><option value="">보관 제외</option></select>
+    <select id="type" name="type" aria-label="유형"><option value="">모든 유형</option></select>
+    <input name="tag" aria-label="태그" placeholder="태그" size="12" />
+    <select name="sort" id="sort" aria-label="정렬"><option value="updated_at">최근 수정순</option><option value="title">제목순</option></select>
+    <button class="primary">검색</button><button type="reset">초기화</button>
+  </form>
+  <section class="panel" id="results" aria-live="polite"></section>
+<script>
+  import { browse } from '../lib/list';
+  browse();
+</script>
