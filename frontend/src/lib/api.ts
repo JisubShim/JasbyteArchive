@@ -1,0 +1,73 @@
+export function byId<T extends HTMLElement = HTMLElement>(id: string) {
+  return document.getElementById(id) as T;
+}
+
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+export function link(text: string, href: string, className = '') {
+  const a = el('a', text, className);
+  a.href = href;
+  return a;
+}
+
+export function button(text: string, click: () => void, className = '') {
+  const b = el('button', text, className);
+  b.type = 'button';
+  b.onclick = click;
+  return b;
+}
+
+export class RequestError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message); }
+}
+
+let session: Promise<string> | undefined;
+async function startSession() {
+  const response = await fetch('/api/v1/session', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error('세션 연결 실패');
+  const { csrf_token } = await response.json();
+  if (!csrf_token) throw new Error('세션 확인 실패');
+  return String(csrf_token);
+}
+
+export async function request(path: string, options: RequestInit = {}) {
+  const token = await (session ??= startSession().catch(error => {
+    session = undefined;
+    throw error;
+  }));
+  const headers = new Headers(options.headers);
+  if (options.method && options.method !== 'GET') headers.set('X-CSRF-Token', token);
+  if (options.body) headers.set('Content-Type', 'application/json');
+  const response = await fetch('/api/v1' + path, {
+    signal: AbortSignal.timeout(30000), ...options, headers, cache: 'no-store', redirect: 'error',
+  });
+  if (response.ok) return response;
+  if (response.status === 403) session = undefined;
+  const { error } = await response.json();
+  throw new RequestError(response.status, error.code, error.message);
+}
+
+export async function api<T>(path: string, options?: RequestInit): Promise<T> {
+  return (await request(path, options)).json();
+}
+
+export function failure(root: HTMLElement, error: unknown, retry?: () => void) {
+  const message = error instanceof RequestError
+    ? error.status === 403 ? '세션이 만료됐습니다. 다시 시도하면 세션을 새로 확인합니다.'
+      : error.code === 'STORAGE_UNAVAILABLE' ? '데이터 폴더 설정과 접근 권한을 확인하세요. (ARCHIVE_DATA_DIR)'
+      : error.message
+    : '서버 응답을 확인할 수 없습니다. 변경 중이었다면 다른 탭에서 저장 여부를 먼저 확인하세요.';
+  root.replaceChildren(el('p', message, 'error'));
+  if (retry) root.append(button('다시 시도', retry));
+}
+
+export async function load(root: HTMLElement, render: (root: HTMLElement) => Promise<void>) {
+  root.textContent = '불러오는 중…';
+  try { await render(root); }
+  catch (error) { failure(root, error, () => load(root, render)); }
+}

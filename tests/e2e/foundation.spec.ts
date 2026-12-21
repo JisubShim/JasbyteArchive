@@ -13,6 +13,6 @@ test('built home connects to the local API without external requests', async ({ 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Jasbyte Archive' })).toBeVisible();
   expect((await health).status()).toBe(200);
-  await expect(page.getByRole('status')).toHaveText('연결됨');
+  await expect(page.locator('#health')).toHaveText('연결됨');
   expect(blocked).toEqual([]);
 });
