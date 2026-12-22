@@ -16,11 +16,12 @@ const localImage = /^\.\.\/jasbyte-images\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0
 export interface MarkdownOptions {
   imageUrl?: (href:string) => string | undefined;
   inertLinks?: boolean;
+  noteReference?: (href:string, raw:string) => HTMLElement | undefined;
   pendingImage?: (id: string) => string | undefined;
   codeBlock?: (pre: HTMLPreElement, source: string, language?: string) => HTMLElement;
 }
 
-export function markdown(root: HTMLElement, source: string, { pendingImage, codeBlock, imageUrl, inertLinks }: MarkdownOptions = {}) {
+export function markdown(root: HTMLElement, source: string, { pendingImage, codeBlock, imageUrl, inertLinks, noteReference }: MarkdownOptions = {}) {
   // Reuse the same image during typing so each keystroke doesn't fetch it again.
   const existing = Array.from(root.querySelectorAll('img'));
   let headings = 0;
@@ -94,6 +95,8 @@ export function markdown(root: HTMLElement, source: string, { pendingImage, code
           break;
         }
         case 'link': {
+          const local = noteReference?.(token.href,token.raw);
+          if (local) { parent.append(local); break; }
           const href = destination(token.href);
           if (!href || inertLinks) { append(parent, token.tokens); break; }
           const a = link('', href);
@@ -118,6 +121,7 @@ export function markdown(root: HTMLElement, source: string, { pendingImage, code
   root.replaceChildren();
   try { append(root, marked.lexer(source)); }
   catch {
-    root.replaceChildren(el('p', '미리보기를 만들 수 없어 원문을 표시합니다.', 'error'), el('pre', source));
+    if (noteReference) root.replaceChildren(el('p','본문을 표시할 수 없습니다. 편집에서 원문을 확인하세요.','error'));
+    else root.replaceChildren(el('p', '미리보기를 만들 수 없어 원문을 표시합니다.', 'error'), el('pre', source));
   }
 }

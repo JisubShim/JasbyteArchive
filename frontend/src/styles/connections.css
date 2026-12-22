@@ -1,0 +1,21 @@
+.reading-side { display:contents }
+.reading-side .outline { order:-1 }
+.connections { min-width:0; display:grid; gap:22px; text-align:left }
+.connections section { min-width:0; border-top:1px solid var(--line); padding-top:12px }
+.connections h2 { font-size:.96rem; margin-bottom:10px }
+.connections .connection-item { display:grid; grid-template-columns:minmax(0,1fr); gap:3px; margin:12px 0 }
+.connections .note-link { font-size:.94rem; color:var(--teal); font-weight:650 }
+.connections small { font-size:.79rem }
+.connections .citation { border-left:2px solid #9ac1b6; padding:4px 9px; color:var(--muted); font-size:.87rem }
+.connections a:hover,.connections a:focus-visible { color:var(--teal); text-decoration:underline }
+.markdown .wiki-link { color:var(--teal); background:var(--tint); text-underline-offset:3px; scroll-margin:18vh }
+.wiki-link:focus { outline:2px solid var(--teal); outline-offset:2px }
+@container (min-width:984px) {
+  .reading .reading-layout { grid-template-columns:minmax(760px,1fr) minmax(200px,240px); gap:24px }
+  .reading-side {
+    display:grid; gap:18px; position:sticky; top:24px; max-height:calc(100dvh - 48px);
+    grid-template-columns:minmax(0,1fr); padding:4px 5px; overflow:auto; align-self:start
+  }
+  .reading-side .outline { grid-column:auto; grid-row:auto; position:static }
+  .reading-side #sections { max-height:38dvh }
+}

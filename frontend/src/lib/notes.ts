@@ -12,7 +12,16 @@ export interface Summary extends Omit<Fields,'body'> {
   id: string; updated_at: string; excerpt?: string;
   revision?:string; organization?:Assignment;
 }
+export interface Target {
+  id:string; state:'available'|'archived'|'unavailable'; title?:string; manual:boolean; occurrences:number[];
+}
+export interface Backlink {
+  id:string; title:string; revision:string; manual:boolean; mention_count:number;
+  first_ordinal?:number; excerpt?:string;
+}
+export interface BacklinkPage { items:Backlink[]; page:number; limit:number; total:number }
 export interface Note extends Summary {
+  connections?: {state:'ready'|'reindex_required'|'unavailable'; outgoing:Target[]; backlinks?:BacklinkPage};
   body: string;
   related_documents: {id: string; state: string; title?: string}[];
   index_state: string;

@@ -26,6 +26,8 @@ export function findTitles(q:string, page:number, signal?:AbortSignal) {
 export function picker(root: HTMLElement, note?: Note) {
   const selected = new Map((note?.related_documents ?? []).map(target => [target.id, target]));
   const chosen = el('div', '', 'stack');
+  const hint = el('small');
+  hint.setAttribute('role','status');
   const controls = el('div', '', 'row');
   const input = el('input');
   const results = el('div', '', 'stack');
@@ -43,6 +45,9 @@ export function picker(root: HTMLElement, note?: Note) {
       const row = el('div', '', 'row between');
       row.append(label(target), button('해제', () => {
         selected.delete(id);
+        const body = document.querySelector<HTMLTextAreaElement>('#body');
+        hint.textContent = body?.value.includes('](#jasbyte-note-'+id+')')
+          ? '직접 연결을 해제했어요. 본문에 남은 링크는 따로 삭제할 수 있어요.' : '';
         changed();
       }));
       chosen.append(row);
@@ -65,6 +70,7 @@ export function picker(root: HTMLElement, note?: Note) {
       for (const item of data.items) {
         const row = el('div', '', 'stack entry');
         const add = button('연결', () => {
+          hint.textContent = '';
           selected.set(item.id, { id:item.id, state:'available', title:item.title });
           changed();
           input.value = '';
@@ -84,7 +90,7 @@ export function picker(root: HTMLElement, note?: Note) {
     if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); find(); }
   };
   controls.append(input, button('문서 찾기', () => find()));
-  root.append(el('h3', '관련 문서'), chosen, controls, results);
+  root.append(el('h3', '관련 문서'), chosen, hint, controls, results);
   draw();
   return () => Array.from(selected.keys());
 }

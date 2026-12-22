@@ -8,16 +8,25 @@ import Shell from '../../layouts/Shell.astro';
   import { api, reindexLink, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
   import { organizationActions } from '../../lib/noteOrganization';
   import { detail, detailMeta } from '../../lib/notes';
-  import { relatedSection } from '../../lib/related';
+  import { inlineLinks, connectionPanel, restoreCitation } from '../../lib/connections';
   import { bindOutline } from '../../lib/outline';
   import { candidateToggle } from '../../lib/blog';
   import { codeBlock } from '../../lib/codeBlock';
   import { markdown } from '../../lib/markdown';
 
+  window.addEventListener('pagehide',event=>{
+    if (event.persisted) byId('document').replaceChildren();
+  });
+  window.addEventListener('pageshow',event=>{ if (event.persisted) location.reload(); });
   load(byId('document'), async root => {
     const id = new URLSearchParams(location.search).get('id');
     if (!id) { root.textContent = '문서 ID가 없습니다.'; return; }
-    const current = await detail(id);
+    const current = await detail(id).catch(error=>{
+      if (!location.hash.startsWith('#citation-')) throw error;
+      failure(root,error,()=>location.reload());
+      root.append(button('이전 기록으로',()=>history.back()));
+    });
+    if (!current) return;
     const {note} = current;
     const actions = el('div', '', 'row');
     const more = el('div', '', 'more-actions');
@@ -93,9 +102,11 @@ import Shell from '../../layouts/Shell.astro';
     const info = detailMeta(note);
     const layout = el('div', '', 'reading-layout');
     const content = el('div', '', 'markdown');
-    markdown(content, note.body, { codeBlock });
+    const inline = inlineLinks(note);
+    markdown(content, note.body, { codeBlock, noteReference:inline.noteReference });
+    inline.connect();
     layout.append(content);
-    root.replaceChildren(el('h1', note.title), info, actions, organizationActions(note), result, layout, relatedSection(note));
+    root.replaceChildren(el('h1', note.title), info, actions, organizationActions(note), result, layout);
     const nav = (window as Window & { navigation?: {
       currentEntry?: { index:number }, entries(): { url?:string }[]
     } }).navigation;
@@ -108,6 +119,12 @@ import Shell from '../../layouts/Shell.astro';
       }
     }
     bindOutline(layout, content);
+    const side = el('aside','','reading-side');
+    const outline = layout.querySelector('.outline');
+    if (outline) side.append(outline);
+    side.append(connectionPanel(note,current.etag));
+    layout.append(side);
+    await restoreCitation(note,content,result);
     if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'), reindexLink());
   });
 </script>
