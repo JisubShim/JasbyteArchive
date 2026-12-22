@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace JasbyteArchive.Api.Services;
 
-internal sealed record IndexStatus(string IndexState, int? Count, List<Issue> Issues);
+internal sealed record IndexStatus(string IndexState, int? Count, List<Issue> Issues, string? MissingRevision = null);
 internal sealed record Related(Guid Id, string State, string? Title);
 internal sealed record DocumentView(Guid Id, string Title, string Category, string[] Tags, string Type,
     string Status, string AiPolicy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid[] RelatedIds,
@@ -18,21 +18,43 @@ internal sealed class ArchiveService(ArchiveSettings settings)
     private readonly MarkdownRepository files = new(settings);
     private readonly SqliteIndex index = new(settings);
 
-    public IndexStatus Rebuild()
+    private readonly KnownNotes known = new(settings);
+
+    public IndexStatus Rebuild() => Rebuild(Scan(), known.Load(), null);
+
+    public IndexStatus Acknowledge(Guid id, string revision)
+    {
+        var current = known.Load();
+        var inventory = Scan();
+        var observed = KnownNotes.Compare(current, inventory);
+        if (inventory.Issues.Count != 0 || !current.Missing.Contains(id) ||
+            revision != KnownNotes.Revision(current) || revision != KnownNotes.Revision(observed))
+            throw ArchiveError.Conflict("MISSING_CHANGED");
+        return Rebuild(inventory, current, id);
+    }
+
+    private IndexStatus Rebuild(Inventory inventory, NoteState current, Guid? acknowledged)
     {
         index.MarkDirty();
-        var inventory = files.Scan();
+        var next = KnownNotes.Compare(current, inventory);
+        if (acknowledged is Guid id)
+            next = next with { Known = next.Known.Except([id]).ToArray(), Missing = next.Missing.Except([id]).ToArray() };
+        var state = known.Store(current, next);
+        foreach (var missing in state.Missing)
+            inventory.Issues.Add(new("MISSING", missing, ""));
         index.Rebuild(inventory);
         index.MarkReady();
-        return new("ready", inventory.Entries.Values.Count(e => !e.InTrash), inventory.Issues);
+        return new("ready", inventory.Entries.Values.Count(e => !e.InTrash), inventory.Issues, KnownNotes.Revision(state));
     }
 
     public IndexStatus Status()
     {
         if (index.Dirty) return new("dirty", null, []);
         if (!index.Present) return Rebuild();
+        var state = known.Load();
+        if (state.Generation == Guid.Empty) return Rebuild();
         var (count, issues) = index.Status();
-        return new("ready", count, issues);
+        return new("ready", count, issues, KnownNotes.Revision(state));
     }
 
     private void RequireReady()
@@ -143,7 +165,7 @@ internal sealed class ArchiveService(ArchiveSettings settings)
 
         var now = DateTimeOffset.UtcNow;
         var note = new Note(key, previous?.Note.CreatedAt ?? now, now, fields);
-        var (entry, state) = Commit(() => files.Save(note, previous, cancellation));
+        var (entry, state) = Commit(inventory, () => files.Save(note, previous, cancellation));
         return View(entry, inventory, state);
     }
 
@@ -154,12 +176,13 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         if (restore && inventory.Issues.Any(i => i.Id == id))
             throw ArchiveError.Conflict("RESTORE_CONFLICT");
         var current = restore ? inventory.Find(id, trash: true) : Current(inventory, id, revision);
-        var (_, state) = Commit(() => files.Move(current, cancellation));
+        var (_, state) = Commit(inventory, () => files.Move(current, cancellation));
         return new { id, index_state = state };
     }
 
-    private (Entry, string) Commit(Func<Entry> write)
+    private (Entry, string) Commit(Inventory inventory, Func<Entry> write)
     {
+        var current = known.Load();
         index.MarkDirty();
         Entry saved;
         try { saved = write(); }
@@ -172,7 +195,15 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         // 원본 확정 이후에는 요청 취소나 색인 실패로 저장 실패를 반환하지 않는다.
         try
         {
-            index.Update(saved);
+            inventory.Entries[saved.Note.Id] = saved;
+            var state = known.Store(current, KnownNotes.Compare(current, inventory));
+            if (current.Generation == Guid.Empty || !current.Missing.SequenceEqual(state.Missing))
+            {
+                foreach (var missing in state.Missing)
+                    inventory.Issues.Add(new("MISSING", missing, ""));
+                index.Rebuild(inventory);
+            }
+            else index.Update(saved);
             index.MarkReady();
             return (saved, "ready");
         }

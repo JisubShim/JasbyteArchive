@@ -63,6 +63,21 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
         cmd.ExecuteNonQuery();
     }
 
+    // null means an already migrated archive has lost its independent baseline.
+    public Guid[]? LegacyIds()
+    {
+        if (!Present) return [];
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='integrity_initialized'";
+        if (cmd.ExecuteScalar() != null) return null;
+        cmd.CommandText = "SELECT id FROM documents UNION SELECT doc_id FROM index_state WHERE reason_code='MISSING'";
+        using var reader = cmd.ExecuteReader();
+        var ids = new List<Guid>();
+        while (reader.Read()) ids.Add(reader.GetGuid(0));
+        return ids.ToArray();
+    }
+
     public void Rebuild(Inventory inventory)
     {
         using var db = Open(create: true);
@@ -79,18 +94,7 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
             CREATE TABLE IF NOT EXISTS index_state (
                 doc_id TEXT, filename TEXT, state TEXT, reason_code TEXT, indexed_revision TEXT, indexed_at TEXT);
             """);
-        using (var old = db.CreateCommand())
-        {
-            old.Transaction = transaction;
-            old.CommandText = "SELECT id, filename FROM documents";
-            using var reader = old.ExecuteReader();
-            while (reader.Read())
-            {
-                var id = reader.GetGuid(0);
-                if (!inventory.Entries.ContainsKey(id) && !inventory.Issues.Any(i => i.Id == id))
-                    inventory.Issues.Add(new("MISSING", id, reader.GetString(1)));
-            }
-        }
+        Execute(transaction, "CREATE TABLE IF NOT EXISTS integrity_initialized (version INTEGER)");
         Execute(transaction, "DELETE FROM documents; DELETE FROM document_tags; DELETE FROM document_links; DELETE FROM index_state;");
         foreach (var item in inventory.Entries.Values.Where(e => !e.InTrash))
             Insert(transaction, item);

@@ -36,13 +36,14 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         group.MapPost("/trash/{id}/restore", Handler(Operation.Restore));
         group.MapGet("/index/status", Handler(Operation.Status));
         group.MapPost("/index/rebuild", Handler(Operation.Rebuild));
+        group.MapPost("/index/missing/{id}/acknowledge", Handler(Operation.Acknowledge));
         group.MapGet("/images/{id}", Handler(Operation.Image));
         group.MapPut("/images/{id}", Handler(Operation.SaveImage));
         group.MapPost("/backups", Handler(Operation.Backup));
         MapBlog(group.MapGroup("/blog"));
     }
 
-    private enum Operation { Blog, Image, SaveImage, Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
+    private enum Operation { Blog, Image, SaveImage, Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -116,7 +117,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                 throw ArchiveError.Invalid();
 
             var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
-            var revision = operation is Operation.Update or Operation.Delete or Operation.Export ? ArchiveInput.Revision(request) : null;
+            var revision = operation is Operation.Update or Operation.Delete or Operation.Export or Operation.Acknowledge ? ArchiveInput.Revision(request) : null;
             Func<BlogService, object>? blog = null;
             Fields? fields = null;
             byte[]? image = null;
@@ -178,6 +179,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                     Operation.Restore => service.Move(id, true, null, token),
                     Operation.Status => service.Status(),
                     Operation.Rebuild => service.Rebuild(),
+                    Operation.Acknowledge => service.Acknowledge(id, revision!),
                     Operation.Backup => Backups.Create(settings, token),
                     _ => throw ArchiveError.Invalid()
                 };
