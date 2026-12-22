@@ -145,3 +145,54 @@ test('pasted image survives undo, save retry, reload and editing without sending
   await expect(image.nth(1)).toHaveJSProperty('naturalWidth', 72);
   expect(uploads).toHaveLength(3);
 });
+
+test('save remains reachable below related results and folding keeps the selection and undo history', async ({page}) => {
+  await page.route('**/api/v1/search?*', route => route.fulfill({json:{
+    total:5, page:1, limit:5, items:Array.from({length:5}, (_, i) => ({
+      id:String(i), title:'관련 기록 ' + i, category:'Projects', excerpt:'합성 문서',
+    })),
+  }}));
+  await page.setViewportSize({width:1366,height:768});
+  await page.goto('/notes/edit/?mode=quick');
+  const body = page.locator('#body');
+  const toggle = page.locator('#expand');
+  const lines = '이벤트 구독을 해제한다.\n'.repeat(100);
+  await body.fill(lines);
+  await body.press('Control+End');
+  await page.keyboard.insertText('선택');
+  await body.press('Shift+Home');
+  const position = () => body.evaluate((node:HTMLTextAreaElement) =>
+    [node.selectionStart, node.selectionEnd, node.scrollTop]);
+  const before = await position();
+  expect(before[2]).toBeGreaterThan(0);
+  await toggle.click();
+  await page.locator('#category').selectOption('Ideas');
+  // Verify the previous body edit before the search field adds its own native undo step.
+  await toggle.click();
+  await expect(body).toBeFocused();
+  expect(await position()).toEqual(before);
+  await body.press('Control+z');
+  await expect(body).toHaveValue(lines);
+  await page.keyboard.insertText('선택');
+  await body.press('Shift+Home');
+  const selection = await position();
+  await toggle.click();
+  await page.getByLabel('관련 문서 제목').fill('기록');
+  await page.getByRole('button',{name:'문서 찾기'}).click();
+  const last = page.getByText('관련 기록 4');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  for (const id of ['save','cancel','save-state']) {
+    await expect(page.locator('#' + id)).toBeInViewport({ratio:1});
+  }
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  await expect(body).toBeFocused();
+  expect(await position()).toEqual(selection);
+  await page.keyboard.insertText('교체');
+  await body.press('Control+z');
+  await expect(body).toHaveValue(lines + '선택');
+  await toggle.click();
+  await expect(page.locator('#category')).toHaveValue('Ideas');
+  await expect(last).toBeVisible();
+});

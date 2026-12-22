@@ -4,16 +4,16 @@ import Shell from '../../layouts/Shell.astro';
 ---
 <Shell section="아카이브">
   <form id="editor" autocomplete="off">
+    <header class="row between">
+      <h1 id="heading">빠른 기록</h1>
+      <div class="row actions">
+        <span id="save-state" role="status">준비 중</span>
+        <a class="btn" id="cancel" href="/">취소</a>
+        <button type="submit" class="primary" id="save" disabled title="저장 (Ctrl+S)" aria-keyshortcuts="Control+S Meta+S">저장</button>
+      </div>
+    </header>
     <div id="message" aria-live="polite"></div>
     <fieldset id="fields" class="stack" disabled>
-      <header class="row between">
-        <h1 id="heading">빠른 기록</h1>
-        <div class="row">
-          <a class="btn" id="cancel" href="/">취소</a>
-          <button type="submit" class="primary" id="save" title="저장 (Ctrl+S)" aria-keyshortcuts="Control+S Meta+S">저장</button>
-        </div>
-      </header>
-
       <div class="title-line">
         <input id="title" aria-label="제목" placeholder="제목을 입력하세요 (선택)" />
         <p class="muted" id="policy">Inbox · 외부 전송 금지 · 제목을 비우면 본문 첫 비공백 줄이 제목과 파일명에 쓰입니다.</p>
@@ -49,7 +49,7 @@ import Shell from '../../layouts/Shell.astro';
       </div>
 
       <div class="row between">
-        <button type="button" id="expand" aria-controls="properties">상세 설정</button>
+        <button type="button" id="expand" aria-controls="properties" aria-expanded="false">상세 설정</button>
         <span class="muted hint">Ctrl+B 굵게　 Ctrl+I 기울임　 Ctrl+K 링크　 Ctrl+S 저장</span>
       </div>
       <div id="properties" class="stack panel" hidden>
@@ -76,7 +76,19 @@ import Shell from '../../layouts/Shell.astro';
 </script>
 <style>
   :global(main:has(#editor)) { padding:clamp(18px,3vw,48px) }
-  #editor { max-width:1480px }
+  #editor { max-width:1480px; --bar-space:86px }
+  #editor :global(:is(input, textarea, button, a, select, [tabindex], #message, .comparison, .panel)) {
+    scroll-margin-top:var(--bar-space)
+  }
+  header { position:sticky; top:0; z-index:4; padding:10px 0; background:#fcfdfc;
+    border-bottom:1px solid var(--line); margin-bottom:18px }
+  .actions { margin-left:auto; flex-wrap:nowrap }
+  #save-state { font-size:.86rem; color:var(--muted); font-weight:550; margin-right:6px }
+  #editor[data-dirty] #save-state { color:var(--teal) }
+  #expand { display:inline-flex; gap:12px; align-items:center }
+  #expand::after { content:""; width:8px; height:8px; border:solid currentColor;
+    border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg) }
+  #expand[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
   #message:not(:empty) { margin-bottom:18px }
   fieldset { min-width:0; gap:20px }
   header h1 { font-size:1.42rem }
@@ -123,6 +135,12 @@ import Shell from '../../layouts/Shell.astro';
     #source label,#preview h2 { padding-inline:14px }
     #title { font-size:1.45rem }
     .hint { display:none }
-    .row:has(#expand[hidden]) { display:none }
+  }
+  @media (max-width:520px) {
+    #editor { --bar-space:112px }
+    header h1 { font-size:1.06rem }
+    header,.actions { gap:7px }
+    #save-state { margin:0; font-size:.8rem }
+    #save,#cancel { min-width:auto; padding:7px 12px }
   }
 </style>
