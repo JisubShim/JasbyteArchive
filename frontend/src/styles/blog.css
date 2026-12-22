@@ -14,7 +14,16 @@
 #draft-error:empty { display:none }
 @media (max-width:520px) {
   .draft h1 { font-size:1.1rem }
-  .draft header { gap:6px }
+  .draft header { gap:6px; padding:6px 0 }
+  .draft header > .row { gap:6px }
+  .draft header .velog-actions { width:100% }
+  .draft .velog-actions button { flex:1; padding:6px 3px; font-size:.85rem }
+  .draft #save { padding:8px 12px }
+  .draft #draft-fields, .draft #workspace { gap:10px }
+  .draft details { padding:7px 12px }
+  .draft #workspace [role=group] { gap:4px }
+  .draft #workspace [data-mode] { padding:6px 12px }
+  .draft :focus { scroll-margin-top:148px }
   #save-state { max-width:105px }
 }
 
@@ -55,3 +64,13 @@
 :is(#velog-import,#publication) select { text-overflow:ellipsis }
 #velog-import mark { background:#ffe0a5; color:#4c360d }
 #review-result { min-width:0; overflow-wrap:anywhere }
+
+#publication .confirmation, #velog-import .confirmation {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:start;
+  gap:9px;
+  line-height:1.55;
+  cursor:pointer;
+}
+.confirmation input { width:17px; height:17px; margin-top:3px; accent-color:var(--teal) }

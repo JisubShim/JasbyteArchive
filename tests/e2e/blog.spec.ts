@@ -468,3 +468,47 @@ test('only unused new draft copies can be excluded before upload',async ({page,b
   await row.getByText('본문에 넣기').click();
   await expect(row).toContainText('본문에 경로 있음');
 });
+
+test('home deduplicates recent notes and retains a link to all inbox items',async ({page,baseURL})=>{
+  for (let i=0;i<3;i++) await seed(page,baseURL!,'미정리 점검 '+i,'본문');
+  await page.goto('/');
+  const recent = page.locator('#recent .note-link');
+  await expect(recent.first()).toBeVisible();
+  await expect(page.locator('#organize')).toHaveText(/[0-9,]+개 정리하기/);
+  const hrefs = await recent.evaluateAll(links=>links.map(link=>link.getAttribute('href')));
+  for (const href of hrefs) await expect(page.locator('#inbox a[href="'+href+'"]')).toHaveCount(0);
+  await expect(page.getByRole('link',{name:/빠른 기록/})).toHaveCount(1);
+  await page.setViewportSize({width:320,height:720});
+  await expect(page.getByRole('link',{name:/빠른 기록/})).toBeVisible();
+  await page.locator('#organize').click();
+  await expect(page).toHaveURL(/status=inbox/);
+});
+
+test('small screens keep draft actions visible and publication confirmations aligned',async ({page,baseURL})=>{
+  await page.setViewportSize({width:320,height:720});
+  await openDraft(page,baseURL!,'좁은 화면','원문');
+  for (const width of [320,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    expect((await page.locator('#body').boundingBox())!.y).toBeLessThan(640);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.locator('#tags').scrollIntoViewIfNeeded();
+    await expect(page.locator('#save')).toBeInViewport();
+  }
+  await page.locator('#title').fill('작업 구분 예시');
+  await page.locator('#body').fill('게시 문장');
+  await page.locator('#save').click();
+  await expect(page.locator('#save-state')).toHaveText('저장됨');
+  await approveExport(page);
+  await page.getByRole('link',{name:'게시 결과 기록'}).click();
+  await expect(page.getByRole('link',{name:'원고 편집 · 작업 구분 예시'})).toBeVisible();
+  await expect(page.locator('#history').getByRole('link',{name:'게시 결과 기록 · 작업 구분 예시'})).toBeVisible();
+  const check = page.getByLabel(/직접 처리/);
+  await expect(check).toBeVisible();
+  for (const width of [320,390]) {
+    await page.setViewportSize({width,height:844});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await check.evaluate(input=>Math.abs(input.getBoundingClientRect().y -
+      input.nextElementSibling!.getBoundingClientRect().y))).toBeLessThan(8);
+  }
+});

@@ -85,7 +85,10 @@ test('closing properties keeps tags, policy and links including the last unconfi
   await page.locator('#ai').selectOption('allow_external');
   await page.getByLabel('관련 문서 제목').fill('속성 검증용 연결 대상');
   await page.getByRole('button',{name:'문서 찾기'}).click();
-  await page.getByRole('button',{name:'연결',exact:true}).click();
+  const target = page.locator('#related .entry').filter({
+    has:page.getByText('속성 검증용 연결 대상',{exact:true}),
+  });
+  await target.getByRole('button',{name:'연결',exact:true}).click();
   const tags = page.locator('#tags');
   await tags.fill('한글');
   await tags.dispatchEvent('keydown',{key:'Enter',isComposing:true});
@@ -157,7 +160,10 @@ test('only document edits trigger the unsaved warning and cancellation preserves
   await search.press('Enter');
   await expect(page.getByText('관련 글')).toBeVisible();
   await expect(state).toHaveText('작성 중');
-  await page.getByRole('button',{name:'연결',exact:true}).click();
+  const target = page.locator('#related .entry').filter({
+    has:page.getByText('관련 글',{exact:true}),
+  });
+  await target.getByRole('button',{name:'연결',exact:true}).click();
   await expect(state).toHaveText('미저장');
   await page.getByRole('button',{name:'해제',exact:true}).click();
   await expect(state).toHaveText('작성 중');

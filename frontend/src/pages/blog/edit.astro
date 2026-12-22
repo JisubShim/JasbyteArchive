@@ -10,6 +10,8 @@ import '../../styles/blog.css';
       <div class="row">
         <span id="save-state" role="status" class="muted">불러오는 중…</span>
         <button class="primary" id="save" disabled>저장</button>
+      </div>
+      <div class="row velog-actions" role="group" aria-label="Velog 게시 준비">
         <button id="open-review" type="button" disabled>Velog 검토</button>
         <button id="open-export" type="button" disabled>Velog로 내보내기</button>
       </div>
@@ -17,7 +19,6 @@ import '../../styles/blog.css';
     <div id="draft-error" role="alert"></div>
     <fieldset id="draft-fields" class="stack" disabled>
       <label>제목<input id="title" placeholder="글 제목" /></label>
-      <label>공개 태그<input id="tags" placeholder="쉼표로 구분" /></label>
       <details id="sources" class="panel">
         <summary>출처 <span id="source-count"></span></summary>
         <div class="stack">
@@ -56,6 +57,7 @@ import '../../styles/blog.css';
           </section>
         </div>
       </div>
+      <label>공개 태그<input id="tags" placeholder="쉼표로 구분" /></label>
       <div id="draft-images" class="stack"></div>
     </fieldset>
   </form>

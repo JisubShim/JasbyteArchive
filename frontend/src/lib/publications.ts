@@ -39,8 +39,8 @@ export function field<T extends HTMLElement>(text:string,node:T) {
 export function check(root:HTMLElement,text:string) {
   const input = el('input');
   input.type = 'checkbox';
-  const row = el('label','','row');
-  row.append(input,text);
+  const row = el('label','','row confirmation');
+  row.append(input,el('span',text));
   root.append(row);
   return input;
 }
@@ -202,12 +202,12 @@ export function showList() {
     const byDraft = new Map(items.map(row=>[row.draft_id,row]));
     for (const status of document.querySelectorAll<HTMLElement>('[data-draft]')) {
       const item = byDraft.get(status.dataset.draft);
-      status.replaceChildren(item ? link(label(item),historyUrl(item.id),'textlink') : el('small','미게시'));
+      status.replaceChildren(item ? link('게시 결과 기록 · ' + label(item),historyUrl(item.id),'textlink') : el('small','미게시'));
     }
     if (!items.length) node.append(el('p','원고에서 Velog로 내보내면 여기에 준비본이 남습니다.','muted'));
     for (const row of items) {
       const entry = el('div','','entry');
-      entry.append(link(row.title,historyUrl(row.id),'note-link'),el('small',label(row)));
+      entry.append(link((row.pending ? '연결 복구 · ' : '게시 결과 기록 · ') + row.title,historyUrl(row.id),'note-link'),el('small',label(row)));
       if (row.url) entry.append(el('small',row.url));
       node.append(entry);
     }

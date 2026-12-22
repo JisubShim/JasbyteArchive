@@ -18,7 +18,7 @@ import Shell from '../layouts/Shell.astro';
   </section>
   <div class="columns">
     <section class="panel"><div class="row between"><h2>최근 수정</h2><a class="textlink" href="/notes/">전체 보기 →</a></div><div id="recent" aria-live="polite"></div></section>
-    <section class="panel"><div class="row between"><h2>미정리</h2><a class="textlink" href="/notes/?status=inbox">전체 보기 →</a></div><div id="inbox" aria-live="polite"></div></section>
+    <section class="panel"><div class="row between"><h2>미정리</h2><a id="organize" class="textlink" href="/notes/?status=inbox">전체 보기 →</a></div><div id="inbox" aria-live="polite"></div></section>
   </div>
 </Shell>
 <script>
@@ -31,13 +31,25 @@ import Shell from '../layouts/Shell.astro';
     if (state.issues.length) root.append(el('p','색인에서 제외된 파일 ' + state.issues.length + '개', 'error'), reindexLink());
     else if (!state.count) root.append(el('p','첫 문서를 작성해 보세요.'));
   });
-  for (const id of ['recent','inbox']) {
-    load(byId(id), async root => {
-      const suffix = id === 'inbox' ? '&status=inbox' : '';
-      const data = await api<Page>('/documents?limit=5&sort=updated_at' + suffix);
-      cards(root, data.items, id === 'recent' ? '최근 수정한 문서가 없습니다.' : '정리할 문서가 없습니다.');
-    });
+  let recentIds = new Set<string>();
+  let inbox:Page | undefined;
+  function showInbox() {
+    if (!inbox) return;
+    const others = inbox.items.filter(item=>!recentIds.has(item.id));
+    byId('organize').textContent = inbox.total ? inbox.total.toLocaleString() + '개 정리하기 →' : '전체 보기 →';
+    cards(byId('inbox'),others.slice(0,5),inbox.total
+      ? '미정리 문서가 모두 최근 수정 목록에 있습니다.' : '정리할 문서가 없습니다.');
   }
+  load(byId('recent'), async root => {
+    const {items} = await api<Page>('/documents?limit=5&sort=updated_at');
+    recentIds = new Set(items.map(item=>item.id));
+    cards(root,items,'최근 수정한 문서가 없습니다.');
+    showInbox();
+  });
+  load(byId('inbox'), async () => {
+    inbox = await api<Page>('/documents?limit=10&sort=updated_at&status=inbox');
+    showInbox();
+  });
 </script>
 <style>
   .summary { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:28px 36px; background:#e5f2ed; border-color:#cfe4dc }

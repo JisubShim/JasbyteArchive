@@ -61,7 +61,7 @@ export function showDrafts(root:HTMLElement, ready:()=>void) {
     for (const row of rows) {
       const entry = el('div','','entry');
       const check = row.sources.some(s => s.state !== 'active') ? ' · 출처 확인 필요' : '';
-      entry.append(link(row.title.trim() || '제목 없는 원고', editUrl(row.id), 'note-link'),
+      entry.append(link('원고 편집 · ' + (row.title.trim() || '제목 없는 원고'), editUrl(row.id), 'note-link'),
         el('small', new Date(row.updated_at).toLocaleString('ko-KR') + ' · 출처 ' + row.sources.length + '개' + check));
       const status = el('div');
       status.dataset.draft = row.id;
