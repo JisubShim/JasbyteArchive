@@ -1,5 +1,6 @@
 ---
 import Shell from '../../layouts/Shell.astro';
+import '../../styles/blog.css';
 ---
 <Shell section="블로그 작업실">
   <header>
@@ -7,6 +8,7 @@ import Shell from '../../layouts/Shell.astro';
     <h1>블로그 작업실</h1>
     <p class="muted">여러 기록에서 필요한 부분만 골라 한 편의 글로 정리하세요. 원본은 그대로 유지됩니다.</p>
   </header>
+  <section class="panel stack" id="publication" tabindex="-1" hidden></section>
   <div class="comparison">
     <section class="panel stack">
       <h2>작성 중인 원고</h2>
@@ -17,10 +19,17 @@ import Shell from '../../layouts/Shell.astro';
       <div id="candidates"></div>
     </section>
   </div>
+  <section class="panel stack">
+    <h2>Velog 게시 이력</h2>
+    <p class="muted">작성자가 직접 확인한 결과입니다. 실제 공개 상태는 Velog에서 확인하세요.</p>
+    <div id="history"></div>
+  </section>
 </Shell>
 <script>
   import { byId } from '../../lib/api';
   import { showCandidates, showDrafts } from '../../lib/blog';
+  import { showHistory } from '../../lib/publications';
+  showHistory();
   showDrafts(byId('drafts'));
   showCandidates(byId('candidates'));
 </script>

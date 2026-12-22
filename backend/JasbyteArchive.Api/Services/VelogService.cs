@@ -51,6 +51,11 @@ internal sealed partial class VelogService(TimeProvider clock)
         if (receipt.RequestId == Guid.Empty) throw ArchiveError.Invalid();
         foreach (var p in all.Select(item => item.Value))
         {
+            foreach (var item in p.Events.Where(x => x.Receipt.RequestId == receipt.RequestId))
+            {
+                if (item.Receipt != receipt) throw ArchiveError.Conflict();
+                return new { publication_id = p.Id, event_id = item.Id, replayed = true };
+            }
             foreach (var copy in p.Exports.Where(x => x.Receipt.RequestId == receipt.RequestId))
             {
                 if (copy.Receipt != receipt) throw ArchiveError.Conflict();
@@ -108,7 +113,7 @@ internal sealed partial class VelogService(TimeProvider clock)
         if (ticket.Digest != review.Fingerprint || ticket.ExpiresAt <= clock.GetUtcNow() ||
             review.Preview.Public is not { } output) throw Expired();
         var previous = all.SingleOrDefault(x => x.Value.DraftId == id);
-        var entry = previous?.Value ?? new Publication(1, Guid.NewGuid(), id, []);
+        var entry = previous?.Value ?? new Publication(1, Guid.NewGuid(), id, [], []);
         var copy = new ExportCopy(Guid.NewGuid(), clock.GetUtcNow(), revision,
             new(output.Title, output.Body, output.Tags), review.Hashes, receipt);
         entry.Exports.Add(copy);

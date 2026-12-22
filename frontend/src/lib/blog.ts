@@ -1,4 +1,5 @@
 import { api, button, el, failure, link, load, RequestError } from './api';
+import { historyUrl, label, type Summary } from './publications';
 import type { Note } from './notes';
 
 export interface Source { id:string; revision:string }
@@ -61,7 +62,22 @@ export function showDrafts(root:HTMLElement) {
       const check = row.sources.some(s => s.state !== 'active') ? ' · 출처 확인 필요' : '';
       entry.append(link(row.title.trim() || '제목 없는 원고', editUrl(row.id), 'note-link'),
         el('small', new Date(row.updated_at).toLocaleString('ko-KR') + ' · 출처 ' + row.sources.length + '개' + check));
+      const status = el('div');
+      status.dataset.draft = row.id;
+      entry.append(status);
       box.append(entry);
+    }
+    if (rows.length) {
+      const state = el('div');
+      box.append(state);
+      await load(state, async message=>{
+        const {items} = await api<{items:Summary[]}>('/blog/publications');
+        message.replaceChildren();
+        for (const status of box.querySelectorAll<HTMLElement>('[data-draft]')) {
+          const item = items.find(x=>x.draft_id === status.dataset.draft);
+          status.replaceChildren(item ? link(label(item),historyUrl(item.id),'textlink') : el('small','미게시'));
+        }
+      });
     }
   });
 }

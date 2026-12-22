@@ -7,7 +7,7 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints
 {
-    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload, Preview, Review, Prepare, Export, Download }
+    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload, Preview, Review, Prepare, Export, Download, Publications, History, Confirm }
     private readonly VelogService velog = new(TimeProvider.System);
     private sealed record Empty();
     private readonly DraftReview reviews = new(TimeProvider.System);
@@ -18,6 +18,9 @@ internal sealed partial class ArchiveEndpoints
     private void MapBlog(RouteGroupBuilder group)
     {
         Func<HttpContext, Task<IResult>> Handle(BlogAction action) => ctx => HandleAsync(ctx, Operation.Blog, action);
+        group.MapGet("/publications", Handle(BlogAction.Publications));
+        group.MapGet("/publications/{id}", Handle(BlogAction.History));
+        group.MapPost("/publications/{id}/confirm", Handle(BlogAction.Confirm));
         group.MapGet("/candidates", Handle(BlogAction.Candidates));
         group.MapPut("/candidates/{id}", Handle(BlogAction.Select));
         group.MapGet("/drafts", Handle(BlogAction.List));
@@ -51,6 +54,8 @@ internal sealed partial class ArchiveEndpoints
             }
             return action switch
             {
+                BlogAction.Publications => service => VelogService.History(service),
+                BlogAction.History => service => VelogService.History(service,id),
                 BlogAction.Candidates => service => service.Candidates(),
                 BlogAction.List => service => service.List(),
                 BlogAction.Image => service => service.Image(id, imageId),
@@ -75,6 +80,9 @@ internal sealed partial class ArchiveEndpoints
 
         switch (action)
         {
+            case BlogAction.Confirm:
+                var record = await Parse<ConfirmPost>();
+                return service => velog.Confirm(service,id,revision,record,token);
             case BlogAction.Prepare:
                 await Parse<Empty>();
                 return service => velog.Prepare(service, id, revision, session);

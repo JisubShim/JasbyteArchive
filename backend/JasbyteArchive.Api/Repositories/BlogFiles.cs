@@ -171,7 +171,7 @@ internal sealed class BlogFiles(ArchiveSettings data)
         }
         foreach (var item in publications.ReadAll(snapshot))
         {
-            if (!ids.Contains(item.Value.DraftId)) throw ArchiveError.Storage();
+            if (item.Value.DraftId is Guid draftId && !ids.Contains(draftId)) throw ArchiveError.Storage();
             yield return new($"blog/publications/{item.Value.Id:D}.json", item.Revision);
         }
         if (!Exists(Assets, true)) yield break;

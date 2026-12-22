@@ -81,4 +81,50 @@ public sealed partial class ArchiveTests
         File.WriteAllBytes(Path.Join(root.FullName, "blog", "assets", id.ToString(), images[0] + ".png"), []);
         await Send("GET", url + download + "1", status:409);
     }
+    [Fact]
+    public async Task SelectedBaselineSurvivesLaterEditsAndConflictingConfirmations()
+    {
+        await Login();
+        var draft = await Written("기준 A");
+        var a = await ExportDraft(draft);
+        var path = "blog/publications/" + a["publication_id"];
+        var content = draft["content"]!;
+        content["body"] = "이후 B";
+        draft = await Send("PUT", Drafts + "/" + draft["id"], content, revision:Rev(draft));
+        await ExportDraft(draft);
+        var initial = await Send("GET", path);
+        Assert.Equal("unpublished",initial["status"]!.ToString());
+        var publish = new ConfirmPost("publish", Guid.NewGuid(), true, Guid.Parse(a["export_id"]!.ToString()),
+            "https://VELOG.IO/%40writer/%EA%B8%80/?ref=1#section",true);
+        var cmd = path + "/confirm";
+        await Send("POST", cmd, Payload(publish), revision:Rev(initial));
+        await Send("POST", cmd, Payload(publish), revision:Rev(initial));
+        await Send("POST", cmd, Payload(publish with {RequestId=Guid.NewGuid()}), 409, Rev(initial));
+        var latest = await Send("GET", path);
+        Assert.True(latest["changed"]!.GetValue<bool>());
+        Assert.Equal("https://velog.io/@writer/글",latest["url"]!.ToString());
+        Assert.Single(latest["events"]!.AsArray());
+        var update = publish with { RequestId=Guid.NewGuid(), Action="update", Same=false,
+            Final=new("완성","실제 게시본",["태그"]) };
+        await Send("POST", cmd, Payload(update), revision:Rev(latest));
+        latest = await Send("GET", path);
+        Assert.Equal("실제 게시본",latest["events"]![1]!["final"]!["body"]!.ToString());
+        await Send("POST",cmd,Payload(new ConfirmPost("withdraw",Guid.NewGuid(),true)),revision:Rev(latest));
+        Assert.Equal(3,(await Send("GET",path))["events"]!.AsArray().Count);
+        Assert.Equal(Rev(draft),Rev(await Send("GET", Drafts + "/" + draft["id"])));
+        var other = await ExportDraft(await Written());
+        string another = "blog/publications/" + other["publication_id"];
+        await Send("POST",another + "/confirm",Payload(publish with { RequestId=Guid.NewGuid(),
+            Url="https://velog.io/@writer/글",ExportId=Guid.Parse(other["export_id"]!.ToString()) }),
+            409, Rev(await Send("GET",another)));
+    }
+
+    [Fact]
+    public void OnlyCanonicalVelogArticlesAreAccepted()
+    {
+        foreach (string path in new[] {"evil.example/@a/p","velog.io.evil/@a/p","velog.io/@a",
+            "velog.io/write/p","velog.io/@a/%2e%2e","velog.io/@a/a%2fb","velog.io/@a/a%255cb",
+            "user@velog.io/@a/p","velog.io:444/@a/p","velog.io/@a/p/q","velog.io/@a/%00","velog.io/@a/%ff"})
+            Assert.Throws<ArchiveError>(() => VelogAddress.Normalize("https://" + path));
+    }
 }

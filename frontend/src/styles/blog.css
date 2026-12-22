@@ -39,3 +39,9 @@
 #zoom img { max-width:none; min-width:min(55vw,400px) }
 .post-text { white-space:pre-wrap; overflow-wrap:anywhere; max-height:24rem; overflow:auto; padding:14px; background:var(--tint); border-radius:10px }
 #review-result textarea { width:100%; resize:vertical }
+#history, #publication, #velog-import { overflow-wrap:anywhere; min-width:0 }
+#publication { scroll-margin-top:96px }
+#publication .comparison > * { min-width:0 }
+#publication select, #velog-import select { max-width:100% }
+#publication mark { background:#ffe0a5; color:#4c360d }
+#publication summary { cursor:pointer; padding:8px 0 }

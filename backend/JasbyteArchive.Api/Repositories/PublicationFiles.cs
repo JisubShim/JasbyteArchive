@@ -18,6 +18,7 @@ internal sealed class PublicationFiles(ArchiveSettings data)
         if (!Exists(Root, true) || !Exists(Folder, true)) return entries;
         var drafts = new HashSet<Guid>();
         var operations = new HashSet<Guid>();
+        var owners = new Dictionary<string, Guid>();
         var requests = new HashSet<Guid>();
         foreach (var path in Directory.EnumerateFileSystemEntries(Folder))
         {
@@ -26,7 +27,7 @@ internal sealed class PublicationFiles(ArchiveSettings data)
             if (path != FilePath(id)) throw ArchiveError.Storage();
             var bytes = Read(path);
             var p = JsonSerializer.Deserialize<Publication>(bytes, Json) ?? throw ArchiveError.Storage();
-            if (p.Id != id || p.Format != 1 || p.DraftId == Guid.Empty || !drafts.Add(p.DraftId) ||
+            if (p.Id != id || p.Format != 1 || p.DraftId is not Guid draftId || draftId == Guid.Empty || !drafts.Add(draftId) ||
                 p.Exports.Count == 0) throw ArchiveError.Storage();
             foreach (var copy in p.Exports)
             {
@@ -35,6 +36,29 @@ internal sealed class PublicationFiles(ArchiveSettings data)
                     throw ArchiveError.Storage();
                 Check(copy.Receipt);
                 copy.Post.Validate();
+            }
+            PostEvent? last = null;
+            foreach (var item in p.Events)
+            {
+                if (item == null || item.Id == Guid.Empty || !operations.Add(item.Id) || item.At == default ||
+                    VelogAddress.Normalize(item.Url) != item.Url ||
+                    owners.TryGetValue(item.Url, out var owner) && owner != id) throw ArchiveError.Storage();
+                owners[item.Url] = id;
+                Check(item.Receipt);
+                bool active = last != null && last.Action != "withdraw";
+                if (item.Action == "withdraw")
+                {
+                    if (!active || last!.Url != item.Url || item.ExportId != null || item.Final != null || item.Replaced)
+                        throw ArchiveError.Storage();
+                }
+                else
+                {
+                    var copy = p.Exports.SingleOrDefault(x => x.Id == item.ExportId);
+                    if (item.Action != (active ? "update" : "publish") || copy == null ||
+                        copy.ImageHashes.Length > 0 && !item.Replaced) throw ArchiveError.Storage();
+                    item.Final?.ValidateFinal();
+                }
+                last = item;
             }
             entries.Add(new(p, Frontmatter.Revision(bytes)));
         }

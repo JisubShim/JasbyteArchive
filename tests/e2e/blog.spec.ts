@@ -281,3 +281,29 @@ test('export cancellation, clipboard fallback and Markdown use the same saved te
   expect(file.suggestedFilename()).toBe('post.md');
   expect(await readFile(await file.path(),'utf8')).toBe(text);
 });
+
+test('record a changed published version then withdraw without changing the saved draft',async ({page,baseURL})=>{
+  await openDraft(page,baseURL!,'기록 전','연결 원본');
+  await page.locator('#title').fill('비교할 글');
+  await page.locator('#body').fill('저장된 원고');
+  await page.locator('#body').press('Control+s');
+  await expect(page.locator('#save-state')).toHaveText('저장됨');
+  const editor = page.url();
+  await approveExport(page);
+  await page.getByRole('link',{name:'게시 결과 기록'}).click();
+  const panel = page.locator('#publication');
+  await panel.getByLabel('실제 글 URL').fill('https://velog.io/@sample/article');
+  await panel.getByLabel(/Velog에서 수정/).check();
+  await panel.getByLabel('게시한 제목').fill('최종 결과');
+  await panel.getByLabel('게시한 본문').fill('수정한 본문');
+  await expect(panel.locator('mark').last()).toHaveText('수정한 본문');
+  await panel.getByLabel(/직접 처리/).check();
+  await panel.getByRole('button',{name:'결과 기록'}).click();
+  await expect(panel.locator('summary')).toContainText('게시 확인');
+  await panel.getByLabel('기록할 작업').selectOption('withdraw');
+  await panel.getByLabel(/직접 처리/).check();
+  await panel.getByRole('button',{name:'결과 기록'}).click();
+  await expect(panel.locator('summary').first()).toContainText('내림 확인');
+  await page.goto(editor);
+  await expect(page.locator('#body')).toHaveValue('저장된 원고');
+});
