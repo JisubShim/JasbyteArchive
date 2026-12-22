@@ -9,7 +9,7 @@ using Microsoft.Data.Sqlite;
 
 namespace JasbyteArchive.Api.Endpoints;
 
-internal sealed partial class ArchiveEndpoints(string? dataDirectory)
+internal sealed partial class ArchiveEndpoints(string? dataDirectory, GetImage? imageTransport = null)
 {
     private ArchiveSettings? activeSettings;
     private readonly Guid instanceId = Guid.NewGuid();
@@ -27,6 +27,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         Func<HttpContext, Task<IResult>> Handler(Operation op) => ctx => HandleAsync(ctx, op);
         var group = app.MapGroup("/api/v1");
         group.MapGet("/session", IssueSession);
+        group.MapPost("/image-imports/{action}", Handler(Operation.ImportImage));
         group.MapGet("/organization/documents/{id}/relations", Handler(Operation.Relations));
         group.MapPut("/organization/relations", Handler(Operation.SetRelation));
         group.MapPost("/navigation/recent", Handler(Operation.Recent));
@@ -51,7 +52,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         MapOrganization(group.MapGroup("/organization"));
     }
 
-    private enum Operation { Recent, Relations, SetRelation, Titles, Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Backlinks, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
+    private enum Operation { ImportImage, Recent, Relations, SetRelation, Titles, Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Backlinks, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -68,6 +69,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                     sessions.Remove(oldest);
                     reviews.EndSession(oldest);
                     velog.EndSession(oldest);
+                    EndImport(oldest);
                 }
                 cookie = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
                 token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
@@ -124,6 +126,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
             if (operation is not (Operation.List or Operation.Trash or Operation.Search or Operation.Backlinks or Operation.Relations) && request.Query.Count != 0)
                 throw ArchiveError.Invalid();
 
+            if (operation == Operation.ImportImage) return await ImportAsync(ctx, token);
             var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
             var revision = operation is Operation.Update or Operation.Delete or Operation.Export or Operation.Acknowledge ? ArchiveInput.Revision(request) : null;
             Func<BlogService, object>? blog = null;

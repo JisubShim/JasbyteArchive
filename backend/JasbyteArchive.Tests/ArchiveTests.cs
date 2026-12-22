@@ -23,7 +23,7 @@ public sealed partial class ArchiveTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        app = LocalServer.Create(ServerMode.Dev, AppContext.BaseDirectory, 0, root.FullName);
+        app = LocalServer.Create(ServerMode.Dev, AppContext.BaseDirectory, 0, root.FullName, imagesMock.ReadAsync);
         await app.StartAsync(Token);
         client = new HttpClient(new HttpClientHandler { UseProxy = false })
         {
