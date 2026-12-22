@@ -84,3 +84,36 @@ test('a previous launcher cannot report a verified backup through the updated pa
   await expect(page.locator('#report')).toContainText('누락 검사 결과 없음');
   await expect(page.locator('#report')).not.toContainText('백업 생성됨');
 });
+
+test('backup flags the same list images the reader requests and skips code examples', async ({ page, baseURL }) => {
+  const ordered = randomUUID(), nested = randomUUID(), code = randomUUID();
+  const image = (id: string) => '![sample](../jasbyte-images/' + id + '.png)';
+  const body = [
+    '10. sample', '', '    ' + image(ordered), '',
+    '- one', '  - two', '', '    ' + image(nested), '',
+    'Code example', '', '    ' + image(code),
+  ].join('\n');
+  const { csrf_token } = await (await page.request.get('/api/v1/session')).json();
+  const response = await page.request.post('/api/v1/documents', {
+    headers: { Origin: baseURL!, 'X-CSRF-Token': csrf_token }, data: { title: 'list', body },
+  });
+  expect(response.status()).toBe(201);
+  const { id } = await response.json();
+  const requested = new Set<string>();
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/v1/images/')) requested.add(path.split('/').at(-1)!);
+  });
+  await page.goto('/notes/view/?id=' + id);
+  await expect(page.locator('.markdown code')).toHaveText(image(code));
+  await expect(page.locator('.markdown')).toContainText('이미지를 열 수 없습니다');
+  await expect.poll(() => [...requested].sort()).toEqual([ordered, nested].sort());
+
+  await page.goto('/settings/');
+  await page.locator('#backup').click();
+  await expect(page.locator('#report')).toContainText('검토 필요');
+  await expect(page.locator('#report')).toContainText('PNG 누락 2개');
+  const state = page.locator('#state');
+  for (const imageId of requested) await expect(state).toContainText(imageId + '.png');
+  await expect(state).not.toContainText(code);
+});
