@@ -9,10 +9,11 @@ internal sealed record IndexStatus(string IndexState, int? Count, List<Issue> Is
 internal sealed record Related(Guid Id, string State, string? Title);
 internal sealed record DocumentView(Guid Id, string Title, string Category, string[] Tags, string Type,
     string Status, string AiPolicy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid[] RelatedIds,
-    string Revision, string? Body, Related[]? RelatedDocuments, string? IndexState);
+    string Revision, string? Body, Related[]? RelatedDocuments, string? IndexState,
+    OrganizationSummary? Organization = null);
 
 internal sealed record Listing(int Page, int Limit, string? Category, string? Tag,
-    string? Status, string? Type, string Sort);
+    string? Status, string? Type, string Sort, OrganizationFilter? Organization = null);
 
 internal sealed class ArchiveService(ArchiveSettings settings)
 {
@@ -81,11 +82,12 @@ internal sealed class ArchiveService(ArchiveSettings settings)
     public object Find(SearchQuery query)
     {
         RequireReady();
-        return Search.Run(Filter(index.List(includeBody: true), query.Filters), query);
+        var view = OrganizationView.Read(settings, query.Filters.Organization);
+        return Search.Run(Filter(index.List(includeBody: true), query.Filters, view), query, view);
     }
 
-    private static IEnumerable<Entry> Filter(IEnumerable<Entry> entries, Listing query) =>
-        entries.Where(e =>
+    private static IEnumerable<Entry> Filter(IEnumerable<Entry> entries, Listing query, OrganizationView? view) =>
+        entries.Where(e => (view == null || view.Includes(e.Note.Id)) &&
             (query.Status == null ? e.Note.Fields.Status != "archived" : e.Note.Fields.Status == query.Status) &&
             (query.Category == null || e.Note.Fields.Category == query.Category) &&
             (query.Type == null || e.Note.Fields.Type == query.Type) &&
@@ -94,9 +96,10 @@ internal sealed class ArchiveService(ArchiveSettings settings)
     public object List(Listing query, bool trash)
     {
         RequireReady();
+        var view = trash ? null : OrganizationView.Read(settings, query.Organization);
         IEnumerable<Entry> entries = trash
             ? Scan().Entries.Values.Where(e => e.InTrash)
-            : Filter(index.List(), query);
+            : Filter(index.List(), query, view);
 
         var sorted = query.Sort == "title"
             ? entries.OrderBy(e => e.Note.Fields.Title, StringComparer.OrdinalIgnoreCase)
@@ -105,7 +108,7 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         var offset = Math.Min(all.Length, (long)(query.Page - 1) * query.Limit);
         return new
         {
-            items = all.Skip((int)offset).Take(query.Limit).Select(e => View(e)).ToArray(),
+            items = all.Skip((int)offset).Take(query.Limit).Select(e => View(e) with { Organization = view?.Summary(e.Note.Id) }).ToArray(),
             total = all.Length, query.Page, query.Limit
         };
     }
@@ -122,7 +125,10 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         if (!index.Dirty && !index.Present) Rebuild();
         var inventory = Scan();
         var entry = inventory.Find(id);
-        return View(entry, inventory, index.Dirty ? "dirty" : "ready");
+        return View(entry, inventory, index.Dirty ? "dirty" : "ready") with
+        {
+            Organization = OrganizationView.Read(settings)?.Summary(id)
+        };
     }
 
     private static DocumentView View(Entry entry, Inventory? inventory = null, string? state = null)

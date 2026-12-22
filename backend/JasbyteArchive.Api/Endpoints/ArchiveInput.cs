@@ -64,7 +64,8 @@ internal static class ArchiveInput
 
     public static Listing Query(IQueryCollection query, bool trash)
     {
-        string[] keys = trash ? ["page", "limit"] : ["page", "limit", "tag", "type", "status", "category", "sort"];
+        string[] keys = trash ? ["page", "limit"] : ["page", "limit", "tag", "type", "status", "category", "sort",
+            "folder", "include_descendants", "favorite"];
         if (query.Any(p => !keys.Contains(p.Key) || p.Value.Count != 1)) throw ArchiveError.Invalid();
         int Number(string name, int fallback)
         {
@@ -81,8 +82,15 @@ internal static class ArchiveInput
         int limit = Number("limit", 20);
         string? tag = query.TryGetValue("tag", out var tags) ? tags[0]?.Trim() : null;
         if (limit > 100 || tag?.EnumerateRunes().Count() is 0 or > 40) throw ArchiveError.Invalid();
+        var folder = query.ContainsKey("folder") ? query["folder"].ToString() : null;
+        var unplaced = folder == "none";
+        Guid? folderId = folder is null || unplaced ? null : Fields.Id(folder);
+        var descendants = Filter("include_descendants", ["true"]) != null;
+        var favorite = Filter("favorite", ["true"]) != null;
+        if (descendants && folderId == null) throw ArchiveError.Invalid();
         return new(Number("page", 1), limit, Filter("category", Fields.Categories), tag,
             Filter("status", Fields.States), Filter("type", Fields.Types),
-            Filter("sort", ["title", "updated_at"]) ?? "updated_at");
+            Filter("sort", ["title", "updated_at"]) ?? "updated_at",
+            folder != null || favorite ? new OrganizationFilter(folderId, unplaced, descendants, favorite) : null);
     }
 }

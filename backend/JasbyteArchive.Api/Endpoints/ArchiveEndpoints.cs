@@ -11,6 +11,8 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints(string? dataDirectory)
 {
+    private ArchiveSettings? activeSettings;
+    private readonly Guid instanceId = Guid.NewGuid();
     private const string CookieName = "jasbyte_session";
     private readonly Dictionary<string, string> sessions = [];
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -41,9 +43,10 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         group.MapPut("/images/{id}", Handler(Operation.SaveImage));
         group.MapPost("/backups", Handler(Operation.Backup));
         MapBlog(group.MapGroup("/blog"));
+        MapOrganization(group.MapGroup("/organization"));
     }
 
-    private enum Operation { Blog, Image, SaveImage, Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
+    private enum Operation { Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -68,7 +71,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                     new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/api/v1" });
             }
         }
-        return Results.Json(new { csrf_token = token });
+        return Results.Json(new { csrf_token = token, instance_id = instanceId });
     }
 
     private bool Authorized(HttpRequest request)
@@ -121,7 +124,11 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
             Func<BlogService, object>? blog = null;
             Fields? fields = null;
             byte[]? image = null;
-            if (operation == Operation.Blog)
+            Func<OrganizationService, object>? organization = null;
+            if (operation is Operation.Tree or Operation.NewFolder or Operation.EditFolder or Operation.RemoveFolder
+                or Operation.Place or Operation.Star)
+                organization = await ReadOrganization(ctx, operation, id, token);
+            else if (operation == Operation.Blog)
                 blog = await ReadBlog(ctx, action, id, token);
             else if (operation is Operation.Create or Operation.Update)
             {
@@ -141,7 +148,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
             try
             {
                 ArchiveMetrics.RecordWait(waiting);
-                var settings = new ArchiveSettings(dataDirectory);
+                var settings = activeSettings ??= new ArchiveSettings(dataDirectory);
                 settings.Initialize();
                 if (operation == Operation.SaveImage)
                 {
@@ -151,6 +158,13 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                 if (operation == Operation.Image)
                 {
                     return Png(ctx, new ImageRepository(settings).Get(id));
+                }
+                if (organization != null)
+                {
+                    if (!Authorized(request)) return Error(new(403, "FORBIDDEN", "세션을 다시 확인하세요."));
+                    var response = JsonSerializer.SerializeToElement(organization(new OrganizationService(settings)), Json);
+                    ctx.Response.Headers.ETag = $"\"{response.GetProperty("revision").GetString()}\"";
+                    return Results.Json(response, statusCode: operation == Operation.NewFolder ? 201 : 200);
                 }
                 if (blog != null)
                 {

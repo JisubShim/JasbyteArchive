@@ -57,10 +57,11 @@ internal static class Search
         return string.Concat(runes.Skip(Math.Max(0, count - 36)).Take(120));
     }
 
-    private sealed record Hit(Note Note, bool All, int Score, int Offset);
+    private sealed record Hit(Note Note, string Revision, bool All, int Score, int Offset);
 
-    private static Hit Score(Note note, string[] terms, bool titleOnly)
+    private static Hit Score(Entry entry, string[] terms, bool titleOnly)
     {
+        var note = entry.Note;
         var fields = note.Fields;
         var title = Fold(fields.Title);
         var tags = titleOnly ? [] : fields.Tags.Select(Fold).ToArray();
@@ -81,15 +82,15 @@ internal static class Search
             }
             if (score == before) all = false;
         }
-        return new(note, all, score, offset);
+        return new(note, entry.Revision, all, score, offset);
     }
 
-    public static object Run(IEnumerable<Entry> entries, SearchQuery query)
+    public static object Run(IEnumerable<Entry> entries, SearchQuery query, OrganizationView? view)
     {
         var terms = Fold(query.Text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Distinct(StringComparer.Ordinal).ToArray();
         if (terms.Length == 0) throw ArchiveError.Invalid();
-        var hits = entries.Select(e => Score(e.Note, terms, query.TitleOnly)).Where(h => h.Score > 0)
+        var hits = entries.Select(e => Score(e, terms, query.TitleOnly)).Where(h => h.Score > 0)
             .OrderByDescending(h => h.All).ThenByDescending(h => h.Score)
             .ThenByDescending(h => h.Note.UpdatedAt).ThenBy(h => h.Note.Id).ToArray();
         var (page, limit) = (query.Filters.Page, query.Filters.Limit);
@@ -98,7 +99,7 @@ internal static class Search
         {
             var f = hit.Note.Fields;
             return new { hit.Note.Id, f.Title, f.Category, f.Type, f.Status, f.Tags, hit.Note.UpdatedAt,
-                excerpt = Excerpt(f.Body, hit.Offset) };
+                hit.Revision, organization = view?.Summary(hit.Note.Id), excerpt = Excerpt(f.Body, hit.Offset) };
         }).ToArray();
         return new { items, total = hits.Length, page, limit };
     }
