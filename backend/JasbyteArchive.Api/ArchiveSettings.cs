@@ -7,6 +7,7 @@ namespace JasbyteArchive.Api;
 internal sealed class ArchiveSettings
 {
     public string Root { get; }
+    internal bool OrganizationObserved { get; set; }
     public string Notes => Path.Join(Root, "vault", "notes");
     public string Images => Path.Join(Root, "vault", "jasbyte-images");
     public string Trash => Path.Join(Root, "trash");
