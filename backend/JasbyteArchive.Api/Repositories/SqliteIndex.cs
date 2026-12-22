@@ -1,5 +1,6 @@
 using System.Text.Json;
 using JasbyteArchive.Api.Domain;
+using JasbyteArchive.Api.Services;
 using Microsoft.Data.Sqlite;
 using static JasbyteArchive.Api.ArchiveSettings;
 
@@ -78,7 +79,7 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
         return ids.ToArray();
     }
 
-    public void Rebuild(Inventory inventory)
+    public void Rebuild(Inventory inventory, MissingImage[] images)
     {
         using var db = Open(create: true);
         using var transaction = db.BeginTransaction();
@@ -95,6 +96,8 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
                 doc_id TEXT, filename TEXT, state TEXT, reason_code TEXT, indexed_revision TEXT, indexed_at TEXT);
             """);
         Execute(transaction, "CREATE TABLE IF NOT EXISTS integrity_initialized (version INTEGER)");
+        Execute(transaction, "CREATE TABLE IF NOT EXISTS image_check (result TEXT NOT NULL); DELETE FROM image_check;");
+        Execute(transaction, "INSERT INTO image_check VALUES ($0)", JsonSerializer.Serialize(images));
         Execute(transaction, "DELETE FROM documents; DELETE FROM document_tags; DELETE FROM document_links; DELETE FROM index_state;");
         foreach (var item in inventory.Entries.Values.Where(e => !e.InTrash))
             Insert(transaction, item);
@@ -147,19 +150,21 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
         return cmd.ExecuteScalar() as string;
     }
 
-    public (int Count, List<Issue> Issues) Status()
+    public (int Count, List<Issue> Issues, MissingImage[] Images) Status()
     {
         using var db = Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM documents";
         var count = Convert.ToInt32(cmd.ExecuteScalar());
+        cmd.CommandText = "SELECT result FROM image_check";
+        var images = JsonSerializer.Deserialize<MissingImage[]>((string)cmd.ExecuteScalar()!) ?? throw ArchiveError.Storage();
         cmd.CommandText = "SELECT reason_code, doc_id, filename FROM index_state WHERE state='error'";
         using var reader = cmd.ExecuteReader();
         var issues = new List<Issue>();
         while (reader.Read())
             issues.Add(new(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetGuid(1),
                 Path.GetFileName(reader.GetString(2))));
-        return (count, issues);
+        return (count, issues, images);
     }
 
     public List<Entry> List(bool includeBody = false)

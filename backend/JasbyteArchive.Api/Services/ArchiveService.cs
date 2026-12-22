@@ -4,7 +4,8 @@ using Microsoft.Data.Sqlite;
 
 namespace JasbyteArchive.Api.Services;
 
-internal sealed record IndexStatus(string IndexState, int? Count, List<Issue> Issues, string? MissingRevision = null);
+internal sealed record IndexStatus(string IndexState, int? Count, List<Issue> Issues, string? MissingRevision = null,
+    MissingImage[]? MissingImages = null);
 internal sealed record Related(Guid Id, string State, string? Title);
 internal sealed record DocumentView(Guid Id, string Title, string Category, string[] Tags, string Type,
     string Status, string AiPolicy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid[] RelatedIds,
@@ -39,12 +40,13 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         var next = KnownNotes.Compare(current, inventory);
         if (acknowledged is Guid id)
             next = next with { Known = next.Known.Except([id]).ToArray(), Missing = next.Missing.Except([id]).ToArray() };
+        var images = NoteImages.Find(settings, inventory);
         var state = known.Store(current, next);
         foreach (var missing in state.Missing)
             inventory.Issues.Add(new("MISSING", missing, ""));
-        index.Rebuild(inventory);
+        index.Rebuild(inventory, images);
         index.MarkReady();
-        return new("ready", inventory.Entries.Values.Count(e => !e.InTrash), inventory.Issues, KnownNotes.Revision(state));
+        return new("ready", inventory.Entries.Values.Count(e => !e.InTrash), inventory.Issues, KnownNotes.Revision(state), images);
     }
 
     public IndexStatus Status()
@@ -53,8 +55,8 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         if (!index.Present) return Rebuild();
         var state = known.Load();
         if (state.Generation == Guid.Empty) return Rebuild();
-        var (count, issues) = index.Status();
-        return new("ready", count, issues, KnownNotes.Revision(state));
+        var (count, issues, images) = index.Status();
+        return new("ready", count, issues, KnownNotes.Revision(state), images);
     }
 
     private void RequireReady()
@@ -201,7 +203,7 @@ internal sealed class ArchiveService(ArchiveSettings settings)
             {
                 foreach (var missing in state.Missing)
                     inventory.Issues.Add(new("MISSING", missing, ""));
-                index.Rebuild(inventory);
+                index.Rebuild(inventory, NoteImages.Find(settings, inventory));
             }
             else index.Update(saved);
             index.MarkReady();

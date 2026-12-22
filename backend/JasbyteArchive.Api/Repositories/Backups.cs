@@ -90,11 +90,21 @@ internal static class Backups
     {
         var parent = EnsureChild(source.Root, "backups");
         var files = Inspect(source);
+        var checkedSource = new ArchiveService(source).Rebuild();
         var stage = Stage(parent);
         Copy(source, stage, files, token);
         var notes = files.Count(f => f.Path.StartsWith("vault/notes/", StringComparison.Ordinal));
         var trash = files.Count(f => f.Path.StartsWith("trash/", StringComparison.Ordinal));
-        var review = new MarkdownRepository(stage).Scan().Issues.Count != 0;
+        var inventory = new MarkdownRepository(stage).Scan();
+        var known = new KnownNotes(source).Load();
+        var missing = KnownNotes.Compare(known, inventory).Missing;
+        var images = NoteImages.Find(stage, inventory);
+        if (KnownNotes.Revision(known) != checkedSource.MissingRevision ||
+            !missing.SequenceEqual(known.Missing) || images.Length != checkedSource.MissingImages!.Length)
+            throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
+        var review = missing.Length != 0 || images.Length != 0 || inventory.Issues.Count != 0;
+        var reviewCounts = new { missing_notes = missing.Length, missing_images = images.Length,
+            document_issues = inventory.Issues.Count };
         var snapshot = new Snapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, notes, trash, review, files);
         CreateFile(Path.Join(stage.Root, Manifest), JsonSerializer.SerializeToUtf8Bytes(snapshot, Options));
         var destination = Path.Join(parent, snapshot.Id.ToString());
@@ -103,7 +113,7 @@ internal static class Backups
             throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
         token.ThrowIfCancellationRequested();
         Directory.Move(stage.Root, destination);
-        return new { snapshot.Id, snapshot.CreatedAt, snapshot.Documents, snapshot.Trash, snapshot.NeedsReview };
+        return new { snapshot.Id, snapshot.CreatedAt, snapshot.Documents, snapshot.Trash, snapshot.NeedsReview, review_counts = reviewCounts };
     }
 
     public static void Restore(ArchiveSettings source, Guid id, string destination)
