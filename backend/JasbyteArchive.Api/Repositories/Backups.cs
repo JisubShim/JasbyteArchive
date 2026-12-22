@@ -116,7 +116,7 @@ internal static class Backups
         return new { snapshot.Id, snapshot.CreatedAt, snapshot.Documents, snapshot.Trash, snapshot.NeedsReview, review_counts = reviewCounts };
     }
 
-    public static void Restore(ArchiveSettings source, Guid id, string destination)
+    public static Snapshot Restore(ArchiveSettings source, Guid id, string destination)
     {
         var full = ExternalPath(destination);
         if (Overlap(source.Root, full) || Exists(full, directory: true))
@@ -132,15 +132,28 @@ internal static class Backups
             manifest.Trash != files.Count(f => f.Path.StartsWith("trash/", StringComparison.Ordinal)))
             throw ArchiveError.Invalid();
 
+        // Older manifests could mark a copy complete even when a referenced PNG was absent.
+        var inventory = new MarkdownRepository(snapshot).Scan();
+        if (inventory.Issues.Count != 0 || NoteImages.Find(snapshot, inventory).Length != 0)
+            throw ArchiveError.Invalid();
+
         var stage = Stage(Path.GetDirectoryName(full)!);
         Copy(snapshot, stage, files, CancellationToken.None);
+        return FinishRestore(snapshot, manifestBytes, manifest, stage, full);
+    }
+
+    internal static Snapshot FinishRestore(ArchiveSettings snapshot, byte[] manifestBytes, Snapshot manifest,
+        ArchiveSettings stage, string full)
+    {
+        var files = manifest.Files;
         stage.Initialize();
         var result = new ArchiveService(stage).Rebuild();
-        if (result.Issues.Count != 0 || result.Count != manifest.Documents ||
+        if (result.Issues.Count != 0 || result.MissingImages is not { Length: 0 } || result.Count != manifest.Documents ||
             !files.SequenceEqual(Inspect(stage)) || !files.SequenceEqual(Inspect(snapshot, snapshot:true)) ||
             !Read(Path.Join(snapshot.Root, Manifest)).AsSpan().SequenceEqual(manifestBytes)) throw ArchiveError.Invalid();
         RequireDirectory(stage.Root);
         if (Exists(full, directory: true)) throw ArchiveError.Conflict("RESTORE_CONFLICT");
         Directory.Move(stage.Root, full);
+        return manifest;
     }
 }

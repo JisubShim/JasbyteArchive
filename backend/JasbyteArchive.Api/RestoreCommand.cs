@@ -7,7 +7,10 @@ namespace JasbyteArchive.Api;
 
 internal static class RestoreCommand
 {
-    internal static int Run(string[] args)
+    internal static int Run(string[] args) => Run(args, Environment.GetEnvironmentVariable("ARCHIVE_DATA_DIR"),
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    internal static int Run(string[] args, string? configured, string profile)
     {
         if (args is not ["restore", "--snapshot", var raw, "--destination", var destination] ||
             !Guid.TryParseExact(raw, "D", out var id) || id == Guid.Empty)
@@ -17,13 +20,14 @@ internal static class RestoreCommand
         }
         try
         {
-            var source = new ArchiveSettings(Environment.GetEnvironmentVariable("ARCHIVE_DATA_DIR"));
-            Backups.Restore(source, id, destination);
-            Console.WriteLine("파일 수, 해시, 문서 ID와 색인을 검증하고 새 폴더에 복원했습니다.");
+            var source = new ArchiveSettings(ArchiveSettings.DataPath(configured, profile));
+            var result = Backups.Restore(source, id, destination);
+            Console.WriteLine($"복원 검증 완료 · 문서 {result.Documents}개 · 휴지통 {result.Trash}개 · 전체 파일 {result.Files.Length}개");
+            Console.WriteLine("기존 데이터 위치는 유지됩니다. 새 폴더의 본문, 이미지와 게시 이력을 확인하세요.");
             return 0;
         }
         catch (Exception error) when (error is ArchiveError or IOException or UnauthorizedAccessException
-            or ArgumentException or SqliteException or JsonException or NotSupportedException)
+            or ArgumentException or FormatException or SqliteException or JsonException or NotSupportedException)
         {
             Console.Error.WriteLine("복원하지 못했습니다. 백업의 무결성, 폴더 권한과 새 대상 경로를 확인하세요.");
             return 1;

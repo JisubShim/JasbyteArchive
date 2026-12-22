@@ -10,14 +10,8 @@ internal static class DesktopHost
     {
         try
         {
-            if (configured is null)
-            {
-                var documents = Path.Join(profile, "Documents");
-                var path = ArchiveSettings.ExternalPath(Path.Join(documents, "JasbyteArchiveData"));
-                configured = ArchiveSettings.EnsureChild(Path.GetDirectoryName(path)!, Path.GetFileName(path));
-            }
-
-            var settings = new ArchiveSettings(configured);
+            var path = ArchiveSettings.DataPath(configured, profile, createDefault: true);
+            var settings = new ArchiveSettings(path);
             settings.Initialize();
             return settings.Root;
         }

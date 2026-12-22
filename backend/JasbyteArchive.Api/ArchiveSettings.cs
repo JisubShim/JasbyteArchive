@@ -19,6 +19,13 @@ internal sealed class ArchiveSettings
         RequireDirectory(Root);
     }
 
+    public static string DataPath(string? configured, string profile, bool createDefault = false)
+    {
+        if (configured != null) return ExternalPath(configured);
+        var path = ExternalPath(Path.Join(profile, "Documents", "JasbyteArchiveData"));
+        return createDefault ? EnsureChild(Path.GetDirectoryName(path)!, Path.GetFileName(path)) : path;
+    }
+
     public static string ExternalPath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
