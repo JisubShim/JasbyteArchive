@@ -167,13 +167,20 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                     return Results.Bytes(bytes, "text/markdown; charset=utf-8", $"{id:D}.md",
                         entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{revision}\""));
                 }
+                if (operation == Operation.Create)
+                {
+                    Guid? key = request.Headers.TryGetValue("Idempotency-Key", out var rawKey)
+                        ? Fields.Id(rawKey.ToString()) : null;
+                    var (created, replay) = service.Create(fields!, key, token);
+                    ctx.Response.Headers.ETag = $"\"{created.Revision}\"";
+                    return Results.Json(created, Json, statusCode: replay ? 200 : 201);
+                }
                 object result = operation switch
                 {
                     Operation.Search => service.Find(ArchiveInput.Search(request.Query)),
                     Operation.List => service.List(ArchiveInput.Query(request.Query, false), false),
                     Operation.Trash => service.List(ArchiveInput.Query(request.Query, true), true),
                     Operation.Detail => service.Detail(id),
-                    Operation.Create => service.Save(fields!, null, null, token),
                     Operation.Update => service.Save(fields!, id, revision, token),
                     Operation.Delete => service.Move(id, false, revision, token),
                     Operation.Restore => service.Move(id, true, null, token),
@@ -184,7 +191,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                     _ => throw ArchiveError.Invalid()
                 };
                 if (result is DocumentView view) ctx.Response.Headers.ETag = $"\"{view.Revision}\"";
-                return Results.Json(result, Json, statusCode: operation is Operation.Create or Operation.Backup ? 201 : 200);
+                return Results.Json(result, Json, statusCode: operation == Operation.Backup ? 201 : 200);
             }
             finally { gate.Release(); }
         }

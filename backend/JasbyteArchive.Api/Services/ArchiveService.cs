@@ -154,12 +154,41 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         return current;
     }
 
+    public (DocumentView Result, bool Replay) Create(Fields input, Guid? attempt, CancellationToken token)
+    {
+        if (attempt is not Guid key) return (Save(input, null, null, token), false);
+        var fields = input.Validate(key, generatingTitle: true);
+        var inventory = Scan();
+        // The original may already be committed even if its search index is dirty.
+        if (inventory.Issues.Any(issue => issue.Id == key))
+            throw ArchiveError.Conflict("CREATE_UNAVAILABLE");
+        if (inventory.Entries.TryGetValue(key, out var existing))
+        {
+            if (existing.InTrash) throw ArchiveError.Conflict("CREATE_UNAVAILABLE");
+            var original = existing.Note.Fields;
+            if (!fields.Tags.SequenceEqual(original.Tags) || !fields.RelatedIds.SequenceEqual(original.RelatedIds) ||
+                (fields with { Tags = original.Tags, RelatedIds = original.RelatedIds }) != original)
+                throw ArchiveError.Conflict("CREATE_CHANGED");
+            var state = index.Dirty || !index.Present ? "dirty" : "ready";
+            return (View(existing, inventory, state), true);
+        }
+        if (known.Load().Known.Contains(key))
+            throw ArchiveError.Conflict("CREATE_UNAVAILABLE");
+        RequireReady();
+        return (SaveChecked(fields, key, null, null, inventory, token), false);
+    }
+
     public DocumentView Save(Fields input, Guid? id, string? revision, CancellationToken cancellation, Guid? plannedId = null)
     {
         var key = id ?? plannedId ?? Guid.NewGuid();
         var fields = input.Validate(key, generatingTitle: id == null);
         RequireReady();
-        var inventory = Scan();
+        return SaveChecked(fields, key, id, revision, Scan(), cancellation);
+    }
+
+    private DocumentView SaveChecked(Fields fields, Guid key, Guid? id, string? revision, Inventory inventory,
+        CancellationToken cancellation)
+    {
         var previous = id.HasValue ? Current(inventory, key, revision) : null;
         if (!id.HasValue && (inventory.Entries.ContainsKey(key) || inventory.Issues.Any(i => i.Id == key)))
             throw ArchiveError.Conflict("DUPLICATE_ID");

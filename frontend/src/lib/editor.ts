@@ -25,6 +25,7 @@ export function editor() {
   });
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
+  let attempt = id ? undefined : crypto.randomUUID();
   const quick = !id && params.get('mode') === 'quick';
   const archiving = params.get('mode') === 'archive';
   const heading = byId('heading');
@@ -212,7 +213,8 @@ export function editor() {
       await images.save(input.body);
       const result = await api<Note>(current ? '/documents/' + current.note.id : '/documents', {
         method: current ? 'PUT' : 'POST',
-        headers: current ? { 'If-Match':current.etag } : {}, body: JSON.stringify(input),
+        headers: current ? { 'If-Match':current.etag } : { 'Idempotency-Key': attempt! },
+        body: JSON.stringify(input),
       });
       delete form.dataset.dirty;
       state.textContent = '저장됨';
@@ -227,7 +229,27 @@ export function editor() {
       setSaving(false);
       const conflict = id && error instanceof RequestError && [404,409].includes(error.status);
       state.textContent = conflict ? '원본 확인 필요' : error instanceof RequestError ? '저장 실패' : '저장 확인 필요';
-      failure(message, error);
+      if (attempt && error instanceof RequestError && ['CREATE_CHANGED','CREATE_UNAVAILABLE'].includes(error.code)) {
+        state.textContent = '이전 저장 확인 필요';
+        message.append(el('p', error.code === 'CREATE_CHANGED'
+          ? '이미 저장된 내용과 현재 입력이 다릅니다. 기존 문서는 그대로 유지됩니다.'
+          : '이전 기록을 확인할 수 없습니다. 휴지통과 재색인 결과를 확인하세요.', 'error'));
+        if (error.code === 'CREATE_CHANGED') {
+          const previous = noteLink(attempt, '이전 저장본 열기 ↗');
+          previous.target = '_blank';
+          previous.rel = 'noopener';
+          message.append(previous);
+        }
+        message.append(button('별도 기록으로 저장', () => {
+          if (!confirm('현재 입력을 새 기록으로 따로 저장할까요?')) return;
+          attempt = crypto.randomUUID();
+          form.requestSubmit();
+        }));
+      } else {
+        failure(message, error);
+        if (attempt && !(error instanceof RequestError))
+          message.append(el('p', '다시 저장하면 이전 저장 결과를 먼저 확인합니다.'));
+      }
       message.scrollIntoView({block:'nearest'});
       if (conflict) await compare();
     }

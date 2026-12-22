@@ -226,3 +226,40 @@ test('one request stays locked while saving and a failed save can be retried', a
   await expect(save).toBeDisabled();
   expect(writes).toEqual(['저장할 내용','저장할 내용']);
 });
+
+for (const changed of [false, true]) {
+  test('lost creation response retains one original, edited retry = ' + changed, async ({ page }) => {
+    const first = '응답 유실 ' + crypto.randomUUID();
+    const ids: string[] = [];
+    await page.route('**/api/v1/documents', async route => {
+      const id = route.request().headers()['idempotency-key'];
+      expect(id).toBeTruthy();
+      ids.push(id);
+      const response = await route.fetch();
+      if (ids.length === 1) {
+        expect(response.status()).toBe(201);
+        expect((await response.json()).id).toBe(id);
+        return route.abort();
+      }
+      expect(response.status()).toBe(ids.length === 3 ? 201 : changed ? 409 : 200);
+      await route.fulfill({ response });
+    });
+    await page.goto('/notes/edit/?mode=quick');
+    await page.locator('#body').fill(first);
+    await page.locator('#save').click();
+    await expect(page.locator('#save-state')).toHaveText('저장 확인 필요');
+    if (changed) await page.locator('#body').fill(first + ' 수정');
+    await page.locator('#save').click();
+    if (changed) {
+      await expect(page.locator('#message')).toContainText('이전 저장본 열기');
+      await expect(page.locator('#body')).toHaveValue(first + ' 수정');
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name:'별도 기록으로 저장' }).click();
+    }
+    await expect(page).toHaveURL(/notes\/view\/\?id=/);
+    expect(ids[0]).toBe(ids[1]);
+    if (changed) expect(ids[2]).not.toBe(ids[0]);
+    const note = await page.request.get('/api/v1/documents/' + ids[0]);
+    expect((await note.json()).body).toBe(first);
+  });
+}
