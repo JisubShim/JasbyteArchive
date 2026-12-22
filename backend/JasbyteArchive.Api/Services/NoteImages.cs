@@ -1,7 +1,9 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using JasbyteArchive.Api.Domain;
 using JasbyteArchive.Api.Repositories;
+using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace JasbyteArchive.Api.Services;
 
@@ -10,16 +12,10 @@ internal sealed record MissingImage(Guid ImageId, ImageSource[] Sources);
 
 internal static class NoteImages
 {
-    private const string Local = @"\.\./jasbyte-images/(?<id>[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.png";
-    private const string Target = @"(?:<" + Local + @">|" + Local + @")(?:\s+(?:""[^""]*""|'[^']*'|\([^)]*\)))?";
-    private static readonly Regex Image = Pattern(
-        @"!\[(?<alt>(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*)\](?:\(\s*" + Target + @"\s*\)|\[(?<ref>[^\]]*)\])?");
-    private static readonly Regex Definition = Pattern(@"^ {0,3}\[(?<ref>[^\]\n]+)\]:\s*" + Target + @"\s*$");
-    private static readonly Regex Fence = Pattern(@"^ {0,3}(?:> ?)*(?<f>`{3,}|~{3,})");
-    private static readonly Regex Code = new(@"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)",
-        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
-
-    private static Regex Pattern(string pattern) => new(pattern, RegexOptions.NonBacktracking);
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UsePipeTables().Build();
+    private static readonly Regex LocalImage = new(
+        @"\A\.\./jasbyte-images/(?<id>[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.png\z",
+        RegexOptions.NonBacktracking);
 
     public static MissingImage[] Find(ArchiveSettings settings, Inventory inventory)
     {
@@ -40,45 +36,19 @@ internal static class NoteImages
     private static IEnumerable<Guid> References(string body)
     {
         if (!body.Contains("../jasbyte-images/", StringComparison.Ordinal) || !body.Contains("![")) yield break;
-        var labels = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
-        var prose = new StringBuilder();
-        string? fence = null;
-        using var reader = new StringReader(body);
-        while (reader.ReadLine() is { } line)
+        // Four spaces can continue a list item or start a code block, depending on its parent.
+        MarkdownDocument document;
+        try { document = Markdown.Parse(body, Pipeline); }
+        catch (ArgumentException)
         {
-            var marker = Fence.Match(line);
-            if (marker.Success)
-            {
-                var run = marker.Groups["f"].Value;
-                if (fence == null) fence = run;
-                else if (run.StartsWith(fence, StringComparison.Ordinal) && line[marker.Length..].Trim().Length == 0)
-                    fence = null;
-                prose.AppendLine();
-                continue;
-            }
-            if (fence != null || line.StartsWith("    ", StringComparison.Ordinal) || line.StartsWith('\t')) continue;
-            var definition = Definition.Match(line);
-            if (definition.Success)
-                labels.TryAdd(definition.Groups["ref"].Value.Trim(), Guid.Parse(definition.Groups["id"].Value));
-            else prose.AppendLine(line);
+            throw new ArchiveError(503, "IMAGE_CHECK_FAILED", "문서의 Markdown 구조를 확인할 수 없어 이미지 검사를 중단했습니다.");
         }
 
-        string text;
-        try { text = Code.Replace(prose.ToString(), " "); }
-        catch (RegexMatchTimeoutException) { throw ArchiveError.Storage(); }
-        foreach (Match match in Image.Matches(text))
+        foreach (var link in document.Descendants<LinkInline>())
         {
-            var start = match.Index;
-            while (start > 0 && text[start - 1] == '\\') start--;
-            if ((match.Index - start) % 2 != 0) continue;
-            if (match.Groups["id"].Success) yield return Guid.Parse(match.Groups["id"].Value);
-            else
-            {
-                if (text.AsSpan(match.Index + match.Length).StartsWith("(")) continue;
-                var label = match.Groups["ref"].Value.Trim();
-                if (labels.TryGetValue(label.Length == 0 ? match.Groups["alt"].Value.Trim() : label, out var id))
-                    yield return id;
-            }
+            if (!link.IsImage || link.Url is null) continue;
+            var match = LocalImage.Match(link.Url);
+            if (match.Success) yield return Guid.Parse(match.Groups["id"].Value);
         }
     }
 }
