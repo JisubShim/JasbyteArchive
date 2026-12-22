@@ -21,6 +21,12 @@ public sealed partial class ArchiveTests
     {
         await Login();
         var note = await Create("private-source-marker");
+        var peer = await Create("private-relation-marker");
+        await Send("PUT", "organization/relations", new
+        {
+            source_id = note["id"]!.ToString(), target_id = peer["id"]!.ToString(),
+            source_revision = Version(note), target_revision = Version(peer), kind = "derived_from", present = true
+        }, revision:Version(await Send("GET", Tree)));
         var id = Guid.NewGuid();
         var url = Drafts + "/" + id;
         var draft = await Send("POST", Drafts, NewDraft(id, note), 201);
@@ -53,7 +59,8 @@ public sealed partial class ArchiveTests
         var velog = await Preview();
         var output = velog["public"]!;
         Assert.Equal("example.org", (string?)output["links"]![0]!["host"]);
-        foreach (var marker in new[] { "private-source-marker","alt-1","alt-2","Pages-only","../","session","revision","sources",
+        foreach (var marker in new[] { "private-source-marker","private-relation-marker",
+            peer["id"]!.ToString(),"derived_from","alt-1","alt-2","Pages-only","../","session","revision","sources",
             note["id"]!.ToString(), id.ToString(), ids[0].ToString(), ids[1].ToString() })
             Assert.DoesNotContain(marker, output.ToString());
         Assert.Single(velog["public"]!["images"]!.AsArray());
@@ -115,7 +122,7 @@ public sealed partial class ArchiveTests
         clock.Now = clock.Now.AddMinutes(10);
         Reject(expired);
         var changed = Issue();
-        var source = Directory.GetFiles(Notes).Single();
+        var source = Path.Join(Notes, "private-source-marker.md");
         var original = File.ReadAllBytes(source);
         File.AppendAllText(source,"변경");
         Reject(changed);

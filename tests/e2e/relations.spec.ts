@@ -48,4 +48,35 @@ test('read a relation in reverse, recover lost response and keep both ordinary l
   await expect(page.locator('.wiki-link').first()).toBeFocused();
   const fresh=await (await page.request.get('/api/v1/documents/'+a.id)).json();
   expect(fresh.revision).toBe(a.revision);
+  await actions.locator('[data-peer]').click();
+  await expect(page.locator('#document h1')).toHaveText('풀링');
+  await page.goBack();
+  await expect(actions.locator('[data-peer]')).toBeFocused();
+});
+
+test('touch navigation supports all four widths without writing a draft',async({browser,baseURL})=>{
+  const page=await browser.newPage({baseURL,hasTouch:true});
+  try {
+    const {csrf_token}=await (await page.request.get('/api/v1/session')).json();
+    const headers={Origin:baseURL!,'X-CSRF-Token':csrf_token};
+    const title='모의 검증 '+ '가'.repeat(70);
+    await page.request.post('/api/v1/documents',{headers,data:{title,body:'상세 확인'}});
+    await page.goto('/');
+    const body=page.locator('#body');
+    await body.fill('홈 입력');
+    for(const [width,height] of [[1366,768],[1024,768],[390,844],[320,700]]) {
+      await page.setViewportSize({width,height});
+      await body.focus();
+      if (!await page.locator('#quick-open').isVisible()) await page.locator('#menu').tap();
+      await page.locator('#quick-open').tap();
+      await page.getByLabel('기록 제목 검색').fill('모의');
+      await page.locator('.match').tap();
+      const reader=page.locator('.quick-reader');
+      await expect(reader).toContainText('상세 확인');
+      expect(await reader.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+      await page.getByText('후보로 돌아가기',{exact:true}).tap();
+      await page.getByRole('button',{name:'닫기',exact:true}).tap();
+      await expect(body).toHaveValue('홈 입력');
+    }
+  } finally {await page.close();}
 });

@@ -34,7 +34,7 @@ const links = [
       <nav id="nav" aria-label="주 메뉴">
         {section !== '홈' && <a class="btn primary" href="/notes/edit/?mode=quick">＋ 빠른 기록</a>}
         {['/', '/search/', '/notes/', '/notes/view/', '/notes/edit/'].includes(Astro.url.pathname) &&
-          <button id="quick-open" type="button">빠른 열기</button>}
+          <button id="quick-open" aria-label="빠른 열기" type="button">빠른 열기</button>}
         {links.map(([label, href, path]) =>
           <Fragment>
           {href === '/notes/' && <p class="rail-title">내 기록</p>}

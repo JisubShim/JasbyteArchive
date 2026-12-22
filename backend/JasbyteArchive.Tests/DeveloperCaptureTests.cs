@@ -1,5 +1,6 @@
 using System.Text.Json;
 using JasbyteArchive.Api;
+using JasbyteArchive.Api.Domain;
 using JasbyteArchive.Api.Repositories;
 using JasbyteArchive.Api.Services;
 using Xunit;
@@ -23,6 +24,8 @@ public sealed partial class ArchiveTests
         var repo = new OrganizationRepository(data);
         var folder = Guid.NewGuid();
         repo.Change(repo.Load().Revision, o => o.SaveFolder(folder, "sample", null, true).Star(id, true).Place(id, folder), Token);
+        var edge = new Relation(id, "applies", Guid.Parse(concept));
+        repo.Change(repo.Load().Revision, o => o.SetRelation(edge, true), Token);
         var file = Path.Join(Notes, "issue.md");
         File.AppendAllText(file, "\n\n출처 메모 · `실험 03`");
         await Send("POST", "index/rebuild");
@@ -45,6 +48,12 @@ public sealed partial class ArchiveTests
             Assert.Equal(folder, note.Organization.FolderId);
             Assert.Equal(Pixel(), File.ReadAllBytes(Path.Join(restored.Images, image + ".png")));
             Assert.Equal(id, Assert.Single(service.Detail(Guid.Parse(concept)).Connections!.Backlinks!.Items).Id);
+            var forward = Assert.Single(Assert.IsType<RelationPage>(note.Relations).Items);
+            Assert.Equal(edge.TargetId, forward.Id);
+            Assert.Equal(new Meaning("applies", "out"), Assert.Single(forward.Meanings));
+            var reverse = Assert.Single(Assert.IsType<RelationPage>(service.Detail(edge.TargetId).Relations).Items);
+            Assert.Equal(new Meaning("applies", "in"), Assert.Single(reverse.Meanings));
+            Assert.DoesNotContain("applies", System.Text.Encoding.UTF8.GetString(service.Export(id, note.Revision)));
             var filters = new Listing(1, 20, null, null, null, note.Type, "updated_at");
             var hits = JsonSerializer.SerializeToElement(service.Find(new SearchQuery(filters, "OnHit", false)));
             Assert.Equal(id, Assert.Single(hits.GetProperty("items").EnumerateArray()).GetProperty("Id").GetGuid());

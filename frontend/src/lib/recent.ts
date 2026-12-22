@@ -82,8 +82,9 @@ export function showRecent(root:HTMLElement) {
     void draw();
   });
   header.append(clear);
-  let turn=0;
+  let turn=0, expiry=0;
   async function draw() {
+    window.clearTimeout(expiry);
     const id=++turn;
     root.textContent='최근 열람 확인 중…';
     clear.disabled=true;
@@ -94,6 +95,11 @@ export function showRecent(root:HTMLElement) {
       root.replaceChildren(el('p','현재 탭에서 30분 이내에 연 기록 · 최대 10개','muted'));
       if (!items.length) root.append(el('p','최근 열람한 기록이 없어요.'),link('전체 기록 보기','/notes/'));
       clear.disabled=!items.length;
+      if (items.length) {
+        const oldest=visits(await instanceKey()).at(-1);
+        if (id!==turn) return;
+        if (oldest) expiry=window.setTimeout(()=>void draw(),Math.max(1,oldest.viewedAt+lifetime-Date.now()));
+      }
       for (const item of items) {
         const row=el('div','','entry');
         const a=noteLink(item.id,item.title);
@@ -103,7 +109,7 @@ export function showRecent(root:HTMLElement) {
       }
     } catch(error) {if (id===turn) failure(root,error,()=>void draw());}
   }
-  window.addEventListener('pagehide',()=>{turn++;generation++;root.replaceChildren();});
+  window.addEventListener('pagehide',()=>{window.clearTimeout(expiry);turn++;generation++;root.replaceChildren();});
   window.addEventListener('pageshow',e=>{if (e.persisted) void draw();});
   window.addEventListener('archive-instance-changed',()=>{
     turn++;

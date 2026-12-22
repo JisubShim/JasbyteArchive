@@ -74,7 +74,7 @@ test('an older title response cannot replace a new selection or reopen a closed 
     await route.fulfill({response});
   });
   await page.goto('/');
-  await page.locator('#quick-open').click();
+  await page.getByRole('button',{name:'빠른 열기',exact:true}).click();
   const input=page.getByLabel('기록 제목 검색');
   await input.fill('old');
   await seen;
@@ -108,7 +108,7 @@ for(const url of ['/', '/notes/edit/?mode=quick']) {
     const original=await body.inputValue();
     await body.focus();
     await body.evaluate((field:HTMLTextAreaElement)=>field.setSelectionRange(1,4,'backward'));
-    await page.locator('#quick-open').click();
+    await page.getByRole('button',{name:'빠른 열기',exact:true}).click();
     const input=page.getByLabel('기록 제목 검색');
     await input.dispatchEvent('compositionstart');
     await input.fill('풀');
@@ -148,7 +148,7 @@ test('opening an unrelated note returns to the filtered page and selected row',a
   const row=page.locator('#results .note-link').nth(1);
   const expected=await row.getAttribute('href');
   await row.focus();
-  await page.locator('#quick-open').click();
+  await page.getByRole('button',{name:'빠른 열기',exact:true}).click();
   await page.getByLabel('기록 제목 검색').fill('결정');
   await page.locator('.match').click();
   await expect(page.locator('#document h1')).toHaveText('결정');

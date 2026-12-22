@@ -21,6 +21,11 @@ function label(m:Meaning) {
 }
 function same(a:Meaning,b:Meaning) {return a.kind===b.kind && a.direction===b.direction;}
 
+const pages=new WeakMap<HTMLElement,(page:number)=>Promise<void>>();
+export function restoreRelationPage(panel:HTMLElement,page:number) {
+  return pages.get(panel)?.(page);
+}
+
 export function relationPanel(note:Note) {
   const panel=el('section','','relations');
   panel.id='relations';
@@ -166,6 +171,7 @@ export function relationPanel(note:Note) {
 
   function draw(data:Page) {
     page=data.page;
+    panel.dataset.page=String(page);
     panel.replaceChildren(el('h2','관계 · '+data.total),notice);
     const editable=note.status!=='archived';
     if (editable) panel.append(button('관계 추가',choose));
@@ -194,7 +200,10 @@ export function relationPanel(note:Note) {
     if (page>1) panel.append(button('이전 관계',()=>void reload(page-1)));
     if (page*data.limit<data.total) panel.append(button('다음 관계',()=>void reload(page+1)));
   }
-  if (note.relations?.state==='ready') draw(note.relations);
+  if (note.relations?.state==='ready') {
+    pages.set(panel,reload);
+    draw(note.relations);
+  }
   else unavailable();
   return panel;
 }
