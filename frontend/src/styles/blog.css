@@ -32,9 +32,7 @@
 
 #review { scroll-margin-top:105px; outline:none }
 #review-result article { padding:16px 0; border-block:1px solid var(--line) }
-.review-url { background:var(--tint); color:var(--teal); padding:14px 18px; border-radius:10px }
 .review-title { font-size:1.7rem }
-#history-warning { color:#815413 }
 #zoom { margin:auto; padding:20px; border-radius:12px; max-width:94vw; max-height:90vh }
 #zoom::backdrop { background:#162e2dc9 }
 #zoom div { overflow:auto; max-height:72vh; margin-top:14px; font-size:1.25rem }

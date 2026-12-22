@@ -3,12 +3,12 @@ import { match, type Draft } from './blog';
 import { markdown } from './markdown';
 
 interface Output {
-  title:string; body:string; tags:string[]; project?:string; summary?:string; slug?:string; cover?:number;
+  title:string; body:string; tags:string[];
   links:{host:string;url:string}[];
   images:{number:number;alt:string;uses:string[]}[];
 }
 interface Preview {
-  expected_url?:string; public?:Output; issues:{location:string;reason:string}[];
+  public?:Output; issues:{location:string;reason:string}[];
   review_id?:string; expires_at?:string; image_ids:string[];
 }
 
@@ -16,7 +16,6 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
   const panel = byId('review');
   const result = byId('review-result');
   const start = byId<HTMLButtonElement>('open-review');
-  const channel = byId<HTMLSelectElement>('channel');
   const dialog = byId<HTMLDialogElement>('zoom');
   dialog.querySelector('button')!.onclick = () => dialog.close();
   function zoom(node:HTMLElement) {
@@ -37,16 +36,9 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
       const id = preview.image_ids[number - 1];
       return id ? '/api/v1' + path + '/images/' + id : undefined;
     };
-    if (preview.expected_url) {
-      const address = el('div','','review-url');
-      address.append(el('strong','예상 주소 · 미게시'),el('p',preview.expected_url));
-      result.append(address);
-    }
     const article = el('article','','stack');
     article.append(el('h2',output.title,'review-title'));
-    if (output.summary) article.append(el('p',output.summary));
     const meta = el('div','','row');
-    if (output.project) meta.append(el('strong',output.project));
     for (const tag of output.tags) meta.append(el('span','#' + tag,'badge'));
     if (meta.childElementCount) article.append(meta);
     const body = el('div','','markdown');
@@ -93,16 +85,14 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
     const ticket = generation;
     const draft = current();
     const headers = match(draft.revision);
-    const name = channel.selectedOptions[0].text;
     panel.hidden = false;
-    byId('history-warning').hidden = channel.value !== 'blog';
     result.textContent = '저장본 확인 중…';
     panel.focus({preventScroll:true});
     panel.scrollIntoView();
     if (blocked()) { result.textContent = '원고와 이미지를 저장한 다음 다시 검토하세요.'; return; }
     try {
       const response = await api<Preview>(path + '/preview',{
-        method:'POST',headers,body:JSON.stringify({channel:channel.value}),
+        method:'POST',headers,body:JSON.stringify({channel:'velog'}),
       });
       if (ticket !== generation) return;
       result.replaceChildren();
@@ -120,11 +110,11 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
         finish.disabled = rights.disabled = sensitive.disabled = true;
         try {
           const done = await api<{revision:string}>(path + '/review',{
-            method:'POST',headers,body:JSON.stringify({channel:channel.value,review_id:response.review_id,
+            method:'POST',headers,body:JSON.stringify({channel:'velog',review_id:response.review_id,
               rights_checked:rights.checked,sensitive_checked:sensitive.checked}),
           });
           if (ticket === generation) {
-            result.replaceChildren(el('h3',name + ' 검토 완료 · 비공개'),
+            result.replaceChildren(el('h3','Velog 검토 완료 · 비공개'),
               el('p','확인한 원고 버전 ' + done.revision.slice(0,12) + ' · 외부로 전송한 내용이 없습니다.'));
             panel.scrollIntoView();
           }
@@ -139,7 +129,7 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
   }
   byId('edit-again').onclick = () => { invalidate(); start.focus(); };
   start.disabled = false;
-  start.onclick = channel.onchange = preview;
+  start.onclick = preview;
   window.addEventListener('pagehide',invalidate);
   return invalidate;
 }

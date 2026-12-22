@@ -79,7 +79,7 @@ public sealed partial class ArchiveTests
         await Send("PUT", select, yes, 409, Rev(empty));
         client.DefaultRequestHeaders.Remove("Origin");
         client.DefaultRequestHeaders.Add("Origin", "https://example.invalid");
-        await Send("POST", url + "/preview", new {channel="blog"}, 403, Rev(newer));
+        await Send("POST", url + "/preview", new {channel = "velog"}, 403, Rev(newer));
         await Send("PUT", url, edit, 403, Rev(newer));
         client.DefaultRequestHeaders.Remove("Origin");
         client.DefaultRequestHeaders.Add("Origin", Origin);
@@ -175,11 +175,18 @@ public sealed partial class ArchiveTests
             png!["alt"] = "합성 화면";
             var edit = draft["content"]!;
             edit["slug"] = "backup-test";
+            edit["project"] = "개인 프로젝트";
+            edit["summary"] = "개인 요약";
+            edit["cover"] = image;
             edit["title"] = "원고";
             edit["body"] = $"확인\n![이미지](../assets/{id}/{image}.png)";
             edit["images"] = new JsonArray(png);
             draft = await Send("PUT",url,edit,revision:Rev(draft));
-            var preview = await Send("POST",url + "/preview",new {channel="blog"},revision:Rev(draft));
+            var changes = edit.DeepClone();
+            foreach (var field in new[]{"summary","project","slug"}) changes[field] = "";
+            changes["cover"] = null;
+            draft = await Send("PUT",url,changes,revision:Rev(draft));
+            var preview = await Send("POST",url + "/preview",new {channel = "velog"},revision:Rev(draft));
             Assert.NotNull(preview["review_id"]);
             client.Dispose();
             await app.StopAsync(Token);
@@ -190,11 +197,11 @@ public sealed partial class ArchiveTests
             Assert.True(JsonNode.DeepEquals(edit, reopened["content"]));
             Assert.Equal(3, reopened["source_states"]!.AsArray().Count);
             Assert.Single((await Send("GET", Candidates))["items"]!.AsArray());
-            var confirm = new { channel = "blog", review_id = (string?)preview["review_id"],
+            var confirm = new { channel = "velog", review_id = (string?)preview["review_id"],
                 rights_checked = true, sensitive_checked = true };
             await Send("POST",url+"/review",confirm,409,Rev(draft));
-            var current = await Send("POST",url+"/preview",new {channel="blog"},revision:Rev(draft));
-            Assert.Equal("https://jisubshim.github.io/posts/backup-test/",(string?)current["expected_url"]);
+            var current = await Send("POST",url+"/preview",new {channel = "velog"},revision:Rev(draft));
+            Assert.Null(current["expected_url"]);
             await Send("POST",url+"/review",confirm with { review_id = (string?)current["review_id"] },revision:Rev(draft));
             var info = await Send("POST","backups",status:201);
             var backup = Guid.Parse(info["id"]!.ToString());
@@ -209,8 +216,8 @@ public sealed partial class ArchiveTests
             Assert.Equal(Pixel(),copy.Image(id,image));
             var review = new DraftReview(TimeProvider.System);
             Assert.Throws<ArchiveError>(() => review.Complete(new(new(restored)),id,Rev(draft),
-                new("blog",preview["review_id"]!.ToString(),true,true),"new"));
-            Assert.NotNull(review.Preview(new(new(restored)),id,Rev(draft),"blog","new").ReviewId);
+                new("velog",preview["review_id"]!.ToString(),true,true),"new"));
+            Assert.NotNull(review.Preview(new(new(restored)),id,Rev(draft),"velog","new").ReviewId);
             Assert.Equal(1,await RestoreCli(backup,restored));
             Assert.Equal(Rev(draft),copy.Get(id).Revision);
 

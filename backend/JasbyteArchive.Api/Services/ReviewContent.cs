@@ -8,10 +8,10 @@ internal sealed record Blocker(string Location, string Reason);
 internal sealed record PublicLink(string Host, string Url);
 internal sealed record PublicImage(int Number, string Alt, List<string> Uses);
 internal sealed record PublicDraft(string Title, string Body, string[] Tags, List<PublicImage> Images,
-    List<PublicLink> Links, string? Summary, string? Project, string? Slug, int? Cover);
+    List<PublicLink> Links);
 
 // A conservative review of the supported Markdown subset. Never fetch URLs or interpret HTML.
-internal sealed class ReviewContent(Draft draft, bool pages)
+internal sealed class ReviewContent(Draft draft)
 {
     private readonly DraftInput input = draft.Content;
     public List<Blocker> Issues { get; } = [];
@@ -91,13 +91,6 @@ internal sealed class ReviewContent(Draft draft, bool pages)
         if (string.IsNullOrWhiteSpace(input.Body)) Block("본문", "본문을 입력하세요.");
         Inspect(input.Title, "제목");
         foreach (var tag in input.Tags) Inspect(tag, "공개 태그");
-        if (pages)
-        {
-            Inspect(input.Summary, "요약");
-            Inspect(input.Project, "프로젝트");
-            Inspect(input.Slug, "글 주소 이름");
-            if (input.Slug.Length == 0) Block("글 주소 이름", "GitHub Pages 검토에는 글 주소 이름이 필요합니다.");
-        }
 
         var lines = input.Body.ReplaceLineEndings("\n").Split('\n');
         string? fence = null;
@@ -151,8 +144,6 @@ internal sealed class ReviewContent(Draft draft, bool pages)
             if (!target.StartsWith("#section-", StringComparison.Ordinal) ||
                 !int.TryParse(target[9..], out var n) || n < 1 || n > headings || target != $"#section-{n}")
                 Block(where, "문서 안에 일치하는 절이 없습니다.");
-        int? cover = pages && input.Cover is Guid id ? AddImage(id, "대표 이미지") : null;
-        return new(input.Title, string.Join('\n', lines), input.Tags, images, links, pages ? input.Summary : null,
-            pages ? input.Project : null, pages ? input.Slug : null, cover);
+        return new(input.Title, string.Join('\n', lines), input.Tags, images, links);
     }
 }

@@ -5,8 +5,7 @@ using JasbyteArchive.Api.Repositories;
 
 namespace JasbyteArchive.Api.Services;
 
-internal sealed record ReviewPreview(string Channel, PublicDraft? Public, string? ExpectedUrl,
-    Guid[] ImageIds, List<Blocker> Issues, string? ReviewId = null, DateTimeOffset? ExpiresAt = null);
+internal sealed record ReviewPreview(string Channel, PublicDraft? Public, Guid[] ImageIds, List<Blocker> Issues, string? ReviewId = null, DateTimeOffset? ExpiresAt = null);
 internal sealed record ConfirmReview(string Channel, string ReviewId, bool RightsChecked, bool SensitiveChecked);
 
 internal sealed class DraftReview(TimeProvider clock)
@@ -20,15 +19,12 @@ internal sealed class DraftReview(TimeProvider clock)
             foreach (var key in pending.Keys.Where(k => k.Session == session).ToArray()) pending.Remove(key);
     }
 
-    private static ReviewPreview Inspect(BlogService service, SavedDraft saved, string channel)
+    internal static ReviewPreview Inspect(BlogService service, SavedDraft saved, string channel)
     {
-        if (channel is not ("blog" or "velog")) throw ArchiveError.Invalid();
+        if (channel != "velog") throw ArchiveError.Invalid();
         var draft = saved.Draft;
-        var pages = channel == "blog";
-        var review = new ReviewContent(draft, pages);
+        var review = new ReviewContent(draft);
         var output = review.Build();
-        if (pages && service.SlugTaken(draft.Id, draft.Content.Slug))
-            review.Block("글 주소 이름", "다른 원고가 사용하는 이름입니다.");
         foreach (var (index, state) in service.States(draft.Content.Sources).Index())
         {
             if (state.State != "active") review.Block($"출처 {index + 1}", state.State switch
@@ -41,9 +37,8 @@ internal sealed class DraftReview(TimeProvider clock)
         try { service.VerifySelected(draft, review.ImageIds); }
         catch (ArchiveError) { review.Block("이미지", "원고 사본이 없거나 변경됐습니다. 다시 확인하세요."); }
 
-        if (review.Issues.Count > 0) return new(channel, null, null, [], review.Issues);
-        var url = pages ? $"https://jisubshim.github.io/posts/{draft.Content.Slug}/" : null;
-        return new(channel, output, url, review.ImageIds.ToArray(), []);
+        if (review.Issues.Count > 0) return new(channel, null, [], review.Issues);
+        return new(channel, output, review.ImageIds.ToArray(), []);
     }
 
     private static string Fingerprint(ReviewPreview preview) =>
@@ -73,7 +68,7 @@ internal sealed class DraftReview(TimeProvider clock)
     public object Complete(BlogService service, Guid id, string revision, ConfirmReview input, string session)
     {
         if (!input.RightsChecked || !input.SensitiveChecked || !DraftInput.ValidHash(input.ReviewId) ||
-            input.Channel is not ("blog" or "velog")) throw ArchiveError.Invalid();
+            input.Channel != "velog") throw ArchiveError.Invalid();
         Ticket ticket;
         lock (pending)
         {

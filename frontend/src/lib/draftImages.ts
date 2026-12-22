@@ -6,7 +6,6 @@ export function draftImages(draftId:string, path:string, body:HTMLTextAreaElemen
   const root = byId('draft-images');
   const pending = new Map<string,{blob:Blob;url:string}>();
   let images:Asset[] = [];
-  let cover:string | undefined;
   const ref = (id:string) => '../assets/' + draftId + '/' + id + '.png';
   const endpoint = (id:string) => path + '/images/' + id;
   const url = (id:string) => pending.get(id)?.url ?? '/api/v1' + endpoint(id);
@@ -27,17 +26,7 @@ export function draftImages(draftId:string, path:string, body:HTMLTextAreaElemen
       alt.placeholder = '이미지 내용을 설명하세요';
       alt.oninput = () => { image.alt = alt.value; };
       label.append(alt);
-      const use = el('label','','row');
-      const check = el('input');
-      check.type = 'checkbox';
-      check.checked = cover === image.id;
-      check.onchange = () => {
-        cover = check.checked ? image.id : undefined;
-        draw();
-        changed();
-      };
-      use.append(check,'대표 이미지');
-      row.append(thumbnail,label,use,button('본문에 넣기',()=>insert(image.id)));
+      row.append(thumbnail,label,button('본문에 넣기',()=>insert(image.id)));
       root.append(row);
     }
   }
@@ -50,7 +39,6 @@ export function draftImages(draftId:string, path:string, body:HTMLTextAreaElemen
     reset(content:Content) {
       clear();
       images = content.images.map(image => ({...image}));
-      cover = content.cover;
       draw();
     },
     attach(id:string,blob:Blob) {
@@ -64,7 +52,7 @@ export function draftImages(draftId:string, path:string, body:HTMLTextAreaElemen
       const image = images.find(item => ref(item.id) === href);
       return image ? url(image.id) : undefined;
     },
-    read: () => ({images, cover}),
+    read: () => ({images}),
     async upload(revision:string) {
       for (const asset of images) {
         const file = pending.get(asset.id);

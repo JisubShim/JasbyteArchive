@@ -108,7 +108,6 @@ test('draft copies survive a failed image upload and edits keep the original sou
   const input = await body.inputValue();
   await expect(page.locator('#render img')).toHaveJSProperty('naturalWidth',20);
   await page.getByLabel('대체 텍스트').fill('예제 화면');
-  await page.getByLabel('대표 이미지').check();
   await body.press('Control+s');
   await expect(page.locator('#save-state')).toHaveText('저장 실패');
   await expect(body).toHaveValue(input);
@@ -123,7 +122,7 @@ test('draft copies survive a failed image upload and edits keep the original sou
   await page.reload();
   await expect(body).toHaveValue(input);
   await expect(page.locator('#render img')).toHaveJSProperty('naturalWidth',20);
-  await expect(page.getByLabel('대표 이미지')).toBeChecked();
+  await expect(page.getByLabel('대체 텍스트')).toHaveValue('예제 화면');
   await page.locator('#sources summary').click();
   await expect(page.locator('#original')).toHaveValue('새 문단');
   await page.getByRole('button',{name:'출처 확인'}).click();
@@ -133,7 +132,7 @@ test('draft copies survive a failed image upload and edits keep the original sou
   await expect(page.locator('#source-count')).not.toContainText('확인 필요');
 });
 
-test('review stays local, excludes blocked text and invalidates channel and slug changes',async({page,baseURL})=>{
+test('review stays local, excludes blocked text and invalidates changed Velog content',async({page,baseURL})=>{
   const external:string[] = [];
   await page.route('**/*',route=>{
     if (new URL(route.request().url()).origin === baseURL) return route.continue();
@@ -152,27 +151,10 @@ test('review stays local, excludes blocked text and invalidates channel and slug
   await body.fill('공개 본문');
   await save();
   await open.click();
-  await expect(review).toContainText('글 주소 이름');
-  await page.locator('#channel').selectOption('velog');
+  await expect(page.locator('#channel,#slug,#history-warning')).toHaveCount(0);
   await expect(review.locator('article')).toContainText('공개 본문');
   await expect(review.locator('.review-url')).toHaveCount(0);
   await page.locator('#edit-again').click();
-  await page.locator('details summary').first().click();
-  const slug = page.locator('#slug');
-  await slug.fill('bad/slug');
-  await page.locator('#save').click();
-  await expect(page.locator('#draft-error')).toContainText('하이픈');
-  await expect(slug).toHaveValue('bad/slug');
-  await slug.fill('unity-object-pool');
-  await save();
-  const other = await page.context().newPage();
-  await openDraft(other,baseURL!,'새 실험','중복 확인');
-  await other.locator('details summary').first().click();
-  await other.locator('#slug').fill('unity-object-pool');
-  await other.locator('#save').click();
-  await expect(other.locator('#draft-error')).toContainText('다른 원고');
-  await expect(other.locator('#slug')).toHaveValue('unity-object-pool');
-  await other.close();
   await body.fill('차단표식\n<img src="https://example.invalid/bad">\n![x](https://example.invalid/x)');
   await save();
   await open.click();
@@ -183,7 +165,7 @@ test('review stays local, excludes blocked text and invalidates channel and slug
   await save();
   await page.reload();
   await open.click();
-  await expect(review).toContainText('https://jisubshim.github.io/posts/unity-object-pool/');
+  await expect(review.locator('article')).toBeVisible();
   await expect(review).toContainText('example.org');
   await expect(review.locator('a')).toHaveCount(0);
   await expect(review).not.toContainText('원문 표식');
@@ -194,12 +176,12 @@ test('review stays local, excludes blocked text and invalidates channel and slug
   await expect(review).toBeHidden();
   await save();
   await open.click();
-  await expect(review).toContainText('https://jisubshim.github.io/posts/unity-object-pool/');
+  await expect(review.locator('article')).toBeVisible();
   await expect(review.getByRole('checkbox').first()).not.toBeChecked();
   await review.getByRole('checkbox').first().check();
   await review.getByRole('checkbox').last().check();
   await finish.click();
-  await expect(review).toContainText('GitHub Pages 검토 완료 · 비공개');
+  await expect(review).toContainText('Velog 검토 완료 · 비공개');
   expect(external).toEqual([]);
 });
 
@@ -230,10 +212,6 @@ test('a narrow editor keeps the selected source and reviews a standalone image c
   await page.setViewportSize({width:390,height:844});
   await page.goto('/blog/edit/?id='+id);
   await page.locator('#title').fill('객체 재사용 결과');
-  const info = page.locator('details summary').first();
-  await info.press('Enter');
-  await page.locator('#slug').fill('pool-results');
-  await info.press('Enter');
   await page.locator('#sources summary').press('Enter');
   const list = page.locator('#source-list');
   await list.selectOption({index:1});
@@ -247,7 +225,6 @@ test('a narrow editor keeps the selected source and reviews a standalone image c
   const written = await body.inputValue();
   expect(written).not.toContain(image);
   await page.getByLabel('대체 텍스트').fill('재사용 횟수');
-  await page.getByLabel('대표 이미지').check();
   await page.locator('[data-mode=preview]').click();
   await expect(list).toHaveValue(sources[1].id);
   await expect(page.locator('#render img')).toHaveJSProperty('naturalWidth',1);
@@ -260,7 +237,7 @@ test('a narrow editor keeps the selected source and reviews a standalone image c
   await expect(body).toHaveValue(written);
   await page.locator('#open-review').click();
   const review = page.locator('#review');
-  await expect(review).toContainText('https://jisubshim.github.io/posts/pool-results/');
+  await expect(review).toContainText('재사용 횟수');
   await expect(review).not.toContainText('표식');
   await expect(review.locator('a')).toHaveCount(0);
   await review.getByRole('button',{name:'이미지 확대'}).click();

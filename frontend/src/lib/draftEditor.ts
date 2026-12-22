@@ -25,16 +25,15 @@ function edit(draft:Draft) {
   const state = byId('save-state');
   const error = byId('draft-error');
   const field = (id:string) => byId<HTMLInputElement>(id);
-  const title = field('title'), summary = field('summary'), tags = field('tags');
-  const project = field('project'), slug = field('slug');
+  const title = field('title'), tags = field('tags');
   const body = byId<HTMLTextAreaElement>('body');
   const path = draftUrl(draft.id);
   let baseline = '';
   let saving = false;
 
   function read():Content {
-    return {title:title.value, summary:summary.value, tags:tags.value.split(',').map(t => t.trim()).filter(Boolean),
-      project:project.value, slug:slug.value, body:body.value, sources:sources.read(), ...images.read()};
+    return {...draft.content, title:title.value, tags:tags.value.split(',').map(t => t.trim()).filter(Boolean),
+      body:body.value, sources:sources.read(), ...images.read()};
   }
 
   const invalidate = bindReview(path, () => draft, () => saving || busy || !!form.dataset.dirty);
@@ -83,10 +82,7 @@ function edit(draft:Draft) {
     draft = saved;
     const value = draft.content;
     title.value = value.title;
-    summary.value = value.summary;
     tags.value = value.tags.join(', ');
-    project.value = value.project;
-    slug.value = value.slug;
     body.value = value.body;
     sources.reset(draft);
     images.reset(value);
@@ -101,16 +97,13 @@ function edit(draft:Draft) {
     for (const [name, value] of [['내 입력', read()], ['최신 저장본', latest.content]] as const) {
       const pane = el('section','','panel');
       pane.append(el('h2',name),el('h3',value.title || '제목 없음'),
-        el('p','글 주소 이름 · ' + (value.slug || '미입력')),
-        el('p','요약 · ' + (value.summary || '없음')),
-        el('p','프로젝트 · ' + (value.project || '없음')),
         el('p','공개 태그 · ' + (value.tags.join(', ') || '없음')),
         el('pre',value.body));
       const refs = el('details');
       refs.append(el('summary','출처 ' + value.sources.length + '개 · 이미지 ' + value.images.length + '개'));
       for (const s of value.sources) refs.append(el('p','출처 ' + s.id + ' · 버전 ' + s.revision.slice(0,12)));
       for (const image of value.images) {
-        refs.append(el('p',(image.id === value.cover ? '대표 이미지 ' : '이미지 ') + image.id +
+        refs.append(el('p','이미지 ' + image.id +
           ' · ' + (image.alt || '대체 텍스트 없음')));
       }
       pane.append(refs);

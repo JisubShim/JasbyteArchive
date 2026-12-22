@@ -100,6 +100,14 @@ internal sealed class BlogService(ArchiveSettings settings)
     public object Update(Guid id, DraftInput input, string expected, CancellationToken token)
     {
         var draft = Current(id, expected).Draft;
+        // Older clients may send empty defaults for fields hidden in the Velog editor.
+        var previous = draft.Content;
+        input = input with {
+            Summary = previous.Summary.Length == 0 ? input.Summary : previous.Summary,
+            Project = previous.Project.Length == 0 ? input.Project : previous.Project,
+            Slug = previous.Slug.Length == 0 ? input.Slug : previous.Slug,
+            Cover = previous.Cover ?? input.Cover
+        };
         var normalized = input.Normalize();
         files.VerifyImages(id, input.Images);
         foreach (System.Text.RegularExpressions.Match reference in System.Text.RegularExpressions.Regex.Matches(input.Body,
@@ -109,7 +117,7 @@ internal sealed class BlogService(ArchiveSettings settings)
                 !input.Images.Any(i => i.Id.ToString("D") == reference.Groups[2].Value))
                 throw new ArchiveError(422, "UNKNOWN_IMAGE", "현재 원고의 이미지 사본만 사용할 수 있습니다.");
         }
-        if (SlugTaken(id, input.Slug)) throw new ArchiveError(409, "SLUG_TAKEN", "다른 원고가 사용 중인 글 주소 이름입니다.");
+        if (previous.Slug != input.Slug && SlugTaken(id, input.Slug)) throw new ArchiveError(409, "SLUG_TAKEN", "다른 원고가 사용 중인 글 주소 이름입니다.");
         if (States(input.Sources.Except(draft.Content.Sources).ToArray()).Any(s => s.State != "active"))
             throw SourceConflict();
         return Detail(files.Save(draft with { Content = normalized, UpdatedAt = DateTimeOffset.UtcNow }, expected, token));
