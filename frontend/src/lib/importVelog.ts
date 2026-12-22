@@ -44,6 +44,14 @@ export function showImport() {
   url.placeholder = 'https://velog.io/@author/post';
   body.rows = 6;
   source.append(field('기존 글 URL',url),field('기존 글 제목',title),field('기존 글 본문',body));
+  const mode = el('select'), tags = el('input');
+  mode.add(new Option('기존 태그 유지 (첫 입력은 없음)','keep'));
+  mode.add(new Option('태그 교체','replace'));
+  mode.add(new Option('태그 전체 삭제','clear'));
+  const tagField = field('새 게시 태그 (쉼표로 구분)',tags);
+  tagField.hidden = true;
+  mode.onchange = () => { tagField.hidden = mode.value !== 'replace'; reset(); };
+  source.append(field('게시 태그 처리',mode),tagField);
   const owner = check(source,'제가 작성한 글입니다.');
   const result = el('div','','stack');
   let generation = 0;
@@ -60,12 +68,19 @@ export function showImport() {
     url.value = item.url;
     title.value = item.recovery.title;
     body.value = item.recovery.body;
+    resetTags();
     owner.checked = false;
     owner.focus();
   });
+  function resetTags() {
+    mode.value = 'keep';
+    tags.value = '';
+    tagField.hidden = true;
+  }
   function cancel() {
     reset();
     clear();
+    resetTags();
     url.value = title.value = body.value = '';
     owner.checked = false;
     root.open = false;
@@ -73,7 +88,13 @@ export function showImport() {
   async function preview() {
     reset();
     const current = generation;
-    const article = {url:url.value.trim(),title:title.value,body:body.value,owner_checked:owner.checked};
+    const values = tags.value.split(',').map(t=>t.trim()).filter(Boolean);
+    if (mode.value === 'replace' && !values.length) {
+      result.textContent = '교체할 태그를 입력하거나 전체 삭제를 선택하세요.';
+      return;
+    }
+    const article = {url:url.value.trim(),title:title.value,body:body.value,owner_checked:owner.checked,
+      tags:mode.value === 'keep' ? undefined : mode.value === 'clear' ? [] : values};
     if (!owner.checked) { result.textContent = '본인 글인지 확인하세요.'; return; }
     result.textContent = '기존 연결을 확인하는 중…';
     try {
@@ -81,6 +102,7 @@ export function showImport() {
       if (generation !== current) return;
       result.replaceChildren(el('strong',view.url),view.previous ?
         comparison(view.previous,view.post,'기존 게시본','다시 입력한 글') : postView('입력한 글',view.post));
+      result.append(el('p','반영할 게시 태그 · ' + (view.post.tags.join(', ') || '없음')));
       if (view.publication_id) result.append(link('기존 이력 열기',historyUrl(view.publication_id),'btn'));
       if (view.draft_id) {
         result.append(el('p','원고에 연결된 주소입니다. 기존 이력에서 결과를 기록하세요.'));
@@ -107,6 +129,7 @@ export function showImport() {
             const done = await api<Saved>(path,{method:'POST',headers:match(view.revision),
               body:JSON.stringify({...data,request_id:requestId})});
             clear();
+            resetTags();
             reset();
             window.dispatchEvent(new Event('publication-saved'));
             url.value = title.value = body.value = '';

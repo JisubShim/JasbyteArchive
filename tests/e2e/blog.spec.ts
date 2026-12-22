@@ -364,7 +364,7 @@ test('manual import stays offline, supports cancellation and preserves the selec
   await fill();
   await form.getByRole('button',{name:'입력 취소'}).click();
   await fill();
-  await form.locator('select').selectOption(note.id);
+  await form.getByLabel('연결할 기록 · 최근 수정순').selectOption(note.id);
   await form.getByRole('button',{name:'선택한 기록에 연결'}).click();
   await expect(form).toContainText('연결 완료');
   await form.getByRole('link',{name:'게시 이력 보기'}).click();
@@ -373,4 +373,38 @@ test('manual import stays offline, supports cancellation and preserves the selec
   const original = await (await page.request.get('/api/v1/documents/'+note.id)).json();
   expect(original.revision).toBe(note.revision);
   expect(external).toEqual([]);
+});
+
+test('Velog refresh keeps tags by default and discards an outdated preview', async ({page})=>{
+  let remote = 0;
+  await page.route('https://example.org/**',route=>{ remote++; return route.abort(); });
+  await page.goto('/blog/');
+  const form = page.locator('#velog-import');
+  await form.locator('summary').click();
+  const mode = form.getByLabel('게시 태그 처리');
+  const preview = form.getByRole('button',{name:'연결 미리보기'});
+  for (const first of [true,false]) {
+    await form.getByLabel('기존 글 URL').fill('https://velog.io/@test/tags');
+    await form.getByLabel('기존 글 제목').fill('재입력');
+    await form.getByLabel('기존 글 본문').fill('![이미지](https://example.org/assets/test.png)');
+    if (first) {
+      await mode.selectOption('replace');
+      await form.getByLabel('새 게시 태그').fill('태그1, 태그2');
+    } else await expect(mode).toHaveValue('keep');
+    await form.getByLabel('제가 작성한 글입니다.').check();
+    await preview.click();
+    await expect(form).toContainText('반영할 게시 태그 · 태그1, 태그2');
+    if (first) {
+      await form.getByRole('button',{name:'새 비공개 기록으로 저장'}).click();
+      await expect(form).toContainText('연결 완료');
+    }
+  }
+  const refresh = form.getByRole('button',{name:'게시본만 갱신'});
+  await mode.selectOption('clear');
+  await expect(refresh).toHaveCount(0);
+  await preview.click();
+  await expect(form).toContainText('반영할 게시 태그 · 없음');
+  await refresh.click();
+  await expect(form).toContainText('연결 완료');
+  expect(remote).toBe(0);
 });
