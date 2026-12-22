@@ -8,6 +8,7 @@ internal sealed record OrganizationFilter(Guid? Folder, bool Unplaced, bool Desc
 
 internal sealed class OrganizationView
 {
+    public OrganizationFile File { get; }
     private readonly Dictionary<Guid, Guid> locations;
     private readonly HashSet<Guid> stars;
     private readonly HashSet<Guid>? scope;
@@ -16,6 +17,7 @@ internal sealed class OrganizationView
 
     public OrganizationView(OrganizationFile file, OrganizationFilter? filter = null)
     {
+        File = file;
         this.filter = filter;
         revision = file.Revision;
         locations = file.State.Placements.ToDictionary(p => p.DocumentId, p => p.FolderId);
@@ -71,6 +73,28 @@ internal sealed class OrganizationService(ArchiveSettings settings)
             ? state.Delete(key)
             : state.SaveFolder(key, name, parent, id == null), token);
         return new { id = key, file.Revision };
+    }
+
+    public RelationPage RelationPage(Guid id, int page, Guid? peer)
+    {
+        var inventory = new MarkdownRepository(settings).Scan();
+        return Relations.Read(inventory, new OrganizationView(repository.Load()), inventory.Find(id), page, peer);
+    }
+
+    public object SetRelation(Relation edge, string revision, string sourceRevision, string targetRevision,
+        bool present, CancellationToken token)
+    {
+        var key = edge.Canonical();
+        var file = repository.Change(revision, state =>
+        {
+            var inventory = new MarkdownRepository(settings).Scan();
+            var source = Relations.Active(inventory, edge.SourceId);
+            var target = Relations.Active(inventory, edge.TargetId);
+            if (source.Revision != sourceRevision || target.Revision != targetRevision)
+                throw ArchiveError.Conflict("DOCUMENT_CHANGED");
+            return state.SetRelation(key, present);
+        }, token);
+        return new { file.Revision, key.SourceId, key.TargetId, key.Kind, present };
     }
 
     public object Assign(Guid id, string revision, string documentRevision,

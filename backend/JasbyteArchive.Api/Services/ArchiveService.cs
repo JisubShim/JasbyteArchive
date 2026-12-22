@@ -10,7 +10,7 @@ internal sealed record Related(Guid Id, string State, string? Title);
 internal sealed record DocumentView(Guid Id, string Title, string Category, string[] Tags, string Type,
     string Status, string AiPolicy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid[] RelatedIds,
     string Revision, string? Body, Related[]? RelatedDocuments, string? IndexState,
-    OrganizationSummary? Organization = null, Connections? Connections = null);
+    OrganizationSummary? Organization = null, Connections? Connections = null, object? Relations = null);
 
 internal sealed record Listing(int Page, int Limit, string? Category, string? Tag,
     string? Status, string? Type, string Sort, OrganizationFilter? Organization = null);
@@ -81,11 +81,11 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         }
     }
 
-    public object Find(SearchQuery query)
+    public object Find(SearchQuery query, bool summaries = false)
     {
         RequireReady();
         var view = OrganizationView.Read(settings, query.Filters.Organization);
-        return Search.Run(Filter(index.List(includeBody: true), query.Filters, view), query, view);
+        return Search.Run(Filter(index.List(includeBody: !summaries), query.Filters, view), query, view, summaries);
     }
 
     private static IEnumerable<Entry> Filter(IEnumerable<Entry> entries, Listing query, OrganizationView? view) =>
@@ -138,10 +138,12 @@ internal sealed class ArchiveService(ArchiveSettings settings)
                 ready = false;
             }
         }
+        var tree = OrganizationView.Read(settings);
         return View(entry, inventory, ready ? "ready" : "dirty") with
         {
             Connections = new ConnectionReader(index, inventory).First(entry.Note, ready),
-            Organization = OrganizationView.Read(settings)?.Summary(id)
+            Organization = tree?.Summary(id),
+            Relations = tree == null ? new { state = "unavailable" } : Services.Relations.Read(inventory, tree, entry)
         };
     }
 

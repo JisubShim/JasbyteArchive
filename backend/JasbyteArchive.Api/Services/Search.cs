@@ -85,7 +85,7 @@ internal static class Search
         return new(note, entry.Revision, all, score, offset);
     }
 
-    public static object Run(IEnumerable<Entry> entries, SearchQuery query, OrganizationView? view)
+    public static object Run(IEnumerable<Entry> entries, SearchQuery query, OrganizationView? view, bool summaries = false)
     {
         var terms = Fold(query.Text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Distinct(StringComparer.Ordinal).ToArray();
@@ -95,7 +95,14 @@ internal static class Search
             .ThenByDescending(h => h.Note.UpdatedAt).ThenBy(h => h.Note.Id).ToArray();
         var (page, limit) = (query.Filters.Page, query.Filters.Limit);
         var offset = Math.Min(hits.Length, (long)(page - 1) * limit);
-        var items = hits.Skip((int)offset).Take(limit).Select(hit =>
+        var slice = hits.Skip((int)offset).Take(limit);
+        if (summaries)
+        {
+            var titles = slice.Select(hit => new { hit.Note.Id, hit.Note.Fields.Title, hit.Note.Fields.Category,
+                hit.Note.UpdatedAt, hit.Revision, organization = view?.Summary(hit.Note.Id) }).ToArray();
+            return new { items = titles, total = hits.Length, page, limit };
+        }
+        var items = slice.Select(hit =>
         {
             var f = hit.Note.Fields;
             return new { hit.Note.Id, f.Title, f.Category, f.Type, f.Status, f.Tags, hit.Note.UpdatedAt,

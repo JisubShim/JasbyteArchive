@@ -27,6 +27,9 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         Func<HttpContext, Task<IResult>> Handler(Operation op) => ctx => HandleAsync(ctx, op);
         var group = app.MapGroup("/api/v1");
         group.MapGet("/session", IssueSession);
+        group.MapGet("/organization/documents/{id}/relations", Handler(Operation.Relations));
+        group.MapPut("/organization/relations", Handler(Operation.SetRelation));
+        group.MapPost("/navigation/titles", Handler(Operation.Titles));
         group.MapGet("/search", Handler(Operation.Search));
         group.MapGet("/documents", Handler(Operation.List));
         group.MapPost("/documents", Handler(Operation.Create));
@@ -47,7 +50,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         MapOrganization(group.MapGroup("/organization"));
     }
 
-    private enum Operation { Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Backlinks, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
+    private enum Operation { Relations, SetRelation, Titles, Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Backlinks, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -117,7 +120,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         {
             if (!Authorized(request))
                 return Error(new(403, "FORBIDDEN", "세션과 요청 출처를 확인하세요."));
-            if (operation is not (Operation.List or Operation.Trash or Operation.Search or Operation.Backlinks) && request.Query.Count != 0)
+            if (operation is not (Operation.List or Operation.Trash or Operation.Search or Operation.Backlinks or Operation.Relations) && request.Query.Count != 0)
                 throw ArchiveError.Invalid();
 
             var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
@@ -126,7 +129,12 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
             Fields? fields = null;
             byte[]? image = null;
             Func<OrganizationService, object>? organization = null;
-            if (operation is Operation.Tree or Operation.NewFolder or Operation.EditFolder or Operation.RemoveFolder
+            Func<ArchiveService, object>? navigation = null;
+            if (operation == Operation.Titles)
+                navigation = await ReadNavigation(ctx, operation, token);
+            else if (operation == Operation.SetRelation)
+                organization = await ReadRelation(ctx, token);
+            else if (operation is Operation.Tree or Operation.NewFolder or Operation.EditFolder or Operation.RemoveFolder
                 or Operation.Place or Operation.Star)
                 organization = await ReadOrganization(ctx, operation, id, token);
             else if (operation == Operation.Blog)
@@ -194,6 +202,8 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                 }
                 object result = operation switch
                 {
+                    Operation.Relations => ReadRelations(settings, id, request.Query),
+                    Operation.Titles => navigation!(service),
                     Operation.Search => service.Find(ArchiveInput.Search(request.Query)),
                     Operation.List => service.List(ArchiveInput.Query(request.Query, false), false),
                     Operation.Trash => service.List(ArchiveInput.Query(request.Query, true), true),
@@ -209,6 +219,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                     Operation.Backup => Backups.Create(settings, token),
                     _ => throw ArchiveError.Invalid()
                 };
+                if (result is RelationPage relations) ctx.Response.Headers.ETag = $"\"{relations.Revision}\"";
                 if (result is DocumentView view) ctx.Response.Headers.ETag = $"\"{view.Revision}\"";
                 return Results.Json(result, Json, statusCode: operation == Operation.Backup ? 201 : 200);
             }
