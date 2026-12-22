@@ -1,0 +1,19 @@
+.organization-dialog.image-import { width:min(620px,calc(100% - 24px)); padding:clamp(14px,4vw,25px); overflow-wrap:anywhere }
+.image-import form,.image-import .stack { min-width:0; gap:12px }
+.image-import h2,.image-import p { margin:0 }
+.image-import .picture-list { display:grid; gap:8px; overflow:auto; max-height:42dvh }
+.image-import .picture-row { display:grid; gap:5px; padding:12px; background:#f4f8f7; border:1px solid var(--line); border-radius:10px; min-width:0 }
+.image-import label { display:flex; align-items:center; gap:9px; cursor:pointer }
+.image-import input[type=checkbox] { flex:none; width:18px; height:18px; accent-color:#16685b }
+.image-import summary { font-size:.86rem; cursor:pointer }
+.image-import code { display:block; color:#305f56; font-size:.81rem; overflow-wrap:anywhere }
+.image-import .picture-row img { max-width:100%; max-height:98px; margin:4px auto }
+.image-import .row:empty { display:none }
+.image-import .row { gap:7px }
+.image-import small { line-height:1.5 }
+.image-import small.error { display:block }
+@media(max-width:480px) {
+  .image-import .picture-list { max-height:35dvh }
+  .image-import h2 { font-size:1.2rem }
+  .image-import button { padding:8px 10px }
+}

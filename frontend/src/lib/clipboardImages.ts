@@ -4,7 +4,8 @@ import { insertText } from './formatBar';
 const maxBytes = 8 * 1024 * 1024;
 const sizeError = '이미지 한 장은 PNG 변환 전후 각각 8 MiB까지 가능합니다.';
 
-async function toPng(file: File) {
+export async function toPng(file: Blob) {
+  if (file.size>maxBytes) throw new RangeError(sizeError);
   const bitmap = await createImageBitmap(file);
   try {
     const { width, height } = bitmap;
@@ -94,6 +95,10 @@ export function bindClipboardImages(body: HTMLTextAreaElement, onPreparing: (act
       return true;
     },
     preview: (id: string) => pending.get(id)?.url,
+    pendingBytes: () => Array.from(pending.values()).reduce((sum,item)=>sum+item.png.size,0),
+    add(id:string,png:Blob) {
+      if(!pending.has(id)) pending.set(id,{png,url:URL.createObjectURL(png)});
+    },
     async save(source: string) {
       for (const [id, image] of pending) {
         if (!source.includes(`../jasbyte-images/${id}.png`)) continue;

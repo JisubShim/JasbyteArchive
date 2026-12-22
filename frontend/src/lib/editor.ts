@@ -2,6 +2,7 @@ import { api, reindexLink, button, byId, el, failure, RequestError } from './api
 import { categories, typeLabels, detail, meta, noteLink, states, types, type Note } from './notes';
 
 import { bindClipboardImages } from './clipboardImages';
+import { bindImageImport } from './imageImport';
 import { bindFormatting } from './formatBar';
 import { picker } from './related';
 import { options } from './list';
@@ -200,6 +201,12 @@ export function editor(onHomeSave?:()=>void) {
     setSaving(false);
     refreshState();
     if (!onHomeSave) (quick ? body : archiving ? status : title).focus();
+    if (!archiving && current?.note.status!=='archived') {
+      const trigger=bindImageImport(body,images,()=>current ?
+        {note_id:current.note.id,etag:current.etag} : {attempt_id:attempt},
+        ()=>{if(byId('source').hidden) preview.show('write');},signal);
+      if(id && params.get('images')==='select' && !trigger.hidden) trigger.click();
+    }
   }
   start();
 
@@ -237,7 +244,7 @@ export function editor(onHomeSave?:()=>void) {
   form.onsubmit = async event => {
     event.preventDefault();
     dismissPicker();
-    if (fields.disabled || images.deferSave()) return;
+    if (fields.disabled || document.querySelector('.image-import[open]') || images.deferSave()) return;
     if (quick && !body.value.trim()) {
       preview.defaultView();
       message.replaceChildren(el('p','본문을 입력하세요.', 'error'));
