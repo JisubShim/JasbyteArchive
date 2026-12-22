@@ -41,13 +41,25 @@ internal static class ArchiveInput
             Array("related_ids").Select(Fields.Id).ToArray(), Get("body"));
     }
 
-    public static string Revision(HttpRequest request)
+    public static string Revision(HttpRequest request, bool backlink = false)
     {
         var header = request.Headers.IfMatch;
         if (header.Count != 1 || header[0] is not string tag ||
             !Regex.IsMatch(tag, "\\A\"[0-9a-f]{64}\"\\z", RegexOptions.CultureInvariant))
-            throw new ArchiveError(422, "IF_MATCH_REQUIRED", "조회한 ETag를 If-Match에 지정하세요.");
+            throw backlink ? ArchiveError.Invalid() : new ArchiveError(422, "IF_MATCH_REQUIRED", "조회한 ETag를 If-Match에 지정하세요.");
         return tag[1..^1];
+    }
+
+    public static int BacklinkPage(IQueryCollection query)
+    {
+        if (query.Count == 0) return 1;
+        if (query.Count != 1) throw ArchiveError.Invalid();
+        var item = query.Single();
+        if (item.Key != "page" || item.Value.Count != 1 ||
+            !int.TryParse(item.Value[0], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var page) || page < 1)
+            throw ArchiveError.Invalid();
+        return page;
     }
 
     public static SearchQuery Search(IQueryCollection query)

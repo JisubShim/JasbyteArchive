@@ -31,6 +31,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         group.MapGet("/documents", Handler(Operation.List));
         group.MapPost("/documents", Handler(Operation.Create));
         group.MapGet("/documents/{id}/export", Handler(Operation.Export));
+        group.MapGet("/documents/{id}/backlinks", Handler(Operation.Backlinks));
         group.MapGet("/documents/{id}", Handler(Operation.Detail));
         group.MapPut("/documents/{id}", Handler(Operation.Update));
         group.MapDelete("/documents/{id}", Handler(Operation.Delete));
@@ -46,7 +47,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         MapOrganization(group.MapGroup("/organization"));
     }
 
-    private enum Operation { Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
+    private enum Operation { Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Backlinks, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -116,7 +117,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         {
             if (!Authorized(request))
                 return Error(new(403, "FORBIDDEN", "세션과 요청 출처를 확인하세요."));
-            if (operation is not (Operation.List or Operation.Trash or Operation.Search) && request.Query.Count != 0)
+            if (operation is not (Operation.List or Operation.Trash or Operation.Search or Operation.Backlinks) && request.Query.Count != 0)
                 throw ArchiveError.Invalid();
 
             var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
@@ -197,6 +198,8 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                     Operation.List => service.List(ArchiveInput.Query(request.Query, false), false),
                     Operation.Trash => service.List(ArchiveInput.Query(request.Query, true), true),
                     Operation.Detail => service.Detail(id),
+                    Operation.Backlinks => service.Backlinks(id, ArchiveInput.Revision(request, backlink:true),
+                        ArchiveInput.BacklinkPage(request.Query)),
                     Operation.Update => service.Save(fields!, id, revision, token),
                     Operation.Delete => service.Move(id, false, revision, token),
                     Operation.Restore => service.Move(id, true, null, token),

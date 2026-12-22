@@ -10,7 +10,7 @@ internal sealed record Related(Guid Id, string State, string? Title);
 internal sealed record DocumentView(Guid Id, string Title, string Category, string[] Tags, string Type,
     string Status, string AiPolicy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid[] RelatedIds,
     string Revision, string? Body, Related[]? RelatedDocuments, string? IndexState,
-    OrganizationSummary? Organization = null);
+    OrganizationSummary? Organization = null, Connections? Connections = null);
 
 internal sealed record Listing(int Page, int Limit, string? Category, string? Tag,
     string? Status, string? Type, string Sort, OrganizationFilter? Organization = null);
@@ -140,8 +140,17 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         }
         return View(entry, inventory, ready ? "ready" : "dirty") with
         {
+            Connections = new ConnectionReader(index, inventory).First(entry.Note, ready),
             Organization = OrganizationView.Read(settings)?.Summary(id)
         };
+    }
+
+    public BacklinkPage Backlinks(Guid id, string revision, int page)
+    {
+        RequireReady();
+        var inventory = Scan();
+        if (inventory.Find(id).Revision != revision) throw ArchiveError.Conflict();
+        return new ConnectionReader(index, inventory).Page(id, page);
     }
 
     private static DocumentView View(Entry entry, Inventory? inventory = null, string? state = null)
