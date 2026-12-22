@@ -1,0 +1,9 @@
+.title-picker { width:min(32rem,94vw); max-height:88dvh; overflow:auto }
+.title-picker .match-list { display:grid; gap:6px; min-width:0 }
+.title-picker .match { display:grid; text-align:left; gap:4px; white-space:normal; overflow-wrap:anywhere; min-height:44px; padding:10px 12px }
+.title-picker .match:focus-visible { background:var(--tint); outline:2px solid var(--teal) }
+.title-picker small { color:var(--muted); font-size:.8rem }
+#relations .meaning { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px }
+#relations .meaning button { min-height:36px; padding:4px 7px; font-size:.8rem }
+#relations .note-link,.title-picker strong,.organization-dialog p { overflow-wrap:anywhere }
+@media (pointer:coarse) { #relations .meaning button { min-height:44px } }

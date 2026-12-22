@@ -21,6 +21,7 @@ export interface Backlink {
 }
 export interface BacklinkPage { items:Backlink[]; page:number; limit:number; total:number }
 export interface Note extends Summary {
+  relations?:import('./relations').RelationData;
   connections?: {state:'ready'|'reindex_required'|'unavailable'; outgoing:Target[]; backlinks?:BacklinkPage};
   body: string;
   related_documents: {id: string; state: string; title?: string}[];

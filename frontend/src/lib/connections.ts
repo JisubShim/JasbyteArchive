@@ -1,5 +1,6 @@
 import { api, button, el, failure, instanceKey, reindexLink, RequestError } from './api';
 import { noteLink, type Note, type Target, type Backlink, type BacklinkPage } from './notes';
+import { relationPanel } from './relations';
 import { relatedSection } from './related';
 import '../styles/connections.css';
 
@@ -108,7 +109,7 @@ export function connectionPanel(note:Note, etag:string) {
   }
   const incoming = el('section');
   incoming.id = 'backlinks';
-  panel.append(outbound,incoming);
+  panel.append(relationPanel(note),outbound,incoming);
 
   let turn = 0;
   const title = '이 기록을 참조한 문서';
