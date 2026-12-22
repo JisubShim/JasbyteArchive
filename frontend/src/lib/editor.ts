@@ -6,6 +6,7 @@ import { bindFormatting } from './formatBar';
 import { picker } from './related';
 import { options } from './list';
 import { bindTags } from './tags';
+import { bindWikiPicker } from './wikiPicker';
 import { bindPreview } from './preview';
 
 export function editor() {
@@ -36,6 +37,7 @@ export function editor() {
     refreshState();
   });
   const preview = bindPreview(body, images.preview);
+  const dismissPicker = bindWikiPicker(body, id);
   const category = byId<HTMLSelectElement>('category');
   const type = byId<HTMLSelectElement>('type');
   const status = byId<HTMLSelectElement>('status');
@@ -189,6 +191,7 @@ export function editor() {
 
   form.onsubmit = async event => {
     event.preventDefault();
+    dismissPicker();
     if (fields.disabled || images.deferSave()) return;
     if (quick && !body.value.trim()) {
       preview.defaultView();

@@ -38,7 +38,7 @@ import Shell from '../../layouts/Shell.astro';
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 15 12-12 3 3L9 18l-5 2zM14 7l3 3M13 20h8" /></svg>
               본문
             </label>
-            <span id="paste-hint" class="muted">Ctrl+V로 이미지 붙여넣기 · 새 이미지는 본문에 남긴 것만 저장합니다.</span>
+            <span id="paste-hint" class="muted">[[ 문서 연결 · Ctrl+V 이미지 붙여넣기 · 본문에 남긴 새 이미지만 저장합니다.</span>
             <p id="image-status" role="status"></p>
             <textarea id="body" aria-describedby="paste-hint" rows="12" placeholder="잊기 전에 한 줄로 기록하세요." spellcheck="false"></textarea>
           </div>
@@ -159,6 +159,7 @@ import Shell from '../../layouts/Shell.astro';
     #views button { flex:1 }
     #body,#render { padding:12px 14px; height:clamp(280px,48dvh,650px) }
     #source label,#preview h2 { padding-inline:14px }
+    #paste-hint { position:static; display:block; padding:4px 14px 0 }
     #title { font-size:1.45rem }
     .hint { display:none }
   }

@@ -29,6 +29,7 @@ export function markdown(root: HTMLElement, source: string, { pendingImage, code
       switch (token.type) {
         case 'space': break;
         case 'br': case 'hr': parent.append(el(token.type)); break;
+        case 'escape': parent.append(token.text); break;
         case 'codespan': parent.append(el('code', token.text)); break;
         case 'code': {
           const pre = el('pre');

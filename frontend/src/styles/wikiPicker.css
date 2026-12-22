@@ -1,0 +1,15 @@
+.wiki-picker {
+  position:fixed; z-index:80; width:min(24rem,calc(100vw - 16px)); overflow:auto;
+  overscroll-behavior:contain; background:white; border:1px solid var(--line); border-radius:12px;
+  padding:6px; box-shadow:0 10px 30px #123c3424; overflow-wrap:anywhere;
+}
+.wiki-hint { color:var(--muted); font-size:.81rem; padding:6px 9px }
+.wiki-picker .wiki-choice {
+  display:grid; gap:2px; text-align:left; border:0; padding:9px; width:100%; min-height:44px;
+  color:inherit; white-space:normal; line-height:1.45; font-weight:400;
+}
+.wiki-choice > * { min-width:0 }
+.wiki-choice small { color:var(--teal); font-size:.8rem }
+.wiki-choice span { color:var(--muted); font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.wiki-picker .wiki-choice[aria-selected=true] { background:#e5f2ed; box-shadow:inset 3px 0 var(--teal) }
+.wiki-picker .row:not(:empty) { justify-content:flex-end; padding:6px }

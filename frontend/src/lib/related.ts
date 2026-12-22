@@ -18,6 +18,11 @@ export function relatedSection(note: Note) {
   return area;
 }
 
+export function findTitles(q:string, page:number, signal?:AbortSignal) {
+  const query = new URLSearchParams({q,scope:'title',limit:'5',page:String(page)});
+  return api<Page>('/search?'+query, signal ? {signal} : {});
+}
+
 export function picker(root: HTMLElement, note?: Note) {
   const selected = new Map((note?.related_documents ?? []).map(target => [target.id, target]));
   const chosen = el('div', '', 'stack');
@@ -52,10 +57,9 @@ export function picker(root: HTMLElement, note?: Note) {
     const order = ++version;
     const q = input.value.trim();
     if (!q) { results.textContent = '제목을 입력하세요.'; return; }
-    const query = new URLSearchParams({ q, scope:'title', limit:'5', page:String(page) });
     results.textContent = '찾는 중…';
     try {
-      const data = await api<Page>('/search?' + query);
+      const data = await findTitles(q,page);
       if (order !== version) return;
       results.textContent = data.total ? '' : '일치하는 제목이 없습니다.';
       for (const item of data.items) {
