@@ -26,6 +26,11 @@ const {home = false} = Astro.props;
       <div id="workspace">
         <div class="tools row between">
           <FormatBar />
+          <div id="record-tools" class="row" hidden>
+            <button type="button" id="add-template" aria-haspopup="dialog">기록 양식</button>
+            <button type="button" id="undo-addition" hidden>추가 취소</button>
+            <small id="addition-hint" class="muted" role="status"></small>
+          </div>
           <div id="views" role="group" aria-label="편집 화면">
             <button type="button" data-mode="write" aria-controls="source">작성</button>
             <button type="button" data-mode="split" aria-controls="source preview">나란히</button>
@@ -112,6 +117,11 @@ const {home = false} = Astro.props;
   #title::placeholder { color:#869a96 }
   #policy { margin-top:5px }
   #workspace { border:1px solid #cddcd8; border-radius:14px; background:white; min-width:0 }
+  #record-tools { gap:6px; flex-wrap:wrap }
+  #record-tools button { font-size:.86rem; padding:7px 10px }
+  #addition-hint:empty { display:none }
+  :global(.record-dialog ol) { list-style:decimal; padding-left:24px; line-height:1.8 }
+  :global(.record-dialog input) { min-width:0; width:100% }
   .tools { padding:10px 14px; border-bottom:1px solid var(--line) }
   #views { display:flex; border-radius:8px; padding:3px; gap:2px; background:#eff4f2; margin-left:auto }
   #views button { font-size:.85rem; padding:5px 11px; background:transparent; border:0; color:var(--muted); border-radius:6px }

@@ -1,5 +1,5 @@
 import { api, reindexLink, button, byId, el, failure, RequestError } from './api';
-import { categories, detail, meta, noteLink, states, types, type Note } from './notes';
+import { categories, typeLabels, detail, meta, noteLink, states, types, type Note } from './notes';
 
 import { bindClipboardImages } from './clipboardImages';
 import { bindFormatting } from './formatBar';
@@ -7,6 +7,7 @@ import { picker } from './related';
 import { options } from './list';
 import { bindTags } from './tags';
 import { bindWikiPicker } from './wikiPicker';
+import { bindRecordTools } from './recordTools';
 import { bindPreview } from './preview';
 
 export function editor(onHomeSave?:()=>void) {
@@ -48,7 +49,7 @@ export function editor(onHomeSave?:()=>void) {
   const ai = byId<HTMLSelectElement>('ai');
   let tags: ReturnType<typeof bindTags>;
   options(category, categories);
-  options(type, types);
+  options(type, types, typeLabels);
   options(status, Object.keys(states), states);
   let original: { title:string; body:string; properties:string };
   let connections: () => string[];
@@ -177,6 +178,7 @@ export function editor(onHomeSave?:()=>void) {
         }
       }
     }
+    if (!archiving) bindRecordTools(body,title,type,()=>{ if (byId('source').hidden) preview.show('write'); });
     const categorySummary = byId('category-summary');
     category.onchange = () => { categorySummary.textContent = category.value; };
     categorySummary.textContent = category.value;
@@ -246,7 +248,8 @@ export function editor(onHomeSave?:()=>void) {
     const attributes = properties();
     const useDefaults = quick && JSON.stringify(attributes) === original.properties;
     const input = {
-      body: saved && body.value === original.body ? saved.body : body.value,
+      body: saved && body.value.startsWith(original.body)
+        ? saved.body + body.value.slice(original.body.length) : body.value,
       title: saved && title.value.trim() === original.title ? saved.title : title.value.trim() || undefined,
       ...(useDefaults ? {} : attributes),
     };

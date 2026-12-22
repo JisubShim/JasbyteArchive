@@ -1,5 +1,42 @@
 import { test, expect } from '../fixture';
 
+test('templates require confirmation and undo restores both selection and type',async({page})=>{
+  await page.goto('/notes/edit/?mode=quick');
+  const body=page.locator('#body');
+  const type=page.locator('#type');
+  const open=page.locator('#add-template');
+  const add=page.getByRole('button',{name:'본문 끝에 추가'});
+  await expect(body).toBeFocused();
+  await open.click();
+  await page.getByLabel('양식 선택').selectOption('decision');
+  await add.click();
+  await expect(page.getByRole('dialog')).toContainText('요약');
+  await page.getByLabel('한 줄 요약').fill('구독 관리');
+  await add.click();
+  await expect(body).toHaveValue(/^구독 관리\n\n## 문제와 제약/);
+  await expect(type).toHaveValue('decision');
+  await page.getByRole('button',{name:'추가 취소'}).click();
+  await expect(body).toHaveValue('');
+  await expect(type).toHaveValue('knowledge');
+  await expect(page.locator('#editor')).not.toHaveAttribute('data-dirty','true');
+  await body.fill('원래 내용');
+  await body.evaluate((n:HTMLTextAreaElement)=>n.setSelectionRange(1,3));
+  await open.click();
+  await page.getByLabel('양식 선택').selectOption('devlog');
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  expect(await body.evaluate((n:HTMLTextAreaElement)=>[n.selectionStart,n.selectionEnd])).toEqual([1,3]);
+  await open.click();
+  await page.getByLabel('양식 선택').selectOption('devlog');
+  await add.click();
+  await expect(body).toHaveValue(/^원래 내용\n\n## 프로젝트와 목표/);
+  await expect(type).toHaveValue('devlog');
+  await body.pressSequentially('test');
+  await expect(page.locator('#undo-addition')).toBeHidden();
+  await body.press('Control+s');
+  await expect(page.locator('#document h1')).toHaveText('원래 내용');
+});
+
 test('inline capture keeps the attempt through expansion and resets only after success',async({page})=>{
   const keys:string[]=[];
   await page.route('**/api/v1/documents',async route=>{

@@ -49,9 +49,9 @@ export function meta(note: Summary, selectTag?: (tag:string) => void) {
   return box;
 }
 
-const typeLabels: Record<string,string> = {
-  knowledge:'지식', troubleshooting:'문제 해결', devlog:'개발 일지', design:'설계',
-  decision:'의사결정', idea:'아이디어', reading:'독서',
+export const typeLabels: Record<string,string> = {
+  knowledge:'지식', troubleshooting:'문제 해결', devlog:'적용 기록 · 개발 일지', design:'설계',
+  decision:'기술 결정', idea:'아이디어', reading:'독서',
 };
 
 export function detailMeta(note: Summary) {

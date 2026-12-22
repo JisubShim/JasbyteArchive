@@ -81,5 +81,5 @@ export function dialog(title:string) {
     save.disabled = cancel.disabled = active;
     save.textContent = active?'저장 중…':'확인';
   }
-  return {box,form,message,fields,busy};
+  return {box,form,message,fields,busy,save};
 }

@@ -1,7 +1,7 @@
 import { api, button, byId, el, failure, instanceKey, link, RequestError } from './api';
 import { choices, getTree } from './organization';
 import { organizationActions } from './noteOrganization';
-import { categories, meta, noteLink, states, types, type Summary } from './notes';
+import { categories, meta, noteLink, states, types, typeLabels, type Summary } from './notes';
 import { excerptText, highlight } from './searchText';
 import { listHistory, restoreRow, type Position } from './listHistory';
 
@@ -61,7 +61,7 @@ export function browse() {
   const type = byId<HTMLSelectElement>('type');
   options(category, categories);
   options(status, Object.keys(states), states);
-  options(type, types);
+  options(type, types, typeLabels);
   const input = byId<HTMLInputElement>('query');
   const tag = byId<HTMLInputElement>('tag');
   const sort = byId<HTMLSelectElement>('sort');
