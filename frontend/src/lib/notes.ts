@@ -37,3 +37,15 @@ export function meta(note: Summary, selectTag?: (tag:string) => void) {
     el('time', new Date(note.updated_at).toLocaleDateString('ko-KR')));
   return box;
 }
+
+const typeLabels: Record<string,string> = {
+  knowledge:'지식', troubleshooting:'문제 해결', devlog:'개발 일지', design:'설계',
+  decision:'의사결정', idea:'아이디어', reading:'독서',
+};
+
+export function detailMeta(note: Summary) {
+  const box = meta(note);
+  box.append(el('span', typeLabels[note.type] ?? '기타', 'badge'),
+    el('span', note.ai_policy === 'allow_external' ? '외부 전송 허용' : '외부 전송 금지', 'policy'));
+  return box;
+}

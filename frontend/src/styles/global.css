@@ -76,3 +76,17 @@ nav kbd { margin-left:auto; border:1px solid #b8ceca; padding:0 6px; border-radi
 #results .tag-filter:hover { background:#cce8de; text-decoration:underline }
 #results .entry p { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; white-space:normal }
 #results mark { color:inherit; background:#ffedac; border-radius:2px }
+
+.reading .policy { padding-inline-start:10px; border-left:1px solid #b8ceca }
+.action-result:empty { display:none }
+.more-actions { position:relative }
+#document-actions {
+  position:absolute; left:0; top:calc(100% + 6px); z-index:2; width:200px; padding:6px;
+  background:white; border:1px solid var(--line); border-radius:12px; box-shadow:0 6px 24px #1738331a;
+}
+#document-actions > * {
+  display:block; width:100%; border:none; padding:10px 12px; border-radius:6px;
+  font-size:.93rem; font-weight:500; text-align:left;
+}
+#document-actions > :hover { background:var(--tint) }
+#document-actions > :last-child { color:#a43131 }

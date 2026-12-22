@@ -57,15 +57,18 @@ test('capture, find, edit, link, export, trash, restore and follow the same link
 
   page.once('dialog', d => d.accept());
   const downloading = page.waitForEvent('download');
+  await click('더보기');
   await click('Markdown 내보내기');
   const download = await downloading;
   expect(download.suggestedFilename()).toBe(targetId + '.md');
   const original = join(info.config.metadata.archiveRoot, 'vault', 'notes', target + '.md');
   expect(readFileSync(await download.path())).toEqual(readFileSync(original));
   page.once('dialog', d => d.dismiss());
+  await click('더보기');
   await click('휴지통으로 이동');
   await expect(page.locator('h1')).toHaveText(target);
   page.once('dialog', d => d.accept());
+  await click('더보기');
   await click('휴지통으로 이동');
   await expect(page.locator('#trash')).toContainText(target);
   await page.goto(source);
@@ -79,4 +82,53 @@ test('capture, find, edit, link, export, trash, restore and follow the same link
   await expect(page).toHaveURL(new RegExp(targetId + '$'));
   await expect(page.locator('.markdown')).toContainText('합성 자료 0');
   expect(blocked).toEqual([]);
+});
+
+test('detail actions respect cancellation, export ETag and a newer revision', async ({page, baseURL}) => {
+  const api = page.request;
+  const {csrf_token} = await (await api.get('/api/v1/session')).json();
+  const headers = {Origin:baseURL!, 'X-CSRF-Token':csrf_token};
+  const data = {title:'버전 확인', body:'이전', status:'inbox', category:'Inbox', type:'knowledge',
+    tags:[], related_ids:[], ai_policy:'local_only'};
+  const {id} = await (await api.post('/api/v1/documents', {headers, data})).json();
+  const path = '/api/v1/documents/' + id;
+  const etag = (await api.get(path)).headers().etag;
+  await page.goto('/notes/view/?id=' + id);
+  const more = page.getByRole('button', {name:'더보기'});
+  await more.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', {name:'보관',exact:true})).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await expect(more).toHaveAttribute('aria-expanded','false');
+
+  const attempts: string[] = [];
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  page.on('request', req => {
+    if (req.method() === 'DELETE' || req.url().endsWith('/export')) attempts.push(req.headers()['if-match']);
+  });
+  const action = async (name:string, accept:boolean) => {
+    await more.click();
+    page.once('dialog', dialog => accept ? dialog.accept() : dialog.dismiss());
+    await page.getByRole('button',{name}).click();
+    await expect(more).toHaveAttribute('aria-expanded','false');
+  };
+  await action('Markdown 내보내기',false);
+  await action('휴지통으로 이동',false);
+  expect(attempts).toEqual([]);
+  await page.route('**/export', route => route.fulfill({headers:{ETag:'"different"'},body:'다른 파일'}), {times:1});
+  await action('Markdown 내보내기',true);
+  const retry = page.getByRole('link',{name:'최신 원본 다시 확인'});
+  await expect(retry).toBeVisible();
+  expect((await api.put(path, {headers:{...headers,'If-Match':etag},data:{...data,body:'최신'}})).ok()).toBe(true);
+  for (const name of ['Markdown 내보내기','휴지통으로 이동']) {
+    const response = page.waitForResponse(r => r.url().endsWith(name === 'Markdown 내보내기' ? '/export' : path));
+    await action(name,true);
+    expect((await response).status()).toBe(409);
+    await expect(retry).toBeVisible();
+  }
+  expect(downloads).toBe(0);
+  expect(attempts).toEqual([etag,etag,etag]);
+  expect((await (await api.get(path)).json()).body).toBe('최신');
 });

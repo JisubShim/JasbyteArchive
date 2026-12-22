@@ -6,7 +6,7 @@ import Shell from '../../layouts/Shell.astro';
 </Shell>
 <script>
   import { api, reindexLink, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
-  import { detail, meta } from '../../lib/notes';
+  import { detail, detailMeta } from '../../lib/notes';
   import { relatedSection } from '../../lib/related';
   import { bindOutline } from '../../lib/outline';
   import { markdown } from '../../lib/markdown';
@@ -17,10 +17,36 @@ import Shell from '../../layouts/Shell.astro';
     const current = await detail(id);
     const {note} = current;
     const actions = el('div', '', 'row');
-    actions.append(link('편집', '/notes/edit/?id=' + note.id, 'btn primary'),
-      link(note.status === 'archived' ? '보관 해제' : '보관', '/notes/edit/?id=' + note.id + '&mode=archive', 'btn'));
-    const result = el('div');
+    const more = el('div', '', 'more-actions');
+    const menu = el('div');
+    menu.id = 'document-actions';
+    menu.hidden = true;
+    const toggle = button('더보기', () => setOpen(menu.hidden === true));
+    toggle.setAttribute('aria-controls', menu.id);
+    toggle.setAttribute('aria-expanded', 'false');
+    function setOpen(open: boolean) {
+      menu.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    }
+    function closeMenu() {
+      setOpen(false);
+      toggle.focus({ preventScroll:true });
+    }
+    more.onkeydown = event => {
+      if (event.key === 'Escape' && !menu.hidden) closeMenu();
+    };
+    function closeOutside(event: Event) {
+      if (!menu.hidden && !more.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener('click', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    more.append(toggle, menu);
+    const edit = '/notes/edit/?id=' + note.id;
+    actions.append(link('편집', edit, 'btn primary'), more);
+    const result = el('div', '', 'action-result');
+    result.setAttribute('role', 'status');
     const remove = button('휴지통으로 이동', async () => {
+      closeMenu();
       if (!confirm('이 문서를 휴지통으로 옮길까요? 복구할 수 있습니다.')) return;
       remove.disabled = true;
       result.textContent = '이동 중…';
@@ -39,6 +65,7 @@ import Shell from '../../layouts/Shell.astro';
       }
     });
     const download = button('Markdown 내보내기', async () => {
+      closeMenu();
       if (!confirm('YAML 속성, 제목, 태그, 연결 ID와 본문이 포함됩니다. 이미지는 경로만 포함됩니다. 공개 전에 내용을 검토하세요. 파일을 받을까요?')) return;
       download.disabled = true;
       result.textContent = '원본 확인 중…';
@@ -55,12 +82,12 @@ import Shell from '../../layouts/Shell.astro';
         result.textContent = '다운로드를 요청했습니다.';
       } catch (error) {
         failure(result, error);
-        result.append(link('원본 다시 확인', '/notes/view/?id=' + note.id, 'textlink'));
+        result.append(link('최신 원본 다시 확인', '/notes/view/?id=' + note.id, 'textlink'));
       } finally { download.disabled = false; }
     });
-    actions.append(download, remove);
-    const info = meta(note);
-    info.append(note.type, note.ai_policy === 'allow_external' ? '외부 전송 허용' : '외부 전송 금지');
+    menu.append(link(note.status === 'archived' ? '보관 해제' : '보관', edit + '&mode=archive'),
+      download, remove);
+    const info = detailMeta(note);
     const layout = el('div', '', 'reading-layout');
     const content = el('div', '', 'markdown');
     markdown(content, note.body);
