@@ -57,12 +57,12 @@ internal sealed class BlogFiles(ArchiveSettings data)
         return new(draft, Frontmatter.Revision(bytes));
     }
 
-    public IEnumerable<SavedDraft> All()
+    public IEnumerable<SavedDraft> All(bool snapshot = false)
     {
         if (!Exists(Root, true) || !Exists(Drafts, true)) yield break;
         foreach (var path in Directory.EnumerateFileSystemEntries(Drafts))
         {
-            if (IsTemp(path)) continue;
+            if (!snapshot && IsTemp(path)) continue;
             var id = Fields.Id(Path.GetFileNameWithoutExtension(path));
             if (path != DraftPath(id)) throw ArchiveError.Storage();
             yield return Get(id);
@@ -143,6 +143,59 @@ internal sealed class BlogFiles(ArchiveSettings data)
         finally
         {
             if (owned && Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    // Only paths derived from validated local IDs enter the snapshot.
+    internal IEnumerable<SnapshotFile> Inspect(bool snapshot)
+    {
+        if (!Exists(Root, true)) yield break;
+        foreach (var child in Directory.EnumerateFileSystemEntries(Root))
+        {
+            if (!snapshot && IsTemp(child)) continue;
+            if (child != Candidates && child != Drafts && child != Assets) throw ArchiveError.Invalid();
+        }
+        if (Exists(Candidates))
+            yield return new("blog/candidates.json", ReadCandidates().Revision);
+
+        var ids = new HashSet<Guid>();
+        var slugs = new HashSet<string>();
+        foreach (var saved in All(snapshot))
+        {
+            var draft = saved.Draft;
+            if (!ids.Add(draft.Id) || draft.Content.Slug != "" && !slugs.Add(draft.Content.Slug))
+                throw ArchiveError.Invalid();
+            VerifyImages(draft.Id, draft.Content.Images);
+            yield return new($"blog/drafts/{draft.Id:D}.md", saved.Revision);
+        }
+        if (!Exists(Assets, true)) yield break;
+        foreach (var folder in Directory.EnumerateFileSystemEntries(Assets))
+        {
+            var draftId = Fields.Id(Path.GetFileName(folder));
+            if (!ids.Contains(draftId) || folder != Folder(draftId)) throw ArchiveError.Invalid();
+            RequireDirectory(folder);
+            foreach (var path in Directory.EnumerateFileSystemEntries(folder))
+            {
+                if (!snapshot && IsTemp(path)) continue;
+                var imageId = Fields.Id(Path.GetFileNameWithoutExtension(path));
+                if (path != ImagePath(draftId, imageId)) throw ArchiveError.Invalid();
+                var bytes = Image(draftId, imageId);
+                yield return new($"blog/assets/{draftId:D}/{imageId:D}.png", Frontmatter.Revision(bytes));
+            }
+        }
+    }
+
+    public void CopyTo(ArchiveSettings target, CancellationToken token)
+    {
+        foreach (var file in Inspect(false))
+        {
+            token.ThrowIfCancellationRequested();
+            var bytes = Read(Path.Join(data.Root, file.Path));
+            if (Frontmatter.Revision(bytes) != file.Sha256) throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
+            var parts = file.Path.Split('/');
+            var folder = target.Root;
+            foreach (var part in parts[..^1]) folder = EnsureChild(folder, part);
+            CreateFile(Path.Join(folder, parts[^1]), bytes);
         }
     }
 }

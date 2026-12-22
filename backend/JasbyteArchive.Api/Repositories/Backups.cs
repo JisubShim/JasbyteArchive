@@ -24,13 +24,13 @@ internal static class Backups
     };
 
     // manifest 경로를 파일 API에 넘기지 않고 실제 디렉터리에서 찾은 목록과 대조한다.
-    private static SnapshotFile[] Inspect(ArchiveSettings data, bool snapshot = false)
+    internal static SnapshotFile[] Inspect(ArchiveSettings data, bool snapshot = false)
     {
         if (snapshot)
         {
             RequireDirectory(data.Root);
             foreach (var child in Directory.EnumerateFileSystemEntries(data.Root))
-                if (Path.GetFileName(child) is not ("vault" or "trash" or Manifest))
+                if (Path.GetFileName(child) is not ("vault" or "trash" or "blog" or Manifest))
                     throw ArchiveError.Invalid();
 
             var vault = Path.Join(data.Root, "vault");
@@ -49,10 +49,11 @@ internal static class Backups
             .Select(f => new SnapshotFile(Path.GetRelativePath(data.Root, f.Path).Replace('\\', '/'),
                 Frontmatter.Revision(Read(f.Path))))
             .Concat(imageFiles)
+            .Concat(new BlogFiles(data).Inspect(snapshot))
             .OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
     }
 
-    private static void Copy(ArchiveSettings source, ArchiveSettings target, SnapshotFile[] inventory,
+    internal static void Copy(ArchiveSettings source, ArchiveSettings target, SnapshotFile[] inventory,
         CancellationToken token)
     {
         foreach (var (path, trashId) in new MarkdownRepository(source).Files())
@@ -68,6 +69,7 @@ internal static class Backups
             token.ThrowIfCancellationRequested();
             output.Save(id, images.Get(id), token);
         }
+        new BlogFiles(source).CopyTo(target, token);
         if (!inventory.SequenceEqual(Inspect(source)) || !inventory.SequenceEqual(Inspect(target)))
             throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
     }
@@ -97,6 +99,8 @@ internal static class Backups
         CreateFile(Path.Join(stage.Root, Manifest), JsonSerializer.SerializeToUtf8Bytes(snapshot, Options));
         var destination = Path.Join(parent, snapshot.Id.ToString());
         RequireDirectory(stage.Root);
+        if (!files.SequenceEqual(Inspect(source)) || !files.SequenceEqual(Inspect(stage, snapshot:true)))
+            throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
         token.ThrowIfCancellationRequested();
         Directory.Move(stage.Root, destination);
         return new { snapshot.Id, snapshot.CreatedAt, snapshot.Documents, snapshot.Trash, snapshot.NeedsReview };
@@ -109,7 +113,8 @@ internal static class Backups
             throw ArchiveError.Conflict("RESTORE_CONFLICT");
 
         var snapshot = new ArchiveSettings(Path.Join(source.Backups, id.ToString("D")));
-        var manifest = JsonSerializer.Deserialize<Snapshot>(Read(Path.Join(snapshot.Root, Manifest)), Options)
+        var manifestBytes = Read(Path.Join(snapshot.Root, Manifest));
+        var manifest = JsonSerializer.Deserialize<Snapshot>(manifestBytes, Options)
             ?? throw ArchiveError.Invalid();
         var files = Inspect(snapshot, snapshot: true);
         if (manifest.Id != id || manifest.NeedsReview || !files.SequenceEqual(manifest.Files) ||
@@ -122,7 +127,8 @@ internal static class Backups
         stage.Initialize();
         var result = new ArchiveService(stage).Rebuild();
         if (result.Issues.Count != 0 || result.Count != manifest.Documents ||
-            !files.SequenceEqual(Inspect(stage))) throw ArchiveError.Invalid();
+            !files.SequenceEqual(Inspect(stage)) || !files.SequenceEqual(Inspect(snapshot, snapshot:true)) ||
+            !Read(Path.Join(snapshot.Root, Manifest)).AsSpan().SequenceEqual(manifestBytes)) throw ArchiveError.Invalid();
         RequireDirectory(stage.Root);
         if (Exists(full, directory: true)) throw ArchiveError.Conflict("RESTORE_CONFLICT");
         Directory.Move(stage.Root, full);

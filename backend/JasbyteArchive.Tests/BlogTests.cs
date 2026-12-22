@@ -142,4 +142,79 @@ public sealed partial class ArchiveTests
         await Send("PUT", url, edit, revision: Rev(draft));
         Assert.Equal(Pixel(), await client.GetByteArrayAsync(path, Token));
     }
+
+    [Fact]
+    public async Task BlogBackupPreservesDraftsAndRejectsUnexpectedFilesOrRace()
+    {
+        await Login();
+        var note = await Create("백업용 출처");
+        var data = new ArchiveSettings(root.FullName);
+        var folder = Directory.CreateTempSubdirectory("jasbyte-blog-restore-");
+        try
+        {
+            var old = Guid.Parse((await Send("POST","backups",status:201))["id"]!.ToString());
+            var legacy = Path.Join(folder.FullName, "legacy");
+            Assert.Equal(0, await RestoreCli(old,legacy));
+            Assert.Empty(new BlogFiles(new(legacy)).All());
+
+            var candidates = await Send("GET", Candidates);
+            await Send("PUT", Candidates + "/" + note["id"], new { selected = true }, revision: Rev(candidates));
+            var id = Guid.NewGuid();
+            var image = Guid.NewGuid();
+            var draft = await Send("POST",Drafts,NewDraft(id,note),201);
+            var url = Drafts + "/" + id;
+            var png = await DraftPng($"{url}/images/{image}",Rev(draft),Pixel());
+            png!["alt"] = "합성 화면";
+            var edit = draft["content"]!;
+            edit["slug"] = "backup-test";
+            edit["title"] = "원고";
+            edit["body"] = $"확인\n![이미지](../assets/{id}/{image}.png)";
+            edit["images"] = new JsonArray(png);
+            draft = await Send("PUT",url,edit,revision:Rev(draft));
+            var preview = await Send("POST",url + "/preview",new {channel="blog"},revision:Rev(draft));
+            Assert.NotNull(preview["review_id"]);
+            var info = await Send("POST","backups",status:201);
+            var backup = Guid.Parse(info["id"]!.ToString());
+            Assert.Equal(1,(int)info["documents"]!);
+            var restored = Path.Join(folder.FullName,"restored");
+            Assert.Equal(0,await RestoreCli(backup,restored));
+            var copy = new BlogFiles(new(restored));
+            Assert.Single(copy.ReadCandidates().Ids);
+            Assert.Equal("backup-test",copy.Get(id).Draft.Content.Slug);
+            Assert.Equal(Rev(draft),copy.Get(id).Revision);
+            Assert.Equal(Pixel(),copy.Image(id,image));
+            var review = new DraftReview(TimeProvider.System);
+            Assert.Throws<ArchiveError>(() => review.Complete(new(new(restored)),id,Rev(draft),
+                new("blog",preview["review_id"]!.ToString(),true,true),"new"));
+            Assert.NotNull(review.Preview(new(new(restored)),id,Rev(draft),"blog","new").ReviewId);
+            Assert.Equal(1,await RestoreCli(backup,restored));
+            Assert.Equal(Rev(draft),copy.Get(id).Revision);
+
+            var snapshot = Path.Join(data.Backups,backup.ToString(),"blog");
+            var bad = Path.Join(folder.FullName,"bad");
+            var extra = Path.Join(snapshot,"unexpected.md");
+            File.WriteAllText(extra,"x");
+            Assert.Throws<ArchiveError>(() => Backups.Restore(data,backup,bad));
+            File.Delete(extra);
+            var imagePath = Path.Join(snapshot,"assets",id.ToString(),image+".png");
+            File.Delete(imagePath);
+            Assert.Throws<ArchiveError>(() => Backups.Restore(data,backup,bad));
+            File.WriteAllBytes(imagePath,Pixel());
+            File.AppendAllText(Path.Join(snapshot,"drafts",id+".md"),"tampered");
+            Assert.Equal(1,await RestoreCli(backup,bad));
+            Assert.False(Directory.Exists(bad));
+            Assert.Equal(Rev(draft),new BlogFiles(data).Get(id).Revision);
+
+            var before = Backups.Inspect(data);
+            var stage = new ArchiveSettings(Directory.CreateDirectory(Path.Join(folder.FullName,"stage")).FullName);
+            stage.Initialize();
+            File.AppendAllText(Path.Join(data.Root,"blog","drafts",id+".md"),"change");
+            var conflict = Assert.Throws<ArchiveError>(() => Backups.Copy(data,stage,before,Token));
+            Assert.Equal("SNAPSHOT_CHANGED",conflict.Code);
+            File.Delete(Path.Join(data.Root,"blog","assets",id.ToString(),image+".png"));
+            Assert.Throws<ArchiveError>(() => Backups.Create(data,Token));
+            Assert.Equal(2,Directory.GetDirectories(data.Backups).Length);
+        }
+        finally { folder.Delete(true); }
+    }
 }

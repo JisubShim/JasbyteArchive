@@ -15,6 +15,8 @@ $backup | Select-Object id, documents, trash, needs_review
 
 `backups/<id>/`에는 `vault/notes/` 바로 아래의 Markdown, `vault/jasbyte-images/`의 PNG, `trash/<uuid>/`의 Markdown과 `manifest.json`이 생깁니다. manifest에는 ID, 생성 시각, 상대 경로, 파일별 SHA-256, 문서·휴지통 수와 검토 여부가 있습니다. 이미지 수는 문서 수에 포함되지 않습니다. 참조가 사라진 PNG도 함께 복사합니다. 이미지가 있는 사본은 이미지 기능이 포함된 버전으로 복원하세요. 기존 이미지 없는 사본도 복원할 수 있습니다. 다른 하위 폴더, SQLite 인덱스, 설정과 로그는 복사하지 않습니다.
 
+작업실을 사용했다면 `blog/candidates.json`, `blog/drafts/<uuid>.md`와 `blog/assets/<원고 UUID>/<이미지 UUID>.png`도 포함합니다. 출처를 삭제해도 원고와 글 주소 이름, 저장한 사본은 남습니다. 검토 ID와 임시 파일은 백업하지 않습니다. 작업실 파일이 있는 백업은 작업실을 지원하는 버전으로 복원하세요. 기존 백업은 빈 작업실로 열립니다.
+
 - `needs_review`가 true이면 내용 오류나 ID 충돌이 있는 원본도 보존한 사본입니다. CLI는 이 사본의 자동 복원을 거부합니다. 원본과 사본을 보존한 상태로 오류를 검토하고 재색인한 뒤 새 백업을 만드세요.
 - 파일 복사 중 변경이나 오류가 발생하면 백업 완료로 표시하지 않습니다. `.partial-*` 폴더는 미완성 사본일 수 있습니다. 개인 데이터와 동일하게 보호하고 복원 대상으로 지정하지 마세요.
 - 해시는 파일과 manifest 간 불일치를 검출합니다. 두 파일을 함께 변조한 경우까지 인증하는 서명이 아닙니다. 같은 디스크의 사본은 장치 고장에 대비한 별도 백업을 대신할 수 없습니다.
@@ -52,4 +54,4 @@ Invoke-RestMethod "$api/index/status" -WebSession $archive
 (Invoke-RestMethod "$api/trash" -WebSession $archive).total
 ```
 
-색인이 ready이고 오류가 없으며 count와 휴지통 total이 백업 시점의 documents와 trash에 일치하는지 확인합니다. 원래 폴더로 돌아가려면 서버를 종료하고 같은 터미널에서 `$env:ARCHIVE_DATA_DIR = $previous`로 바꾼 뒤 다시 시작하세요.
+색인이 ready이고 오류가 없으며 count와 휴지통 total이 백업 시점의 documents와 trash에 일치하는지 확인합니다. 작업실에서 원고의 출처 상태·글 주소 이름·이미지를 확인하고 필요한 경우 다시 검토하세요. 원래 폴더로 돌아가려면 서버를 종료하고 같은 터미널에서 `$env:ARCHIVE_DATA_DIR = $previous`로 바꾼 뒤 다시 시작하세요.
