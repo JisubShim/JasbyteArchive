@@ -10,7 +10,8 @@ try {
     $destination = Join-Path $PSScriptRoot 'backend/JasbyteArchive.exe'
     $publish = Join-Path $PSScriptRoot 'backend/JasbyteArchive.Launcher/bin/publish'
 
-    if (Get-Process -Name JasbyteArchive -ErrorAction SilentlyContinue) {
+    if (Get-Process -Name JasbyteArchive -ErrorAction SilentlyContinue |
+        Where-Object { !$_.Path -or $_.Path -eq $destination }) {
         throw '실행 중인 Jasbyte Archive를 트레이에서 종료한 뒤 다시 시도하세요.'
     }
 
