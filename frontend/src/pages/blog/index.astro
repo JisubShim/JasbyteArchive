@@ -32,11 +32,11 @@ import '../../styles/blog.css';
 <script>
   import { byId } from '../../lib/api';
   import { showCandidates, showDrafts } from '../../lib/blog';
-  import { showHistory } from '../../lib/publications';
+  import { showHistory, showList } from '../../lib/publications';
   import { showImport } from '../../lib/importVelog';
   showImport();
   showHistory();
-  showDrafts(byId('drafts'));
+  showDrafts(byId('drafts'),showList);
   showCandidates(byId('candidates'));
 </script>
 <style>

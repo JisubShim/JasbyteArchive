@@ -30,7 +30,7 @@ internal sealed class ReviewContent(Draft draft, bool export = false)
         @"(?:api[_ -]?key|secret|token|password|passwd|authorization|jasbyte_session|csrf_token|access[_-]?key)[""'\s]*[:=]\s*\S|bearer\s+\S+");
     private static readonly Regex Html = Pattern(@"<(?:!|\?|/?[a-z](?:[a-z0-9-]*)(?:\s|/?>|$))|\b(?:javascript|data|vbscript|blob)\s*:");
     private static readonly Regex Image = Pattern(@"!\[[^\]\n]*\]\(\.\./assets/([0-9a-f-]{36})/([0-9a-f-]{36})\.png\)");
-    private static readonly Regex InlineCode = Pattern(@"`+[^`]+`+");
+    private static readonly Regex InlineCode = Pattern(@"(`+)[^`]+(`+)");
     private static readonly Regex InlineLink = Pattern(@"\[([^\[\]]*)\]\(([^()\s]+)\)");
     private static readonly Regex Url = Pattern(@"[a-z][a-z0-9+.-]*://[^\s<>""()]+");
     private static readonly Regex Unsupported = Pattern(@"!\[|\]\s*[\[(]|\]\s*:|(?:^|\s)//\S|(?:mailto|tel):|\\[^\s]");
@@ -122,12 +122,16 @@ internal sealed class ReviewContent(Draft draft, bool export = false)
             var code = new Queue<string>();
             var masked = InlineCode.Replace(line, match =>
             {
+                if (match.Groups[1].Length != match.Groups[2].Length)
+                    Block(where, "인라인 코드 양쪽의 백틱 개수를 맞추세요.");
                 Inspect(match.Value, where, code:true);
                 code.Enqueue(match.Value);
                 return "\0";
             });
             var clean = Image.Replace(masked, match =>
             {
+                if (match.Value.Contains('\0'))
+                    Block(where, "이미지 참조 안의 인라인 코드를 제거하세요.");
                 if (match.Groups[1].Value != draft.Id.ToString("D") ||
                     !Guid.TryParseExact(match.Groups[2].Value, "D", out var id))
                 {

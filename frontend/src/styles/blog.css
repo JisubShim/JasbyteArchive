@@ -49,3 +49,9 @@
 #velog-import > * + * { margin-top:14px }
 #velog-import textarea, #publication textarea { display:block; width:100% }
 #velog-import .comparison > * { min-width:0 }
+:is(#velog-import,#publication) fieldset { min-width:0 }
+:is(#velog-import,#publication) label:not(.row) { display:grid; gap:6px; font-size:.92rem; font-weight:600; min-width:0 }
+:is(#velog-import,#publication) :is(input:not([type=checkbox]),select,textarea) { min-width:0; width:100%; font-weight:400 }
+:is(#velog-import,#publication) select { text-overflow:ellipsis }
+#velog-import mark { background:#ffe0a5; color:#4c360d }
+#review-result { min-width:0; overflow-wrap:anywhere }

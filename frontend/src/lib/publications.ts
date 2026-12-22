@@ -186,16 +186,24 @@ async function detail(root:HTMLElement, id:string) {
 }
 
 export function showHistory() {
-  const root = byId('history');
   const id = new URLSearchParams(location.search).get('publication');
   if (id && /^[a-f0-9-]{36}$/.test(id)) {
     const panel = byId('publication');
     panel.hidden = false;
     load(panel,async node=>{ await detail(node,id); node.focus(); node.scrollIntoView(); });
   }
-  load(root,async node=>{
+  window.addEventListener('publication-saved',showList);
+}
+
+export function showList() {
+  load(byId('history'),async node=>{
     const {items} = await api<{items:Summary[]}>(path);
     node.replaceChildren();
+    const byDraft = new Map(items.map(row=>[row.draft_id,row]));
+    for (const status of document.querySelectorAll<HTMLElement>('[data-draft]')) {
+      const item = byDraft.get(status.dataset.draft);
+      status.replaceChildren(item ? link(label(item),historyUrl(item.id),'textlink') : el('small','미게시'));
+    }
     if (!items.length) node.append(el('p','원고에서 Velog로 내보내면 여기에 준비본이 남습니다.','muted'));
     for (const row of items) {
       const entry = el('div','','entry');

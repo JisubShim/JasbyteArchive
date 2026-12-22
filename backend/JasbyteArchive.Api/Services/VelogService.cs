@@ -126,8 +126,13 @@ internal sealed partial class VelogService(TimeProvider clock)
     public byte[] Download(BlogService service, Guid id, string session, Guid exportId, int number)
     {
         var ticket = Require(session, exportId.ToString(), "download", id, false);
+        var copy = new PublicationFiles(service.Settings).ReadAll().SingleOrDefault(e => e.Value.DraftId == id)
+            ?.Value.Exports.SingleOrDefault(e => e.Id == exportId);
+        if (copy == null || copy.DraftRevision != ticket.Revision) throw Expired();
+        if (number < 1 || number > copy.ImageHashes.Length) throw ArchiveError.Missing();
         var review = Inspect(service, id, ticket.Revision, number);
-        if (ticket.Digest != review.Fingerprint || ticket.ExpiresAt <= clock.GetUtcNow()) throw Expired();
+        if (ticket.Digest != review.Fingerprint || ticket.ExpiresAt <= clock.GetUtcNow() ||
+            !copy.ImageHashes.SequenceEqual(review.Hashes)) throw Expired();
         return review.Download ?? throw ArchiveError.Missing();
     }
 }

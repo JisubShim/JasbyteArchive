@@ -51,8 +51,12 @@ internal sealed partial class ArchiveEndpoints
                 var exportId = Fields.Id((string)request.RouteValues["exportId"]!);
                 var rawNumber = (string)request.RouteValues["number"]!;
                 if (!int.TryParse(rawNumber, out int n) || n < 1 || n.ToString() != rawNumber) throw ArchiveError.Invalid();
-                ctx.Response.Headers.ContentDisposition = $"attachment; filename=image-{n:D2}.png";
-                return service => velog.Download(service, id, session, exportId, n);
+                return service =>
+                {
+                    var png = velog.Download(service, id, session, exportId, n);
+                    ctx.Response.Headers.ContentDisposition = $"attachment; filename=image-{n:D2}.png";
+                    return png;
+                };
             }
             return action switch
             {

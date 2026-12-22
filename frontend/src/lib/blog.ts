@@ -1,5 +1,4 @@
 import { api, button, el, failure, link, load, RequestError } from './api';
-import { historyUrl, label, type Summary } from './publications';
 import type { Note } from './notes';
 
 export interface Source { id:string; revision:string }
@@ -52,9 +51,11 @@ export function candidateToggle(note:Note) {
   return host;
 }
 
-export function showDrafts(root:HTMLElement) {
+export function showDrafts(root:HTMLElement, ready:()=>void) {
   load(root, async box => {
-    const rows = await api<Row[]>('/blog/drafts');
+    let rows:Row[];
+    try { rows = await api<Row[]>('/blog/drafts'); }
+    catch (error) { ready(); throw error; }
     box.replaceChildren();
     if (!rows.length) box.append(el('p','글감을 선택해 첫 원고를 시작하세요.','muted'));
     for (const row of rows) {
@@ -67,18 +68,7 @@ export function showDrafts(root:HTMLElement) {
       entry.append(status);
       box.append(entry);
     }
-    if (rows.length) {
-      const state = el('div');
-      box.append(state);
-      await load(state, async message=>{
-        const {items} = await api<{items:Summary[]}>('/blog/publications');
-        message.replaceChildren();
-        for (const status of box.querySelectorAll<HTMLElement>('[data-draft]')) {
-          const item = items.find(x=>x.draft_id === status.dataset.draft);
-          status.replaceChildren(item ? link(label(item),historyUrl(item.id),'textlink') : el('small','미게시'));
-        }
-      });
-    }
+    ready();
   });
 }
 

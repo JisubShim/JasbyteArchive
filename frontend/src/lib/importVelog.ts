@@ -108,6 +108,7 @@ export function showImport() {
               body:JSON.stringify({...data,request_id:requestId})});
             clear();
             reset();
+            window.dispatchEvent(new Event('publication-saved'));
             url.value = title.value = body.value = '';
             owner.checked = false;
             result.append(el('strong',done.unchanged ? '이미 같은 내용으로 연결돼 있습니다.' : '연결 완료'),

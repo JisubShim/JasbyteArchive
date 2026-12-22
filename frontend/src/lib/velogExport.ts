@@ -16,7 +16,7 @@ function download(blob:Blob, filename:string) {
 
 function showCopy(root:HTMLElement, path:string, done:Exported) {
   const post = done.output;
-  root.replaceChildren(el('h3','내보내기 준비됨 · 게시 전'));
+  root.replaceChildren(el('h3','내보내기 준비됨 · 직접 게시 필요'));
   if (!post) {
     root.append(el('p','이미 저장된 준비본입니다. 파일을 다시 받으려면 새로 내보내세요.'));
     return;
@@ -34,7 +34,7 @@ function showCopy(root:HTMLElement, path:string, done:Exported) {
     row.append(button(name + ' 복사',async ()=>{
       try {
         await navigator.clipboard.writeText(value);
-        status.textContent = name + '을 복사했습니다.';
+        status.textContent = name + ' 복사 완료';
       } catch {
         field.focus();
         field.select();
@@ -42,7 +42,7 @@ function showCopy(root:HTMLElement, path:string, done:Exported) {
       }
     }));
     if (name === '본문') row.append(button('Markdown 저장',()=>
-      download(new Blob([value],{type:'text/markdown;charset=utf-8'}),'post.md')));
+      download(new Blob([value],{type:'text/markdown;charset=utf-8',endings:'native'}),'post.md')));
     root.append(row,field);
   }
   root.append(status);

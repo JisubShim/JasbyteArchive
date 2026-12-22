@@ -245,6 +245,16 @@ test('a narrow editor keeps the selected source and reviews a standalone image c
   await expect(page.locator('#zoom img')).toHaveJSProperty('naturalWidth',1);
   await page.keyboard.press('Escape');
   await expect(page.locator('#zoom')).toBeHidden();
+  await page.locator('#edit-again').press('Enter');
+  await approveExport(page);
+  await expect(page.getByLabel('내보낼 본문')).toHaveValue(/^결과 요약\s*\[이미지 01 삽입 — 재사용 횟수\]\s*$/);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button',{name:'이미지 저장',exact:true}).press('Enter');
+  const png = await download;
+  expect(png.suggestedFilename()).toBe('image-01.png');
+  const bytes = await readFile(await png.path());
+  expect(bytes.subarray(1,4).toString()).toBe('PNG');
+  expect(bytes.includes(Buffer.from('tEXt'))).toBe(false);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(external).toEqual([]);
 });
@@ -270,6 +280,11 @@ test('export cancellation, clipboard fallback and Markdown use the same saved te
   await page.locator('#edit-again').click();
   await expect(page.locator('#review')).toBeHidden();
   await approveExport(page);
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.getByRole('button',{name:'본문 복사'}).click();
+  await expect(page.locator('#review')).toContainText('본문 복사 완료');
+  const clipboard = await page.evaluate(()=>navigator.clipboard.readText());
+  expect(clipboard.replaceAll('\r\n','\n')).toBe(text);
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
   await page.getByRole('button',{name:'본문 복사'}).click();
   await expect(page.locator('#review')).toContainText('Ctrl+C');
@@ -279,10 +294,17 @@ test('export cancellation, clipboard fallback and Markdown use the same saved te
   await page.getByRole('button',{name:'Markdown 저장'}).click();
   const file = await saving;
   expect(file.suggestedFilename()).toBe('post.md');
-  expect(await readFile(await file.path(),'utf8')).toBe(text);
+  expect(await readFile(await file.path(),'utf8')).toBe(clipboard);
 });
 
 test('record a changed published version then withdraw without changing the saved draft',async ({page,baseURL})=>{
+  await page.setViewportSize({width:1366,height:900});
+  const external:string[] = [];
+  await page.route('**/*',route=>{
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    external.push('blocked');
+    return route.abort();
+  });
   await openDraft(page,baseURL!,'기록 전','연결 원본');
   await page.locator('#title').fill('비교할 글');
   await page.locator('#body').fill('저장된 원고');
@@ -292,6 +314,12 @@ test('record a changed published version then withdraw without changing the save
   await approveExport(page);
   await page.getByRole('link',{name:'게시 결과 기록'}).click();
   const panel = page.locator('#publication');
+  const second = await page.context().newPage();
+  await second.goto(page.url());
+  const stale = second.locator('#publication');
+  await stale.getByLabel('실제 글 URL').fill('https://velog.io/@sample/unsaved');
+  await stale.getByLabel(/직접 처리/).check();
+  await page.bringToFront();
   await panel.getByLabel('실제 글 URL').fill('https://velog.io/@sample/article');
   await panel.getByLabel(/Velog에서 수정/).check();
   await panel.getByLabel('게시한 제목').fill('최종 결과');
@@ -300,12 +328,17 @@ test('record a changed published version then withdraw without changing the save
   await panel.getByLabel(/직접 처리/).check();
   await panel.getByRole('button',{name:'결과 기록'}).click();
   await expect(panel.locator('summary')).toContainText('게시 확인');
+  await stale.getByRole('button',{name:'결과 기록'}).click();
+  await expect(stale.getByRole('link',{name:'새 창에서 최신 이력 확인'})).toBeVisible();
+  await expect(stale.getByLabel('실제 글 URL')).toHaveValue('https://velog.io/@sample/unsaved');
+  await second.close();
   await panel.getByLabel('기록할 작업').selectOption('withdraw');
   await panel.getByLabel(/직접 처리/).check();
   await panel.getByRole('button',{name:'결과 기록'}).click();
   await expect(panel.locator('summary').first()).toContainText('내림 확인');
   await page.goto(editor);
   await expect(page.locator('#body')).toHaveValue('저장된 원고');
+  expect(external).toEqual([]);
 });
 
 test('manual import stays offline, supports cancellation and preserves the selected note',async ({page,baseURL})=>{
@@ -315,7 +348,7 @@ test('manual import stays offline, supports cancellation and preserves the selec
     external.push('blocked');
     return route.abort();
   });
-  const note = await seed(page,baseURL!,'연결 대상 제목','수정 금지');
+  const note = await seed(page,baseURL!,'과거글원본검사','수정 금지');
   await page.setViewportSize({width:390,height:844});
   await page.goto('/blog/');
   const form = page.locator('#velog-import');
@@ -335,7 +368,7 @@ test('manual import stays offline, supports cancellation and preserves the selec
   await form.getByRole('button',{name:'선택한 기록에 연결'}).click();
   await expect(form).toContainText('연결 완료');
   await form.getByRole('link',{name:'게시 이력 보기'}).click();
-  await expect(page.locator('#publication')).toContainText('연결 대상 제목');
+  await expect(page.locator('#publication')).toContainText('과거글원본검사');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const original = await (await page.request.get('/api/v1/documents/'+note.id)).json();
   expect(original.revision).toBe(note.revision);
