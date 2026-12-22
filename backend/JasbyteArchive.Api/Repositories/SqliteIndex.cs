@@ -30,7 +30,7 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
         if (Dirty) File.Delete(Marker);
     }
 
-    private SqliteConnection Open(bool create = false)
+    private SqliteConnection Open(bool create = false, bool readOnly = false)
     {
         foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
             Exists(Database + suffix);
@@ -38,7 +38,7 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = Database,
-            Mode = create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+            Mode = readOnly ? SqliteOpenMode.ReadOnly : create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
             Pooling = false,
             DefaultTimeout = 2
         }.ToString());
@@ -67,8 +67,8 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
     // null means an already migrated archive has lost its independent baseline.
     public Guid[]? LegacyIds()
     {
-        if (!Present) return [];
-        using var db = Open();
+        if (!Exists(settings.Index, directory: true) || !Present) return [];
+        using var db = Open(readOnly: true);
         using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='integrity_initialized'";
         if (cmd.ExecuteScalar() != null) return null;

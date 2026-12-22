@@ -3,7 +3,7 @@ using JasbyteArchive.Api;
 try
 {
     LocalServer.ValidateSettings(Environment.GetEnvironmentVariable);
-    if (args is ["restore", ..]) return RestoreCommand.Run(args);
+    if (args is ["restore" or "rescue-notes", ..]) return RestoreCommand.Run(args);
     var mode = LocalServer.ParseMode(args);
     await using var app = LocalServer.Create(mode, AppContext.BaseDirectory,
         dataDirectory: Environment.GetEnvironmentVariable("ARCHIVE_DATA_DIR"));

@@ -23,9 +23,22 @@ internal sealed class PublicationFiles(ArchiveSettings data)
         foreach (var path in Directory.EnumerateFileSystemEntries(Folder))
         {
             if (!snapshot && BlogFiles.IsTemp(path)) continue;
-            var id = Fields.Id(Path.GetFileNameWithoutExtension(path));
-            if (path != FilePath(id)) throw ArchiveError.Storage();
+            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "D", out var id) ||
+                id == Guid.Empty || path != FilePath(id)) throw Corrupt(null);
             var bytes = Read(path);
+            try { Validate(id, bytes); }
+            catch (Exception error) when (error is JsonException or ArchiveError or FormatException or ArgumentException)
+            {
+                throw Corrupt(id);
+            }
+        }
+        return entries;
+
+        static ArchiveError Corrupt(Guid? id) => new(503, "PUBLICATION_CORRUPT",
+            $"게시 이력 파일을 검증할 수 없습니다. 원본을 보존하고 설정의 복구 안내를 확인하세요. {id:D}".TrimEnd());
+
+        void Validate(Guid id, byte[] bytes)
+        {
             var p = JsonSerializer.Deserialize<Publication>(bytes, Json) ?? throw ArchiveError.Storage();
             if (p.Id != id || p.Format != 1) throw ArchiveError.Storage();
             if (p.DraftId is Guid draftId)
@@ -79,7 +92,6 @@ internal sealed class PublicationFiles(ArchiveSettings data)
             }
             entries.Add(new(p, Frontmatter.Revision(bytes)));
         }
-        return entries;
 
         void Check(Receipt r)
         {

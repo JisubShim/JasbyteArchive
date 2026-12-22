@@ -24,7 +24,7 @@ internal static class Backups
     };
 
     // manifest 경로를 파일 API에 넘기지 않고 실제 디렉터리에서 찾은 목록과 대조한다.
-    internal static SnapshotFile[] Inspect(ArchiveSettings data, bool snapshot = false)
+    internal static SnapshotFile[] Inspect(ArchiveSettings data, bool snapshot = false, bool notesOnly = false)
     {
         if (snapshot)
         {
@@ -49,12 +49,12 @@ internal static class Backups
             .Select(f => new SnapshotFile(Path.GetRelativePath(data.Root, f.Path).Replace('\\', '/'),
                 Frontmatter.Revision(Read(f.Path))))
             .Concat(imageFiles)
-            .Concat(new BlogFiles(data).Inspect(snapshot))
+            .Concat(notesOnly ? [] : new BlogFiles(data).Inspect(snapshot))
             .OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
     }
 
     internal static void Copy(ArchiveSettings source, ArchiveSettings target, SnapshotFile[] inventory,
-        CancellationToken token)
+        CancellationToken token, bool notesOnly = false)
     {
         foreach (var (path, trashId) in new MarkdownRepository(source).Files())
         {
@@ -69,8 +69,9 @@ internal static class Backups
             token.ThrowIfCancellationRequested();
             output.Save(id, images.Get(id), token);
         }
-        new BlogFiles(source).CopyTo(target, token);
-        if (!inventory.SequenceEqual(Inspect(source)) || !inventory.SequenceEqual(Inspect(target)))
+        if (!notesOnly) new BlogFiles(source).CopyTo(target, token);
+        if (!inventory.SequenceEqual(Inspect(source, notesOnly: notesOnly)) ||
+            !inventory.SequenceEqual(Inspect(target, notesOnly: notesOnly)))
             throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
     }
 
@@ -116,11 +117,43 @@ internal static class Backups
         return new { snapshot.Id, snapshot.CreatedAt, snapshot.Documents, snapshot.Trash, snapshot.NeedsReview, review_counts = reviewCounts };
     }
 
-    public static Snapshot Restore(ArchiveSettings source, Guid id, string destination)
+    private static string NewDestination(ArchiveSettings source, string destination)
     {
         var full = ExternalPath(destination);
         if (Overlap(source.Root, full) || Exists(full, directory: true))
             throw ArchiveError.Conflict("RESTORE_CONFLICT");
+        return full;
+    }
+
+    public static (int Notes, int Trash, int Images) RescueNotes(ArchiveSettings source, string destination)
+    {
+        var full = NewDestination(source, destination);
+        var state = new KnownNotes(source).Load();
+        var files = Inspect(source, notesOnly: true);
+        void Check(ArchiveSettings data)
+        {
+            var inventory = new MarkdownRepository(data).Scan();
+            if (inventory.Issues.Count > 0 || KnownNotes.Compare(state, inventory).Missing.Length > 0 ||
+                NoteImages.Find(data, inventory).Length > 0)
+                throw new ArchiveError(409, "NOTES_INCOMPLETE", "노트와 이미지 누락 또는 손상을 먼저 확인하세요.");
+        }
+        Check(source);
+        var stage = Stage(Path.GetDirectoryName(full)!);
+        Copy(source, stage, files, CancellationToken.None, notesOnly: true);
+        Check(stage);
+        if (!files.SequenceEqual(Inspect(source, notesOnly: true)) ||
+            !files.SequenceEqual(Inspect(stage, notesOnly: true)) ||
+            KnownNotes.Revision(state) != KnownNotes.Revision(new KnownNotes(source).Load()))
+            throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
+        Directory.Move(stage.Root, NewDestination(source, full));
+        var notes = files.Count(f => f.Path.StartsWith("vault/notes/", StringComparison.Ordinal));
+        var trash = files.Count(f => f.Path.StartsWith("trash/", StringComparison.Ordinal));
+        return (notes, trash, files.Length - notes - trash);
+    }
+
+    public static Snapshot Restore(ArchiveSettings source, Guid id, string destination)
+    {
+        var full = NewDestination(source, destination);
 
         var snapshot = new ArchiveSettings(Path.Join(source.Backups, id.ToString("D")));
         var manifestBytes = Read(Path.Join(snapshot.Root, Manifest));
