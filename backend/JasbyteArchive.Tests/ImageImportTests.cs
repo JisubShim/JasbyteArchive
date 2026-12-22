@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using JasbyteArchive.Api;
 using JasbyteArchive.Api.Domain;
 using JasbyteArchive.Api.Services;
+using JasbyteArchive.Api.Repositories;
 using Xunit;
 
 namespace JasbyteArchive.Tests;
@@ -63,6 +65,61 @@ public sealed partial class ArchiveTests
     }
 
     [Fact]
+    public async Task LayoutSurvivesTrashReindexAndRestoreAndMissingPngBlocksRestore()
+    {
+        await Login();
+        var id=Guid.NewGuid();
+        var body=$"그림 복원\n\n![배치](../jasbyte-images/{id}.png \"jasbyte-image-v1 center 500px\")";
+        var note=await Create(body);
+        var key=note["id"]!.ToString();
+        await Send("DELETE","documents/"+key,revision:Rev(note));
+        var source=new ArchiveSettings(root.FullName);
+        var incomplete=await Send("POST","backups",status:201);
+        Assert.True(incomplete["needs_review"]!.GetValue<bool>());
+        var output=Directory.CreateTempSubdirectory("jasbyte-layout-");
+        try
+        {
+            var target=Path.Join(output.FullName,"restored");
+            Assert.Throws<ArchiveError>(()=>Backups.Restore(source,Guid.Parse(incomplete["id"]!.ToString()),target));
+            await PutImage(id,Pixel(),204);
+            await Send("POST","trash/"+key+"/restore");
+            await Send("POST","index/rebuild");
+            var full=await Send("POST","backups",status:201);
+            Assert.False(full["needs_review"]!.GetValue<bool>());
+            Backups.Restore(source,Guid.Parse(full["id"]!.ToString()),target);
+            var restored=new ArchiveSettings(target);
+            Assert.Equal(body,new MarkdownRepository(restored).Scan().Find(Guid.Parse(key)).Note.Fields.Body);
+            Assert.Equal(Pixel(),new ImageRepository(restored).Get(id));
+        }
+        finally { output.Delete(true); }
+    }
+
+    [Fact]
+    public async Task ChangedOrCancelledImageSelectionNeverRuns()
+    {
+        await Login();
+        var body="![sample]("+ImageUrl+")";
+        var note=await Create("수정 전");
+        var note_id=note["id"]!.ToString();
+        const string path="image-imports/";
+        async Task<(string batch_id,string entry_id)> Prepare()
+        {
+            var p=await Send("POST",path+"preview",new{body,note_id},revision:Rev(note));
+            var selection=await Send("POST",path+"prepare",new{body,note_id,preview_id=p["preview_id"]!.ToString(),
+                occurrence_ids=new[]{1}},revision:Rev(note));
+            return (selection["batch_id"]!.ToString(),selection["entries"]![0]!["entry_id"]!.ToString());
+        }
+        var (batch_id,entry_id)=await Prepare();
+        using var cancelled=await client.PostAsJsonAsync(path+"cancel",new{batch_id},Token);
+        Assert.Equal(HttpStatusCode.NoContent,cancelled.StatusCode);
+        await Send("POST",path+"fetch",new{note_id,batch_id,entry_id,confirmed=true},409,Rev(note));
+        (batch_id,entry_id)=await Prepare();
+        await Send("PUT","documents/"+note_id,Edit("바뀐 제목",[]),revision:Rev(note));
+        await Send("POST",path+"fetch",new{note_id,batch_id,entry_id,confirmed=true},409,Rev(note));
+        Assert.Equal(0,imagesMock.Calls);
+    }
+
+    [Fact]
     public void ImageSyntaxSkipsExamplesAndUnsafeMarkup()
     {
         var img="<img src='"+ImageUrl+"'>";
@@ -73,6 +130,23 @@ public sealed partial class ArchiveTests
         foreach(var input in new[]{ImageUrl+"?q",ImageUrl+"#z",ImageUrl+"/..",ImageUrl+"/%2F",ImageUrl.Replace("https","http"),
             ImageUrl.Replace(".com/",".com.example/"),ImageUrl.Replace("velog.","x@velog.")})
             Assert.False(ImportPictures.Allowed(input));
+    }
+
+    [Fact]
+    public void BoundsImageDimensionsBeforeDecodeAndRejectsAnimation()
+    {
+        // Synthetic two-by-one colour swatches.
+        const string jpeg="/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAQX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCeABEf/9k=";
+        const string webp="UklGRi4AAABXRUJQVlA4ICIAAABQAQCdASoCAAEAAUAmJZAABAAAAP7yqP//Wr62/aMzgAAA";
+        VelogImageDownload.Validate(Convert.FromBase64String(jpeg),"image/jpeg");
+        var bytes=Convert.FromBase64String(webp);
+        VelogImageDownload.Validate(bytes,"image/webp");
+        "ANIM"u8.CopyTo(bytes.AsSpan(12));
+        Assert.Throws<ArchiveError>(()=>VelogImageDownload.Validate(bytes,"image/webp"));
+        var png=Pixel();
+        png[18]=32;
+        Assert.Throws<ArchiveError>(()=>VelogImageDownload.Validate(png,"image/png"));
+        Assert.Throws<ArchiveError>(()=>VelogImageDownload.Validate("<svg xmlns='mock'></svg>"u8,"image/png"));
     }
 
     [Fact]

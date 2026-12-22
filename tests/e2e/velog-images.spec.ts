@@ -169,3 +169,40 @@ test('a failed image write leaves the editor retryable without a second external
   expect(reads).toBe(1);
   expect(readdirSync(join(archiveRoot,'vault','notes'))).toHaveLength(1);
 });
+
+test('closing during transfer stops the queue and a broken PNG cannot be applied',async({page})=>{
+  await page.goto('/notes/edit/?mode=quick');
+  const source=html+'\n\n'+markdown.replace('image.png','second.png');
+  const body=page.locator('#body');
+  await body.fill(source);
+  const box=page.getByRole('dialog');
+  const start=async()=>{
+    await page.locator('#import-images').click();
+    await expect(box.getByRole('checkbox')).toHaveCount(2);
+    for (const c of await box.getByRole('checkbox').all()) await c.check();
+    await box.getByRole('button',{name:'선택 확인'}).click();
+    await box.getByRole('button',{name:'선택한 주소 2개 가져오기'}).click();
+  };
+  let reads=0;
+  const gate=Promise.withResolvers<void>();
+  await page.route('**/image-imports/fetch',async route=>{
+    reads++;
+    await gate.promise;
+    await route.fulfill({contentType:'image/png',body:'corrupt'});
+  });
+  await expect(page.locator('#import-images')).toBeVisible();
+  await expect(page.locator('#body')).toHaveValue(source);
+  await start();
+  await expect.poll(()=>reads).toBe(1);
+  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  gate.resolve();
+  await expect(body).toHaveValue(source);
+  await start();
+  await expect(box).toContainText('준비 완료 0곳 · 실패 또는 중단 2곳');
+  await expect(box.getByRole('button',{name:'0곳 본문에 적용'})).toBeDisabled();
+  expect(reads).toBe(3);
+  await box.getByRole('button',{name:'취소'}).click();
+  await expect(body).toHaveValue(source);
+});

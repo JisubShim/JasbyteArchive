@@ -28,7 +28,9 @@ function replacement(source:string,item:Item,id:string) {
   const title=item.center || item.width!=='auto'
     ? ' "jasbyte-image-v1 '+(item.center?'center':'default')+' '+item.width+'"' : '';
   const alt=item.alt.replace(/[\\[\]*_!<>|]/g,'\\$&');
-  return '!['+alt+']('+path+title+')';
+  // A preceding HTML block can absorb the new Markdown until the next blank line.
+  const gap=item.start>0 && !source.slice(0,item.start).endsWith('\n\n') ? '\n\n' : '';
+  return gap+'!['+alt+']('+path+title+')';
 }
 
 function summarize(source:string) {
@@ -123,6 +125,13 @@ export function bindImageImport(body:HTMLTextAreaElement,images:ReturnType<typeo
     async function preview() {
       const result=await api<Preview>('/image-imports/preview',post({body:source}));
       check();
+      let end=0;
+      for(const item of result.items) {
+        if(item.start<end || item.start>=item.end || item.end>source.length ||
+            !source.slice(item.start,item.end).includes(item.url))
+          throw new Error('이미지 표기 위치가 바뀌었습니다. 본문을 확인하세요.');
+        end=item.end;
+      }
       return result;
     }
     function report(e:unknown) {
@@ -281,6 +290,14 @@ export function bindImageImport(body:HTMLTextAreaElement,images:ReturnType<typeo
         for(const item of [...ok].reverse()) text=text.slice(0,item.start)+
           replacement(source,item,ready.get(item.url)!.id)+text.slice(item.end);
         if(new TextEncoder().encode(text).length>256*1024) throw new Error('본문이 256 KiB를 넘습니다. 선택을 줄여 주세요.');
+        const references=new Map<string,number>();
+        marked.walkTokens(marked.lexer(text),token=>{
+          if(token.type==='image') references.set(token.href,(references.get(token.href)??0)+1);
+        });
+        for(const [url,image] of ready) {
+          if(references.get('../jasbyte-images/'+image.id+'.png')!==ok.filter(i=>i.url===url).length)
+            throw new Error('변환한 링크를 읽을 수 없습니다. 이미지 위아래에 빈 줄을 추가한 뒤 다시 시도하세요.');
+        }
         for(const image of ready.values()) images.add(image.id,image.png);
         applied=true;
         box.close();
