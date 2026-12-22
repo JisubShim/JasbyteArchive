@@ -53,7 +53,12 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
             var cookie = ctx.Request.Cookies[CookieName];
             if (cookie == null || !sessions.TryGetValue(cookie, out token!))
             {
-                if (sessions.Count >= 128) sessions.Remove(sessions.Keys.First());
+                if (sessions.Count >= 128)
+                {
+                    var oldest = sessions.Keys.First();
+                    sessions.Remove(oldest);
+                    reviews.EndSession(oldest);
+                }
                 cookie = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
                 token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
                 sessions.Add(cookie, token);
@@ -145,6 +150,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                 }
                 if (blog != null)
                 {
+                    if (!Authorized(request)) return Error(new(403, "FORBIDDEN", "세션을 다시 확인하세요."));
                     var resultBlog = blog(new BlogService(settings));
                     if (resultBlog is byte[] png) return Png(ctx, png);
                     var json = JsonSerializer.SerializeToElement(resultBlog, Json);

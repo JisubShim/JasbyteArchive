@@ -91,6 +91,9 @@ internal sealed class BlogService(ArchiveSettings settings)
         return files.Image(id, imageId);
     }
 
+    public void VerifySelected(Draft draft, List<Guid> ids) =>
+        files.VerifyImages(draft.Id, draft.Content.Images.Where(i => ids.Contains(i.Id)).ToArray());
+
     public bool SlugTaken(Guid id, string slug) => slug != "" &&
         files.All().Any(s => s.Draft.Id != id && s.Draft.Content.Slug == slug);
 

@@ -4,6 +4,7 @@ import { bindFormatting, insertText } from './formatBar';
 import { draftImages } from './draftImages';
 import { draftSources } from './draftSources';
 import { bindClipboardImages } from './clipboardImages';
+import { bindReview } from './draftReview';
 import { bindPreview } from './preview';
 
 export function startDraft() {
@@ -36,7 +37,9 @@ function edit(draft:Draft) {
       project:project.value, slug:slug.value, body:body.value, sources:sources.read(), ...images.read()};
   }
 
+  const invalidate = bindReview(path, () => draft, () => saving || busy || !!form.dataset.dirty);
   function changed() {
+    invalidate();
     const dirty = JSON.stringify(read()) !== baseline;
     if (dirty) form.dataset.dirty = 'true';
     else delete form.dataset.dirty;
@@ -51,6 +54,7 @@ function edit(draft:Draft) {
 
   let busy = false;
   function preparing(active:boolean) {
+    if (active) invalidate();
     busy = active;
     save.disabled = saving || busy;
     byId<HTMLFieldSetElement>('draft-fields').disabled = saving || busy;
@@ -115,6 +119,7 @@ function edit(draft:Draft) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (saving || clipboard.deferSave() || busy) return;
+    invalidate();
     const content = read();
     saving = fields.disabled = save.disabled = true;
     state.textContent = '저장 중…';

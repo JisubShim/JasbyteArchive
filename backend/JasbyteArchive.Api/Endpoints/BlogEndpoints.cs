@@ -7,7 +7,9 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints
 {
-    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload }
+    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload, Preview, Review }
+    private readonly DraftReview reviews = new(TimeProvider.System);
+    private sealed record PreviewInput(string Channel);
     private sealed record Selection(bool Selected);
     private sealed record NewDraft(Guid Id, SourceRef[] Sources);
 
@@ -20,6 +22,8 @@ internal sealed partial class ArchiveEndpoints
         group.MapPost("/drafts", Handle(BlogAction.Create));
         group.MapGet("/drafts/{id}", Handle(BlogAction.Detail));
         group.MapPut("/drafts/{id}", Handle(BlogAction.Update));
+        group.MapPost("/drafts/{id}/preview", Handle(BlogAction.Preview));
+        group.MapPost("/drafts/{id}/review", Handle(BlogAction.Review));
         group.MapGet("/drafts/{id}/images/{imageId}", Handle(BlogAction.Image));
         group.MapPut("/drafts/{id}/images/{imageId}", Handle(BlogAction.Upload));
     }
@@ -63,6 +67,12 @@ internal sealed partial class ArchiveEndpoints
             case BlogAction.Create:
                 var create = await Parse<NewDraft>();
                 return service => service.Create(create.Id, create.Sources, token);
+            case BlogAction.Preview:
+                var preview = await Parse<PreviewInput>();
+                return service => reviews.Preview(service, id, revision, preview.Channel, request.Cookies[CookieName]!);
+            case BlogAction.Review:
+                var confirm = await Parse<ConfirmReview>();
+                return service => reviews.Complete(service, id, revision, confirm, request.Cookies[CookieName]!);
             case BlogAction.Update:
                 var input = await Parse<DraftInput>();
                 return service => service.Update(id, input, revision, token);
