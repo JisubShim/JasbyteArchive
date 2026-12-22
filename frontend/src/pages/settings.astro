@@ -14,78 +14,47 @@ import Shell from '../layouts/Shell.astro';
   </section>
   <section class="panel stack">
     <h2>로컬 백업</h2>
-    <p>문서, 붙여넣은 이미지, 휴지통과 블로그 작업실의 글감·원고·이미지 사본을 현재 데이터 폴더 안에 복사합니다. 다른 편집기의 저장과 동기화를 멈춘 뒤 실행하세요. 사본은 암호화되지 않습니다.</p>
+    <p>문서·휴지통·PNG와 작업실의 글감·원고·이미지·게시 이력·미완료 작업을 복사합니다. 다른 편집기와 동기화를 멈춘 뒤 실행하세요.</p>
+    <p class="muted">데이터 폴더 안에 암호화 없이 저장합니다. 디스크 고장에 대비해 별도 장치에도 안전하게 보관하세요.</p>
     <div><button id="backup">백업 만들기</button></div>
     <div id="report" aria-live="polite"></div>
+  </section>
+  <section class="panel stack">
+    <h2>복원과 긴급 보존</h2>
+    <p>백업 ID와 아래 명령을 먼저 복사하세요. 트레이에서 실행기를 종료하거나 서버를 중지한 뒤 프로젝트 루트에서 PowerShell을 엽니다. 소스와 .NET 10 SDK가 필요합니다.</p>
     <details>
-      <summary>새 폴더에 복원하는 방법</summary>
-      <p>백업 ID를 복사하고 서버를 중지하세요. 기존 데이터 폴더 설정을 유지한 채 프로젝트 루트에서 PowerShell을 엽니다. 아래 명령은 원본과 겹치지 않는 새 폴더를 사용합니다.</p>
-      <pre class="overflow-x-auto mt-4"><code>{`$snapshot = Read-Host '백업 ID'
-$parent = Split-Path -Parent $env:ARCHIVE_DATA_DIR
-$target = Join-Path $parent ("jasbyte-recovered-" + [guid]::NewGuid().ToString('N'))
-dotnet run --project backend/JasbyteArchive.Api --no-restore -- restore --snapshot $snapshot --destination $target`}</code></pre>
-      <p>성공 후 새 폴더에서 파일 수와 연결을 확인하세요. 기존 폴더는 자동 변경되지 않습니다. 전체 절차는 프로젝트의 docs/backup-and-restore.md에 있습니다.</p>
+      <summary>1. 사용하던 데이터 위치 확인</summary>
+      <p>기본 실행기는 <code>%USERPROFILE%\Documents\JasbyteArchiveData</code>를 사용합니다. 이때 PowerShell의 <code>ARCHIVE_DATA_DIR</code>은 설정되지 않아야 합니다.</p>
+      <p>위치를 직접 지정했다면 이 세션의 <code>$env:ARCHIVE_DATA_DIR</code>이 원래 폴더인지 확인하세요. 지정한 폴더가 없으면 중단됩니다.</p>
+      <pre><code>{`$env:ARCHIVE_DATA_DIR
+dotnet restore backend/JasbyteArchive.slnx --locked-mode`}</code></pre>
+      <p>대상은 원본과 겹치지 않고 아직 존재하지 않는 절대 경로로 정하세요. 상위 폴더는 미리 준비하세요.</p>
     </details>
+    <details>
+      <summary>2. 새 폴더에 복원하는 방법</summary>
+      <pre><code>{`$snapshot = Read-Host '백업 ID'
+$target = Read-Host '복원할 새 폴더의 절대 경로'
+dotnet run --project backend/JasbyteArchive.Api --no-restore -- restore --snapshot $snapshot --destination $target`}</code></pre>
+      <p>‘복원 검증 완료’가 나오면 문서 수·본문·휴지통·PNG·게시 이력을 비교하세요. 실행기를 다시 열면 원래 위치를 사용합니다. 복원본으로 자동 전환하지 않습니다.</p>
+    </details>
+    <details id="rescue">
+      <summary>게시 이력 손상 시 노트만 보존하기</summary>
+      <p>손상 파일을 지우거나 수정하지 마세요. 정상 백업이 있다면 위 절차로 먼저 확인하세요. 현재 노트를 따로 보존하려면 1단계를 마치고 아래 명령을 다른 새 경로에 실행하세요.</p>
+      <pre><code>{`$target = Read-Host '노트를 보존할 새 폴더의 절대 경로'
+dotnet run --project backend/JasbyteArchive.Api --no-restore -- rescue-notes --destination $target`}</code></pre>
+      <p>노트·휴지통·노트 PNG만 보존합니다. 글감·원고·원고 이미지·게시 이력은 제외하므로 원본을 보관하세요. 전체 백업으로 복원하거나 자동 병합할 수 없습니다.</p>
+    </details>
+    <p class="muted">세부 절차는 프로젝트의 docs/backup-and-restore.md에 있습니다.</p>
   </section>
 </Shell>
 <script>
-  import { api, byId, el, failure } from '../lib/api';
-  interface State {
-    index_state: string;
-    count?: number;
-    issues: {code:string; filename:string}[];
-  }
-  const state = byId('state');
-  const rebuild = byId<HTMLButtonElement>('rebuild');
-  const reasons: Record<string,string> = {
-    DUPLICATE_ID:'중복 ID', INVALID_DOCUMENT:'문서 형식 오류', TRASH_ID_MISMATCH:'휴지통 ID 불일치',
-  };
-  async function inspect(refresh = false) {
-    rebuild.disabled = true;
-    state.textContent = refresh ? '원본 확인 및 재색인 중…' : '상태 확인 중…';
-    try {
-      const data = await api<State>(refresh ? '/index/rebuild' : '/index/status', refresh ? { method:'POST' } : {});
-      if (data.index_state === 'dirty') {
-        state.textContent = '색인이 최신 상태가 아닙니다. 재색인을 실행하세요.';
-        return;
-      }
-      state.textContent = (refresh ? '재색인 완료 · ' : '') + '정상 문서 ' + data.count + '개';
-      if (data.issues.length) {
-        state.append(el('p', '제외된 파일 ' + data.issues.length + '개', 'error'));
-        const list = el('ul');
-        for (const issue of data.issues)
-          list.append(el('li', issue.filename + ' · ' + (reasons[issue.code] ?? issue.code)));
-        state.append(list);
-      }
-    } catch (error) {
-      failure(state, error, () => inspect());
-      if (refresh) state.prepend('재색인을 완료하지 못했습니다. 접근 권한과 원본 폴더를 확인하세요.');
-    } finally { rebuild.disabled = false; }
-  }
-  const backup = byId<HTMLButtonElement>('backup');
-  const report = byId('report');
-  interface Snapshot {
-    id:string; created_at:string; documents:number; trash:number; needs_review:boolean;
-  }
-  backup.onclick = async () => {
-    backup.disabled = true;
-    report.textContent = '백업을 만드는 중…';
-    try {
-      const data = await api<Snapshot>('/backups', {method:'POST'});
-      report.replaceChildren(
-        el('strong', data.needs_review ? '검토 필요 · 자동 복원 불가' : '백업 완료'),
-        el('p', '백업 ID ' + data.id),
-        el('p', new Date(data.created_at).toLocaleString('ko-KR') +
-          ' · 문서 ' + data.documents + '개 · 휴지통 ' + data.trash + '개'),
-      );
-      if (data.needs_review) report.append('색인 오류를 확인하고 문제를 해결한 후 새 백업을 만드세요.');
-    } catch (error) { failure(report, error); }
-    finally { backup.disabled = false; }
-  };
-  rebuild.onclick = () => inspect(true);
-  inspect();
+  import { initBackup } from '../lib/backup';
+  initBackup();
 </script>
 <style>
   summary { cursor:pointer; color:var(--teal); font-weight:600 }
-  details p { margin-top:10px }
+  details p, pre { margin-top:10px }
+  pre { overflow:auto; background:var(--tint); padding:12px; border-radius:8px }
+  #state :global(li) { margin-top:8px }
+  #state :global(button) { margin:4px }
 </style>

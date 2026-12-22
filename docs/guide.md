@@ -138,7 +138,7 @@ Get-NetTCPConnection -State Listen -LocalPort 8000,4321
 
 ## 문서 API 사용하기
 
-데이터 폴더는 명시적으로 지정합니다. 비워 두면 홈과 상태 확인은 사용할 수 있고 인증된 데이터 요청은 503을 반환합니다. 첫 데이터 요청이 폴더 아래에 `vault/notes`, `trash`, `index`를 준비합니다. 백업할 때 `backups`가 추가됩니다. 일반 Markdown을 자동으로 가져오지 않습니다.
+데이터 폴더는 명시적으로 지정합니다. 비워 두면 홈과 상태 확인은 사용할 수 있고 인증된 데이터 요청은 503을 반환합니다. 첫 데이터 요청이 폴더 아래에 `vault/notes`, `trash`, `index`를 준비합니다. 첫 재색인에서 `integrity/known-notes.json`에 비교용 UUID를 기록합니다. 이 파일을 지우지 마세요. 백업할 때 `backups`가 추가됩니다. 일반 Markdown을 자동으로 가져오지 않습니다.
 
 **터미널 A**에서 기존 서버를 종료하고 아래 명령을 실행합니다. 예시는 테스트 전용 임시 폴더를 새로 만듭니다. 보관할 기록은 저장소 밖의 별도 로컬 폴더를 미리 만들고 매번 같은 절대 경로를 지정하세요.
 
@@ -176,15 +176,18 @@ $updated = Invoke-RestMethod "$api/documents/$($note.id)" -Method Put -Headers (
 | `POST /documents`, `GET /documents/{id}` | 생성과 상세 조회입니다. 한 줄 생성은 Inbox, inbox, knowledge, local_only로 시작합니다. 본문은 UTF-8 기준 256 KiB까지입니다. |
 | `PUT /documents/{id}`, `DELETE /documents/{id}` | 전체 수정 또는 휴지통 이동입니다. `If-Match`에는 따옴표를 포함한 단일 ETag를 보냅니다. |
 | `POST /trash/{id}/restore` | 원래 이름과 ID가 비어 있을 때 복구합니다. |
-| `GET /index/status`, `POST /index/rebuild` | 색인 상태·오류 조회와 로컬 재색인입니다. |
+| `GET /index/status`, `POST /index/rebuild` | 마지막 검사 결과 조회와 로컬 재색인입니다. `issues`의 `MISSING`과 `missing_images`의 이미지 ID·참조 문서·휴지통 여부를 확인하세요. |
+| `POST /index/missing/{id}/acknowledge` | 직접 삭제한 기록만 한 건씩 확인합니다. 최신 `missing_revision`을 큰따옴표로 감싸 `If-Match`로 보냅니다. 본문은 비웁니다. 형식 오류는 422, 원본 복귀·상태 변경은 409입니다. |
 | `GET /search` | [검색 API](#문서-검색-api)로 제목·본문·태그를 검색합니다. |
 | `GET /documents/{id}/export` | [다운로드 API](#markdown-다운로드-api)에 검토한 버전의 `If-Match`를 보냅니다. |
 | `PUT /images/{id}` | 세션·Origin·CSRF와 Content-Length가 포함된 `image/png`를 전송합니다. 새 UUID 또는 동일 바이트 재시도는 204, 충돌은 409, 크기 초과는 413, 형식 오류는 422입니다. |
 | `GET /images/{id}` | 세션이 필요합니다. 성공하면 PNG를 반환하고 파일이 없으면 404입니다. |
-| `POST /backups` | [백업과 새 폴더 복원 절차](backup-and-restore.md)를 따르세요. |
+| `POST /backups` | 201은 사본 생성 결과입니다. `needs_review`와 `review_counts`를 확인하고 [새 폴더에 복원](backup-and-restore.md)해 검증하세요. |
 
 모든 경로에는 `/api/v1`을 붙입니다. 상태 확인과 세션 발급 외에는 세션이 필요합니다. 변경 요청은 같은 출처의 Origin과 해당 세션의 `X-CSRF-Token`을 추가합니다. 생성·수정 외 요청은 본문을 비워 둡니다. 이는 로컬 브라우저 요청 보호이며 계정 로그인 기능은 없습니다.
 
+- **누락 확인**은 파일을 삭제하지 않습니다. 해당 UUID를 비교 대상에서 제외하므로 직접 삭제한 사실이 확실할 때만 확인하세요. `INTEGRITY_UNAVAILABLE`이면 비교 파일을 임의로 초기화하지 마세요.
+- **게시 이력 손상**은 503 `PUBLICATION_CORRUPT`로 구분합니다. 이력에 의존하는 연결·등록·전체 백업은 중단합니다. [노트만 따로 보존](backup-and-restore.md#4-게시-이력-손상-시-노트만-보존하기)할 수 있습니다.
 - **외부 편집**은 기존 파일의 본문·지원 속성과 이름만 변경하세요. UUID와 필수 YAML을 보존하고 편집기를 닫은 뒤 재색인하세요. 웹과 외부 편집기에서 동시에 저장하면 마지막 확인과 파일 교체 사이에 변경이 유실될 수 있습니다.
 - **충돌**로 409가 오면 원본을 다시 읽고 비교하세요. 이름을 바꿨다면 먼저 재색인합니다. 삭제·오류 대상의 연결은 남고 제목은 숨겨집니다.
 - **저장 응답이 dirty**이면 원본은 저장됐습니다. 같은 문서를 다시 생성하지 말고 재색인하세요. 복구 전에는 목록과 변경이 제한됩니다. 503이면 저장소 경로·권한과 색인 상태를 확인하세요.

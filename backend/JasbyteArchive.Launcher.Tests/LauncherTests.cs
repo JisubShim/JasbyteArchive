@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Sockets;
 using JasbyteArchive.Api;
 using JasbyteArchive.Api.Domain;
+using JasbyteArchive.Api.Repositories;
+using JasbyteArchive.Api.Services;
 using Microsoft.AspNetCore.Builder;
 using Xunit;
 
@@ -34,13 +36,13 @@ public sealed class LauncherTests : IDisposable
         Assert.Equal("synthetic", File.ReadAllText(file));
     }
 
-    private WebApplication Server(int port)
+    private WebApplication Server(int port, string? data = null)
     {
         var backend = root.CreateSubdirectory("code/backend");
         File.WriteAllText(Path.Join(backend.FullName, "JasbyteArchive.slnx"), "");
         var dist = root.CreateSubdirectory("code/frontend/dist");
         File.WriteAllText(Path.Join(dist.FullName, "index.html"), "launcher test");
-        return LocalServer.Create(ServerMode.Built, backend.FullName, port, root.CreateSubdirectory("data").FullName);
+        return LocalServer.Create(ServerMode.Built, backend.FullName, port, data ?? root.CreateSubdirectory("data").FullName);
     }
 
     [Fact]
@@ -70,6 +72,59 @@ public sealed class LauncherTests : IDisposable
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         await done.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RestoreAfterTrayQuitKeepsOriginalLocation(bool custom)
+    {
+        root.CreateSubdirectory("Documents");
+        var configured = custom ? root.CreateSubdirectory("custom").FullName : null;
+        var folder = DesktopHost.PrepareData(configured, root.FullName);
+        var data = new ArchiveSettings(folder);
+        var service = new ArchiveService(data);
+        var fields = new Fields("sample", "Inbox", [], "knowledge", "inbox", "local_only", [], "fixture-marker");
+        var note = service.Save(fields, null, null, CancellationToken.None);
+        var result = Backups.Create(data, CancellationToken.None);
+        var id = System.Text.Json.JsonSerializer.SerializeToNode(result)!["Id"]!.ToString();
+        var destination = Path.Join(root.FullName, "restored");
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                void OpenAndQuit()
+                {
+                    var actual = DesktopHost.PrepareData(configured, root.FullName);
+                    Assert.Equal(folder, actual);
+                    var server = Server(0, actual);
+                    var lifetime = server.Lifetime;
+                    DesktopHost.Run(name, () => server, signal =>
+                    {
+                        using var tray = new TrayContext(signal, () => { }, _ => Assert.Fail("unexpected alert"));
+                        using var timer = new System.Windows.Forms.Timer { Interval = 50 };
+                        timer.Tick += (_, _) => tray.Quit.PerformClick();
+                        timer.Start();
+                        Application.Run(tray);
+                    });
+                    Assert.True(lifetime.ApplicationStopped.IsCancellationRequested);
+                }
+
+                OpenAndQuit();
+                Assert.Equal(0, RestoreCommand.Run(["restore", "--snapshot", id, "--destination", destination],
+                    configured, root.FullName));
+                var restored = new ArchiveService(new ArchiveSettings(destination)).Detail(note.Id);
+                Assert.Equal(fields.Body, restored.Body);
+                OpenAndQuit();
+                Assert.Equal(note.Revision, service.Detail(note.Id).Revision);
+                done.SetResult();
+            }
+            catch (Exception error) { done.SetException(error); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
     }
 
     private void ExerciseTray()

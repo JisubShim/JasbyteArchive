@@ -41,10 +41,13 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         if (acknowledged is Guid id)
             next = next with { Known = next.Known.Except([id]).ToArray(), Missing = next.Missing.Except([id]).ToArray() };
         var images = NoteImages.Find(settings, inventory);
-        var state = known.Store(current, next);
+        // Keep the warning until the derived index accepts the confirmation.
+        // On migration the opposite order preserves IDs from the old index.
+        var state = acknowledged.HasValue ? next : known.Store(current, next);
         foreach (var missing in state.Missing)
             inventory.Issues.Add(new("MISSING", missing, ""));
         index.Rebuild(inventory, images);
+        if (acknowledged.HasValue) state = known.Store(current, next);
         index.MarkReady();
         return new("ready", inventory.Entries.Values.Count(e => !e.InTrash), inventory.Issues, KnownNotes.Revision(state), images);
     }
