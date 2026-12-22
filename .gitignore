@@ -79,3 +79,11 @@ Desktop.ini
 /specs/
 /docs/progress.md
 /JasbyteArchive-Internal/
+
+# Local workspace exports and private notes at the repository root
+/blog/candidates.json
+/blog/drafts/
+/blog/assets/
+/blog/publications/
+/integrity/
+/docs/portfolio/
