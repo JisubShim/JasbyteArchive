@@ -154,7 +154,11 @@ export function browse() {
         if (signal.aborted) return;
       }
       const last = Math.max(1, Math.ceil(result.total / result.limit));
-      if (page > last && !corrected) return show(last, position, true);
+      if (page > last && !corrected) {
+        const fallback = position && !searchPage && filters.status==='inbox'
+          ? {...position,index:result.limit-1} : position;
+        return show(last, fallback, true);
+      }
       const empty = '일치하는 문서가 없습니다. '+(filters.favorite?'전체 기록에서 별표를 눌러 추가하세요.':
         filters.folder?'전체 기록에서 폴더로 이동하거나 조건을 해제하세요.':'필터를 초기화해 보세요.');
       cards(root, result.items, empty, {
@@ -169,6 +173,11 @@ export function browse() {
           show();
         },
       });
+      if (!result.total && filters.status==='inbox' && !searchPage) {
+        const all=el('a','전체 기록 보기','textlink');
+        all.href='/notes/';
+        root.append(all);
+      }
       root.prepend(el('p', '문서 ' + result.total + '개', 'muted'));
       pager(root, result, show);
 

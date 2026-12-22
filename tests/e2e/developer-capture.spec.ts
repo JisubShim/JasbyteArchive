@@ -1,5 +1,90 @@
 import { test, expect } from '../fixture';
 
+test('review confirms a lost PUT once, preserves fields and restores the next inbox row',async({page,baseURL})=>{
+  const {csrf_token}=await (await page.request.get('/api/v1/session')).json();
+  const headers={Origin:baseURL!,'X-CSRF-Token':csrf_token};
+  const create=async(data:object)=>(await page.request.post('/api/v1/documents',{headers,data})).json();
+  const other=await create({title:'이전',body:'기존',type:'decision'});
+  const fields={title:'검토할 글',body:'기록 [개념](#jasbyte-note-'+other.id+')',tags:['기술 선택'],
+    type:'decision',category:'Programming',ai_policy:'allow_external',related_ids:[other.id]};
+  const a=await create(fields);
+  let writes=0;
+  await page.route('**/documents/'+a.id,async route=>{
+    if (route.request().method()!=='PUT') return route.continue();
+    writes++;
+    expect(route.request().headers()['if-match']).toBe('"'+a.revision+'"');
+    expect(route.request().postDataJSON()).toEqual({...fields,status:'reviewed'});
+    await route.fetch();
+    await route.abort();
+  });
+  await page.goto('/notes/?status=inbox');
+  await page.locator('#type').selectOption('decision');
+  const rows=page.locator('#results .note-link');
+  await expect(rows).toHaveCount(2);
+  await rows.first().click();
+  const complete=page.getByRole('button',{name:'정리 완료',exact:true});
+  page.once('dialog',d=>d.dismiss());
+  await complete.click();
+  expect(writes).toBe(0);
+  page.once('dialog',d=>d.accept());
+  await complete.click();
+  await expect(page.locator('.action-result')).toContainText('검토 완료 상태');
+  await expect(complete).toHaveCount(0);
+  expect(writes).toBe(1);
+  expect(await (await page.request.get('/api/v1/documents/'+a.id)).json()).toMatchObject({...fields,status:'reviewed'});
+  await page.getByRole('button',{name:'미정리로 돌아가기'}).click();
+  await expect(page.locator('#type')).toHaveValue('decision');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toBeFocused();
+  await rows.first().click();
+  page.once('dialog',d=>d.accept());
+  await complete.click();
+  await expect(page.locator('.action-result')).toContainText('정리를 마쳤어요');
+  await page.getByRole('button',{name:'미정리로 돌아가기'}).click();
+  await expect(page.locator('#results')).toBeFocused();
+  await expect(page.locator('#results')).toContainText('전체 기록 보기');
+});
+
+test('reviewing the only row on the last inbox page focuses the preceding record',async({page,baseURL})=>{
+  const {csrf_token}=await (await page.request.get('/api/v1/session')).json();
+  const headers={Origin:baseURL!,'X-CSRF-Token':csrf_token};
+  for (let i=0;i<21;i++) {
+    const response=await page.request.post('/api/v1/documents',{headers,data:{body:'sample '+i}});
+    expect(response.status()).toBe(201);
+  }
+  await page.goto('/notes/?status=inbox');
+  const rows=page.locator('#results .note-link');
+  await expect(rows).toHaveCount(20);
+  const prior=await rows.last().textContent();
+  await page.getByRole('button',{name:'다음',exact:true}).click();
+  await expect(rows).toHaveCount(1);
+  await rows.first().click();
+  page.once('dialog',d=>d.accept());
+  await page.getByRole('button',{name:'정리 완료',exact:true}).click();
+  await expect(page.locator('.action-result')).toContainText('정리를 마쳤어요');
+  await page.getByRole('button',{name:'미정리로 돌아가기'}).click();
+  await expect(rows).toHaveCount(20);
+  await expect(rows.last()).toBeFocused();
+  await expect(rows.last()).toHaveText(prior!);
+});
+
+test('review will not overwrite a newer revision',async({page,baseURL})=>{
+  const {csrf_token}=await (await page.request.get('/api/v1/session')).json();
+  const headers={Origin:baseURL!,'X-CSRF-Token':csrf_token};
+  const path='/api/v1/documents';
+  const note=await (await page.request.post(path,{headers,data:{body:'기존'}})).json();
+  await page.goto('/notes/view/?id='+note.id);
+  const complete=page.getByRole('button',{name:'정리 완료',exact:true});
+  await expect(complete).toBeVisible();
+  const other=await page.request.put(path+'/'+note.id,{headers:{...headers,'If-Match':'"'+note.revision+'"'},
+    data:{title:'기존',body:'다른 탭',tags:[],category:'Inbox',status:'inbox',type:'knowledge',related_ids:[],ai_policy:'local_only'}});
+  expect(other.ok()).toBeTruthy();
+  page.once('dialog',d=>d.accept());
+  await complete.click();
+  await expect(page.getByText('최신 원본 확인',{exact:true})).toBeVisible();
+  expect(await (await page.request.get(path+'/'+note.id)).json()).toMatchObject({body:'다른 탭',status:'inbox'});
+});
+
 test('source notes keep hostile Markdown literal in preview and after save',async({page,baseURL})=>{
   const leaks:string[]=[];
   await page.route('**/*',route=>{

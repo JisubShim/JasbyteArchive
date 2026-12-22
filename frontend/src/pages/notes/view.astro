@@ -6,6 +6,9 @@ import Shell from '../../layouts/Shell.astro';
 </Shell>
 <script>
   import { api, reindexLink, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
+  import { bindReview } from '../../lib/reviewNote';
+  import { lastInboxVisit } from '../../lib/listHistory';
+  import { instanceKey } from '../../lib/api';
   import { organizationActions } from '../../lib/noteOrganization';
   import { detail, detailMeta } from '../../lib/notes';
   import { inlineLinks, connectionPanel, restoreCitation } from '../../lib/connections';
@@ -111,13 +114,17 @@ import Shell from '../../layouts/Shell.astro';
       currentEntry?: { index:number }, entries(): { url?:string }[]
     } }).navigation;
     const previous = nav?.entries()[(nav.currentEntry?.index ?? 0)-1]?.url;
+    let fromInbox=false;
     if (previous) {
       const url = new URL(previous);
       if (url.origin === location.origin && ['/notes/', '/search/'].includes(url.pathname)) {
-        root.prepend(button(url.pathname==='/search/'?'검색 결과로 돌아가기':'목록으로 돌아가기',
+        fromInbox=url.pathname==='/notes/' && (url.search==='?status=inbox' ||
+          lastInboxVisit(note.id,await instanceKey().catch(()=>'')));
+        root.prepend(button(fromInbox?'미정리로 돌아가기':url.pathname==='/search/'?'검색 결과로 돌아가기':'목록으로 돌아가기',
           ()=>history.back(),'textlink'));
       }
     }
+    bindReview(current,actions,result,fromInbox);
     bindOutline(layout, content);
     const side = el('aside','','reading-side');
     const outline = layout.querySelector('.outline');

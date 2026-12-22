@@ -38,6 +38,16 @@ function valid(visit: Visit, now: number) {
       row.index >= 0 && row.index < 100 && Number.isFinite(row.top)));
 }
 
+export function lastInboxVisit(id:string,instance:string) {
+  if (!instance) return false;
+  try {
+    const visits=JSON.parse(sessionStorage.getItem(storageKey) ?? '[]');
+    const visit:Visit|undefined=Array.isArray(visits) ? visits[0] : undefined;
+    return !!visit && visit.instance===instance && valid(visit,Date.now()) &&
+      visit.position?.id===id && visit.filters.status==='inbox';
+  } catch { return false; }
+}
+
 // Keep only a random lookup key in browser history. Storage can be unavailable in private tabs.
 export function listHistory(instance:string) {
   const key: string = history.state?.listKey ?? crypto.randomUUID();
@@ -78,6 +88,7 @@ export function restoreRow(root: HTMLElement, position: Position) {
   const links = root.querySelectorAll<HTMLAnchorElement>('.note-link');
   const target = Array.from(links).find(link => link.dataset.id === position.id)
     ?? links[Math.min(position.index, links.length - 1)] ?? root;
+  if (target===root) root.tabIndex=-1;
   target.focus({ preventScroll:true });
   const top = Math.max(0, Math.min(position.top, window.innerHeight - target.offsetHeight));
   window.scrollBy(0, target.getBoundingClientRect().top - top);
