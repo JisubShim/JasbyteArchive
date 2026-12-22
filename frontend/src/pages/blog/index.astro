@@ -1,0 +1,32 @@
+---
+import Shell from '../../layouts/Shell.astro';
+---
+<Shell section="블로그 작업실">
+  <header>
+    <p class="eyebrow">로컬 전용 · 비공개</p>
+    <h1>블로그 작업실</h1>
+    <p class="muted">여러 기록에서 필요한 부분만 골라 한 편의 글로 정리하세요. 원본은 그대로 유지됩니다.</p>
+  </header>
+  <div class="comparison">
+    <section class="panel stack">
+      <h2>작성 중인 원고</h2>
+      <div id="drafts"></div>
+    </section>
+    <section class="panel stack">
+      <h2>글감</h2>
+      <div id="candidates"></div>
+    </section>
+  </div>
+</Shell>
+<script>
+  import { byId } from '../../lib/api';
+  import { showCandidates, showDrafts } from '../../lib/blog';
+  showDrafts(byId('drafts'));
+  showCandidates(byId('candidates'));
+</script>
+<style>
+  .comparison { align-items:start }
+  header p:last-child { margin-top:8px }
+  #candidates :global(input) { accent-color:var(--teal); width:17px; height:17px }
+  #candidates :global(.textlink) { font-size:.8rem; padding:4px 8px }
+</style>

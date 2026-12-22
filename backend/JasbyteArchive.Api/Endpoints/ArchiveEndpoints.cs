@@ -9,7 +9,7 @@ using Microsoft.Data.Sqlite;
 
 namespace JasbyteArchive.Api.Endpoints;
 
-internal sealed class ArchiveEndpoints(string? dataDirectory)
+internal sealed partial class ArchiveEndpoints(string? dataDirectory)
 {
     private const string CookieName = "jasbyte_session";
     private readonly Dictionary<string, string> sessions = [];
@@ -39,9 +39,10 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
         group.MapGet("/images/{id}", Handler(Operation.Image));
         group.MapPut("/images/{id}", Handler(Operation.SaveImage));
         group.MapPost("/backups", Handler(Operation.Backup));
+        MapBlog(group.MapGroup("/blog"));
     }
 
-    private enum Operation { Image, SaveImage, Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
+    private enum Operation { Blog, Image, SaveImage, Export, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -78,7 +79,7 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
     private static IResult Error(ArchiveError error) => Results.Json(
         new { error = new { code = error.Code, message = error.Message } }, statusCode: error.Status);
 
-    private async Task<IResult> HandleAsync(HttpContext ctx, Operation operation)
+    private async Task<IResult> HandleAsync(HttpContext ctx, Operation operation, BlogAction action = default)
     {
         ctx.Response.Headers.CacheControl = "no-store";
         var request = ctx.Request;
@@ -92,9 +93,12 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
 
             var id = request.RouteValues["id"] is string raw ? Fields.Id(raw) : Guid.Empty;
             var revision = operation is Operation.Update or Operation.Delete or Operation.Export ? ArchiveInput.Revision(request) : null;
+            Func<BlogService, object>? blog = null;
             Fields? fields = null;
             byte[]? image = null;
-            if (operation is Operation.Create or Operation.Update)
+            if (operation == Operation.Blog)
+                blog = await ReadBlog(ctx, action, id, token);
+            else if (operation is Operation.Create or Operation.Update)
             {
                 if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limits)
                     limits.MaxRequestBodySize = 4 * 1024 * 1024;
@@ -127,6 +131,14 @@ internal sealed class ArchiveEndpoints(string? dataDirectory)
                     ctx.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
                     ctx.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
                     return Results.Bytes(new ImageRepository(settings).Get(id), "image/png");
+                }
+                if (blog != null)
+                {
+                    var resultBlog = blog(new BlogService(settings));
+                    var json = JsonSerializer.SerializeToElement(resultBlog, Json);
+                    if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("revision", out var tag))
+                        ctx.Response.Headers.ETag = $"\"{tag.GetString()}\"";
+                    return Results.Json(json, statusCode: action == BlogAction.Create ? 201 : 200);
                 }
                 var service = new ArchiveService(settings);
                 if (operation == Operation.Export)

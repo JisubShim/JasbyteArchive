@@ -1,0 +1,48 @@
+---
+import Shell from '../../layouts/Shell.astro';
+import '../../styles/blog.css';
+---
+<Shell section="블로그 작업실">
+  <form id="editor" class="draft stack" autocomplete="off">
+    <header class="row between">
+      <div><a class="textlink" href="/blog/">← 작업실</a><h1>비공개 원고</h1></div>
+      <div class="row">
+        <span id="save-state" role="status" class="muted">불러오는 중…</span>
+        <button class="primary" id="save" disabled>저장</button>
+      </div>
+    </header>
+    <div id="draft-error" role="alert"></div>
+    <fieldset id="draft-fields" class="stack" disabled>
+      <label>제목<input id="title" placeholder="글 제목" /></label>
+      <details class="panel">
+        <summary>공개 정보와 글 주소</summary>
+        <div class="stack">
+          <label>요약<textarea id="summary" rows="2"></textarea></label>
+          <div class="comparison">
+            <label>공개 태그<input id="tags" placeholder="쉼표로 구분" /></label>
+            <label>프로젝트<input id="project" /></label>
+          </div>
+          <label>글 주소 이름 (slug)<input id="slug" placeholder="unity-object-pool" spellcheck="false" /></label>
+          <small>영문 소문자, 숫자, 하이픈 · 최대 64자 · GitHub Pages 검토 시 필요</small>
+        </div>
+      </details>
+      <details id="sources" class="panel">
+        <summary>출처 <span id="source-count"></span></summary>
+        <div class="stack">
+          <label>참고할 기록<select id="source-list"></select></label>
+          <div id="source-info" class="muted"></div>
+          <textarea id="original" readonly rows="6" aria-label="출처 원문"></textarea>
+          <div class="row">
+            <button id="insert" type="button" disabled>선택한 문단 삽입</button>
+          </div>
+        </div>
+      </details>
+      <label for="body">본문</label>
+      <textarea id="body" rows="14" placeholder="공개할 내용만 작성하세요." spellcheck="false"></textarea>
+    </fieldset>
+  </form>
+</Shell>
+<script>
+  import { startDraft } from '../../lib/draftEditor';
+  startDraft();
+</script>

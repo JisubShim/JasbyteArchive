@@ -9,6 +9,7 @@ import Shell from '../../layouts/Shell.astro';
   import { detail, detailMeta } from '../../lib/notes';
   import { relatedSection } from '../../lib/related';
   import { bindOutline } from '../../lib/outline';
+  import { candidateToggle } from '../../lib/blog';
   import { codeBlock } from '../../lib/codeBlock';
   import { markdown } from '../../lib/markdown';
 
@@ -43,7 +44,7 @@ import Shell from '../../layouts/Shell.astro';
     document.addEventListener('focusin', closeOutside);
     more.append(toggle, menu);
     const edit = '/notes/edit/?id=' + note.id;
-    actions.append(link('편집', edit, 'btn primary'), more);
+    actions.append(link('편집', edit, 'btn primary'), more, candidateToggle(note));
     const result = el('div', '', 'action-result');
     result.setAttribute('role', 'status');
     const remove = button('휴지통으로 이동', async () => {

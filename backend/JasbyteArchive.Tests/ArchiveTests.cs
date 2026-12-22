@@ -11,7 +11,7 @@ using Xunit;
 
 namespace JasbyteArchive.Tests;
 
-public sealed class ArchiveTests : IAsyncLifetime
+public sealed partial class ArchiveTests : IAsyncLifetime
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("jasbyte-data-");
     private WebApplication app = null!;

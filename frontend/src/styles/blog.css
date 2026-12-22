@@ -1,0 +1,19 @@
+.draft header { position:sticky; top:0; background:#fcfdfc; z-index:2; border-bottom:1px solid var(--line); padding:10px 0 }
+.draft h1 { font-size:1.42rem }
+.draft label,.draft summary { font-size:.92rem; font-weight:600 }
+.draft summary { cursor:pointer; color:var(--teal) }
+.draft details { padding:12px 18px }
+.draft details[open] summary { margin-bottom:14px }
+.draft :is(input:not([type=checkbox]),textarea,select) { width:100%; font-weight:400; display:block; margin-top:4px }
+.draft #title { font-size:1.28rem; font-weight:600 }
+.draft textarea { resize:vertical; line-height:1.75 }
+.draft #original { background:#f4f8f7 }
+.draft fieldset { min-width:0 }
+.draft pre { overflow:auto; white-space:pre-wrap; max-height:40vh; font-size:.9rem }
+.draft :focus { scroll-margin-top:120px }
+#draft-error:empty { display:none }
+@media (max-width:520px) {
+  .draft h1 { font-size:1.1rem }
+  .draft header { gap:6px }
+  #save-state { max-width:105px }
+}
