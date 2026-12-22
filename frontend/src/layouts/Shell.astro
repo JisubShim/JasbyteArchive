@@ -58,7 +58,9 @@ const links = [
       retry.onclick = check;
       check();
       window.addEventListener('pageshow', event => {
-        if (event.persisted && !document.querySelector('form[data-dirty]')) location.reload();
+        if (!event.persisted || document.querySelector('form[data-dirty]')) return;
+        if (document.getElementById('filters')) check();
+        else location.reload();
       });
     </script>
   </body>

@@ -95,3 +95,77 @@ test('composition and invalid input do not submit, and retry keeps the applied q
   await expect(page.locator('#results')).toContainText('일치하는 문서가 없습니다');
   expect(requests).toEqual(['기록','기록']);
 });
+
+test('returning from details restores the row on fresh results and corrects a removed page', async ({page}) => {
+  const query = '오브젝트복원검사';
+  const tag = 'Unity복원검사';
+  const items = Array.from({length:45}, (_, i) => ({
+    id:'00000000-0000-4000-8000-' + String(i).padStart(12, '0'),
+    title:query + ' ' + i, category:'Game Development', type:'knowledge', tags:[tag],
+    updated_at:'2026-01-01', status:'inbox', excerpt:'목록에만 표시할 문장',
+  }));
+  let fail = false;
+  await page.route('**/api/v1/search?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get('q')).toBe(query);
+    expect(params.get('tag')).toBe(tag);
+    expect(params.has('sort')).toBe(false);
+    if (fail) return route.fulfill({ status:503, json:{error:{code:'UNAVAILABLE',message:'조회 실패'}} });
+    const current = Number(params.get('page'));
+    return route.fulfill({json:{total:items.length, page:current, limit:20,
+      items:items.slice(20 * (current-1), 20 * current)}});
+  });
+  await page.route('**/api/v1/documents/*', route => {
+    const note = items.find(item => route.request().url().endsWith(item.id))!;
+    return route.fulfill({headers:{ETag:'"first"'},json:{...note, body:'본문', related_documents:[]}});
+  });
+  await page.goto('/search/');
+  const q = page.getByLabel('검색어');
+  await q.fill(query);
+  await page.locator('#tag').fill(tag);
+  await q.press('Enter');
+  const next = page.getByRole('button',{name:'다음'});
+  await next.click();
+  const rows = page.locator('#results .note-link');
+  await expect(rows.first()).toHaveText(items[20].title);
+  const storage = () => page.evaluate(() => JSON.stringify([location.href,history.state,localStorage]));
+  for (const index of [7, 8, 9]) {
+    const row = rows.nth(index);
+    await row.evaluate(link => link.scrollIntoView({block:'center'}));
+    const top = (await row.boundingBox())!.y;
+    await row.press('Enter');
+    await expect(page.locator('h1')).toHaveText(items[20+index].title);
+    await page.goBack();
+    await expect(row).toBeFocused();
+    await expect(row).toHaveText(items[20+index].title);
+    await expect(q).toHaveValue(query);
+    await expect(page.locator('#tag')).toHaveValue(tag);
+    expect(Math.abs((await row.boundingBox())!.y - top)).toBeLessThan(2);
+  }
+  expect(await storage()).not.toContain(query);
+  expect(await storage()).not.toContain(tag);
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain('목록에만 표시할 문장');
+  await page.goForward();
+  await expect(page.locator('h1')).toHaveText(items[29].title);
+  items.splice(29,1);
+  fail = true;
+  await page.goBack();
+  await expect(page.locator('#results')).toContainText('조회 실패');
+  await expect(rows).toHaveCount(0);
+  fail = false;
+  await page.locator('#results button').click();
+  await expect(rows.nth(9)).toBeFocused();
+  await expect(rows.nth(9)).toHaveText(query + ' 30');
+  await next.click();
+  await expect(rows).toHaveCount(4);
+  await rows.first().click();
+  await expect(page.locator('h1')).toHaveText(items[40].title);
+  items.splice(40);
+  await page.goBack();
+  await expect(rows.first()).toBeFocused();
+  await expect(rows.first()).toHaveText(items[20].title);
+  await expect(next).toBeDisabled();
+  await page.getByRole('button',{name:'초기화'}).click();
+  await expect(q).toHaveValue('');
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(query);
+});
