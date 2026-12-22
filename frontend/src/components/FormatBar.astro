@@ -32,7 +32,7 @@ const groups: Tool[][] = [
         <button type="button" data-format={kind} aria-label={name}
           title={key ? name + ' (Ctrl+' + key + ')' : name}
           aria-keyshortcuts={key ? 'Control+' + key + ' Meta+' + key : undefined}>
-          {text || <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>}
+          {text || <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" aria-hidden="true"><path d={path} /></svg>}
         </button>
       ))}
     </div>

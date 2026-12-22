@@ -32,7 +32,7 @@ const links = [
         {links.map(([label, href, path]) =>
           <a href={href} aria-current={section === label ? 'page' : undefined}
              aria-keyshortcuts={showShortcut && href === '/search/' ? 'Control+K' : undefined}>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d={path}/></svg>{label}
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"><path d={path}/></svg>{label}
             {showShortcut && href === '/search/' && <kbd aria-hidden="true">Ctrl K</kbd>}
           </a>)}
       </nav>
