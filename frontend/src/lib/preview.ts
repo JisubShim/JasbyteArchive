@@ -19,7 +19,7 @@ export function bindPreview(body: HTMLTextAreaElement, pendingImage: (id: string
   function refresh() {
     clearTimeout(timer);
     if (preview.hidden) return;
-    markdown(render, body.value, undefined, pendingImage);
+    markdown(render, body.value, pendingImage);
     syncScroll();
   }
 

@@ -25,6 +25,9 @@ nav svg { width:19px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-l
 #health[data-state=ready]::before { background:#258673; box-shadow:0 0 0 4px #dceee8 }
 #health[data-state=error]::before { background:#ae4034 }
 main { margin-left:242px; padding:clamp(26px,5vw,76px); min-height:100dvh }
+@media(min-width:801px) {
+  main:has(.reading) { padding-inline:min(4vw,76px) }
+}
 main > * { max-width:1080px; margin-inline:auto }
 main > * + * { margin-top:26px }
 h1,h2,h3 { font-weight:700; line-height:1.4; letter-spacing:-.04em }

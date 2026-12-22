@@ -13,12 +13,10 @@ function destination(href: string) {
 
 const localImage = /^\.\.\/jasbyte-images\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.png$/;
 
-export function markdown(root: HTMLElement, source: string, outline?: HTMLElement,
-  pendingImage?: (id: string) => string | undefined) {
+export function markdown(root: HTMLElement, source: string, pendingImage?: (id: string) => string | undefined) {
   // Reuse the same image during typing so each keystroke doesn't fetch it again.
   const existing = Array.from(root.querySelectorAll('img'));
   let headings = 0;
-  outline?.replaceChildren();
   function append(parent: HTMLElement, tokens: Token[] = []) {
     for (const token of tokens) {
       switch (token.type) {
@@ -36,7 +34,6 @@ export function markdown(root: HTMLElement, source: string, outline?: HTMLElemen
           heading.id = 'section-' + ++headings;
           append(heading, token.tokens);
           parent.append(heading);
-          outline?.append(link(heading.textContent || '제목', '#' + heading.id));
           break;
         }
         case 'paragraph': case 'strong': case 'em': case 'del': case 'blockquote': {
@@ -113,8 +110,6 @@ export function markdown(root: HTMLElement, source: string, outline?: HTMLElemen
   root.replaceChildren();
   try { append(root, marked.lexer(source)); }
   catch {
-    outline?.replaceChildren();
     root.replaceChildren(el('p', '미리보기를 만들 수 없어 원문을 표시합니다.', 'error'), el('pre', source));
   }
-  if (outline) outline.hidden = !outline.childElementCount;
 }

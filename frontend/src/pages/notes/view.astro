@@ -8,6 +8,7 @@ import Shell from '../../layouts/Shell.astro';
   import { api, reindexLink, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
   import { detail, meta } from '../../lib/notes';
   import { relatedSection } from '../../lib/related';
+  import { bindOutline } from '../../lib/outline';
   import { markdown } from '../../lib/markdown';
 
   load(byId('document'), async root => {
@@ -60,11 +61,12 @@ import Shell from '../../layouts/Shell.astro';
     actions.append(download, remove);
     const info = meta(note);
     info.append(note.type, note.ai_policy === 'allow_external' ? '외부 전송 허용' : '외부 전송 금지');
-    const outline = el('div', '', 'outline panel');
-    outline.setAttribute('aria-label', '목차');
+    const layout = el('div', '', 'reading-layout');
     const content = el('div', '', 'markdown');
-    markdown(content, note.body, outline);
-    root.replaceChildren(el('h1', note.title), info, actions, result, outline, content, relatedSection(note));
+    markdown(content, note.body);
+    layout.append(content);
+    root.replaceChildren(el('h1', note.title), info, actions, result, layout, relatedSection(note));
+    bindOutline(layout, content);
     if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'), reindexLink());
   });
 </script>
