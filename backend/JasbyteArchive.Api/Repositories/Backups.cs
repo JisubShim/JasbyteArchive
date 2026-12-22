@@ -13,6 +13,33 @@ internal sealed record Snapshot(Guid Id, DateTimeOffset CreatedAt, int Documents
 internal static class Backups
 {
     private const string Manifest = "manifest.json";
+    private sealed record VersionedSnapshot(Guid Id, DateTimeOffset CreatedAt, int Documents, int Trash,
+        bool NeedsReview, SnapshotFile[] Files, int FormatVersion, bool OrganizationPresent, int OrganizationSchema);
+
+    private static Snapshot ParseManifest(byte[] bytes)
+    {
+        using var doc = JsonDocument.Parse(bytes);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw ArchiveError.Invalid();
+        if (!doc.RootElement.TryGetProperty("format_version", out _))
+        {
+            var legacy = JsonSerializer.Deserialize<Snapshot>(bytes, Options) ?? throw ArchiveError.Invalid();
+            if (legacy.Files.Any(f => f is null || f.Path == OrganizationRepository.Relative))
+                throw ArchiveError.Invalid();
+            return legacy;
+        }
+        var current = JsonSerializer.Deserialize<VersionedSnapshot>(bytes, Options) ?? throw ArchiveError.Invalid();
+        if (current.FormatVersion != 2 || current.OrganizationSchema != (current.OrganizationPresent ? 1 : 0) ||
+            current.Files.Any(f => f is null) ||
+            current.OrganizationPresent != current.Files.Any(f => f.Path == OrganizationRepository.Relative))
+            throw ArchiveError.Invalid();
+        return new(current.Id, current.CreatedAt, current.Documents, current.Trash, current.NeedsReview, current.Files);
+    }
+
+    private static IEnumerable<SnapshotFile> OrganizationFiles(ArchiveSettings data)
+    {
+        var file = new OrganizationRepository(data).Load();
+        if (file.Present) yield return new(OrganizationRepository.Relative, file.Revision);
+    }
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -30,7 +57,7 @@ internal static class Backups
         {
             RequireDirectory(data.Root);
             foreach (var child in Directory.EnumerateFileSystemEntries(data.Root))
-                if (Path.GetFileName(child) is not ("vault" or "trash" or "blog" or Manifest))
+                if (Path.GetFileName(child) is not ("vault" or "trash" or "blog" or "organization" or Manifest))
                     throw ArchiveError.Invalid();
 
             var vault = Path.Join(data.Root, "vault");
@@ -49,6 +76,7 @@ internal static class Backups
             .Select(f => new SnapshotFile(Path.GetRelativePath(data.Root, f.Path).Replace('\\', '/'),
                 Frontmatter.Revision(Read(f.Path))))
             .Concat(imageFiles)
+            .Concat(notesOnly ? [] : OrganizationFiles(data))
             .Concat(notesOnly ? [] : new BlogFiles(data).Inspect(snapshot))
             .OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
     }
@@ -69,7 +97,16 @@ internal static class Backups
             token.ThrowIfCancellationRequested();
             output.Save(id, images.Get(id), token);
         }
-        if (!notesOnly) new BlogFiles(source).CopyTo(target, token);
+        if (!notesOnly)
+        {
+            new BlogFiles(source).CopyTo(target, token);
+            var organization = new OrganizationRepository(source).Load();
+            if (organization.Present)
+            {
+                EnsureChild(target.Root, "organization");
+                CreateFile(Path.Join(target.Root, OrganizationRepository.Relative), organization.Bytes);
+            }
+        }
         if (!inventory.SequenceEqual(Inspect(source, notesOnly: notesOnly)) ||
             !inventory.SequenceEqual(Inspect(target, notesOnly: notesOnly)))
             throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
@@ -106,7 +143,9 @@ internal static class Backups
         var review = missing.Length != 0 || images.Length != 0 || inventory.Issues.Count != 0;
         var reviewCounts = new { missing_notes = missing.Length, missing_images = images.Length,
             document_issues = inventory.Issues.Count };
-        var snapshot = new Snapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, notes, trash, review, files);
+        var present = files.Any(f => f.Path == OrganizationRepository.Relative);
+        var snapshot = new VersionedSnapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, notes, trash, review, files,
+            2, present, present ? 1 : 0);
         CreateFile(Path.Join(stage.Root, Manifest), JsonSerializer.SerializeToUtf8Bytes(snapshot, Options));
         var destination = Path.Join(parent, snapshot.Id.ToString());
         RequireDirectory(stage.Root);
@@ -114,7 +153,7 @@ internal static class Backups
             throw ArchiveError.Conflict("SNAPSHOT_CHANGED");
         token.ThrowIfCancellationRequested();
         Directory.Move(stage.Root, destination);
-        return new { snapshot.Id, snapshot.CreatedAt, snapshot.Documents, snapshot.Trash, snapshot.NeedsReview, review_counts = reviewCounts };
+        return new { snapshot.Id, snapshot.CreatedAt, snapshot.Documents, snapshot.Trash, snapshot.NeedsReview, snapshot.OrganizationPresent, review_counts = reviewCounts };
     }
 
     private static string NewDestination(ArchiveSettings source, string destination)
@@ -157,8 +196,7 @@ internal static class Backups
 
         var snapshot = new ArchiveSettings(Path.Join(source.Backups, id.ToString("D")));
         var manifestBytes = Read(Path.Join(snapshot.Root, Manifest));
-        var manifest = JsonSerializer.Deserialize<Snapshot>(manifestBytes, Options)
-            ?? throw ArchiveError.Invalid();
+        var manifest = ParseManifest(manifestBytes);
         var files = Inspect(snapshot, snapshot: true);
         if (manifest.Id != id || manifest.NeedsReview || !files.SequenceEqual(manifest.Files) ||
             manifest.Documents != files.Count(f => f.Path.StartsWith("vault/notes/", StringComparison.Ordinal)) ||
