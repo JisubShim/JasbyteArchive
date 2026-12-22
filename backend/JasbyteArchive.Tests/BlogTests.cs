@@ -81,4 +81,65 @@ public sealed partial class ArchiveTests
         await Send("POST", Drafts, input, 403);
         await Send("PUT", select, yes, 403, Rev(empty));
     }
+
+    private async Task<JsonNode?> DraftPng(string path, string revision, byte[] png, int expected = 200)
+    {
+        using var content = new ByteArrayContent(png);
+        content.Headers.ContentType = new("image/png");
+        using var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = content };
+        request.Headers.TryAddWithoutValidation("If-Match", $"\"{revision}\"");
+        using var response = await client.SendAsync(request, Token);
+        Assert.Equal(expected, (int)response.StatusCode);
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync(Token));
+    }
+
+    [Fact]
+    public async Task BlogCopiesAreImmutableAndSourcesRequireExplicitReconfirmation()
+    {
+        await Login();
+        var note = await Create("기록");
+        var id = Guid.NewGuid();
+        var url = Drafts + "/" + id;
+        var draft = await Send("POST", Drafts, NewDraft(id, note), 201);
+        var image = Guid.NewGuid();
+        var path = $"{url}/images/{image}";
+        var other = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        await DraftPng(path, Rev(note), Pixel(), 409);
+        await DraftPng(path, Rev(draft), [1,2], 422);
+        await DraftPng(path, Rev(draft), Pixel());
+        var asset = await DraftPng(path, Rev(draft), Pixel());
+        await DraftPng(path, Rev(draft), other, 409);
+        var edit = draft["content"]!;
+        edit["images"] = new JsonArray(asset);
+        asset!["alt"] = "사본";
+        edit["body"] = $"![사본](../assets/{id}/{image}.png)";
+        var second = await Send("POST", Drafts, NewDraft(Guid.NewGuid(), note), 201);
+        await Send("PUT", Drafts + "/" + second["id"], edit, 404, Rev(second));
+        draft = await Send("PUT", url, edit, revision: Rev(draft));
+        Assert.Equal(Pixel(), await client.GetByteArrayAsync(path, Token));
+
+        async Task<string> State() => (await Send("GET", url))["source_states"]![0]!["state"]!.ToString();
+        var moved = Path.Join(Notes, "이름 변경.md");
+        File.Move(Directory.GetFiles(Notes).Single(), moved);
+        Assert.Equal("reindex", await State());
+        await Send("POST", "index/rebuild");
+        Assert.Equal("active", await State());
+        File.AppendAllText(moved, "새 문장");
+        Assert.Equal("reindex", await State());
+        await Send("POST", "index/rebuild");
+        Assert.Equal("changed", await State());
+        draft = await Send("PUT", url, edit, revision: Rev(draft));
+        Assert.Equal("changed", await State());
+        var current = await Send("GET", "documents/" + note["id"]);
+        edit["sources"]![0]!["revision"] = Rev(current);
+        draft = await Send("PUT", url, edit, revision: Rev(draft));
+        Assert.Equal("active", await State());
+        var archived = await Send("PUT", "documents/" + note["id"], Edit("보관", [], "archived"), revision: Rev(current));
+        Assert.Equal("archived", await State());
+        await Send("DELETE", "documents/" + note["id"], revision: Rev(archived));
+        Assert.Equal("missing", await State());
+        await Send("PUT", url, edit, revision: Rev(draft));
+        Assert.Equal(Pixel(), await client.GetByteArrayAsync(path, Token));
+    }
 }

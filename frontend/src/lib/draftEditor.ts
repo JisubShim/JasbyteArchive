@@ -1,7 +1,10 @@
 import { api, button, byId, el, failure, load, RequestError } from './api';
-import { draftUrl, match, sourceLabel, type Content, type Draft } from './blog';
-import { detail } from './notes';
-import { insertText } from './formatBar';
+import { draftUrl, match, type Content, type Draft } from './blog';
+import { bindFormatting, insertText } from './formatBar';
+import { draftImages } from './draftImages';
+import { draftSources } from './draftSources';
+import { bindClipboardImages } from './clipboardImages';
+import { bindPreview } from './preview';
 
 export function startDraft() {
   const error = byId('draft-error');
@@ -24,18 +27,13 @@ function edit(draft:Draft) {
   const title = field('title'), summary = field('summary'), tags = field('tags');
   const project = field('project'), slug = field('slug');
   const body = byId<HTMLTextAreaElement>('body');
-  const source = byId<HTMLSelectElement>('source-list');
-  const original = byId<HTMLTextAreaElement>('original');
-  const insert = byId<HTMLButtonElement>('insert');
-  const info = byId('source-info');
   const path = draftUrl(draft.id);
-  let sources = draft.content.sources.slice();
   let baseline = '';
   let saving = false;
 
   function read():Content {
     return {title:title.value, summary:summary.value, tags:tags.value.split(',').map(t => t.trim()).filter(Boolean),
-      project:project.value, slug:slug.value, body:body.value, sources};
+      project:project.value, slug:slug.value, body:body.value, sources:sources.read(), ...images.read()};
   }
 
   function changed() {
@@ -46,47 +44,36 @@ function edit(draft:Draft) {
   }
   form.oninput = changed;
   window.addEventListener('beforeunload', event => {
-    if (saving || form.dataset.dirty) {
+    if (saving || busy || form.dataset.dirty) {
       event.preventDefault();
     }
   });
 
-  let requestId = 0;
-  async function showSource() {
-    const ticket = ++requestId;
-    const selected = sources[source.selectedIndex];
-    original.value = '';
-    insert.disabled = true;
-    info.textContent = '출처 불러오는 중…';
-    try {
-      const {note} = await detail(selected.id);
-      if (ticket !== requestId) return;
-      if (note.status === 'archived') { info.textContent = '보관된 기록입니다.'; return; }
-      original.value = note.body;
-      info.textContent = '원문에서 필요한 부분을 선택하세요. 출처 정보는 비공개입니다.';
-      insert.disabled = false;
-    } catch (e) {
-      if (ticket === requestId) failure(info,e,showSource);
-    }
+  let busy = false;
+  function preparing(active:boolean) {
+    busy = active;
+    save.disabled = saving || busy;
+    byId<HTMLFieldSetElement>('draft-fields').disabled = saving || busy;
   }
-
-  function drawSources() {
-    ++requestId;
-    source.replaceChildren(...draft.source_states.map(s =>
-      new Option((s.title || '열 수 없는 출처') + ' · ' + sourceLabel[s.state], s.id)));
-    byId('source-count').textContent = sources.length + '개';
-    if (byId<HTMLDetailsElement>('sources').open) void showSource();
-  }
-  byId('sources').ontoggle = () => {
-    if (byId<HTMLDetailsElement>('sources').open) void showSource();
-  };
-  source.onchange = showSource;
-  insert.onclick = () => {
-    const text = original.value.slice(original.selectionStart, original.selectionEnd);
-    if (!text) { info.textContent = '먼저 원문의 일부를 선택하세요.'; return; }
+  const images = draftImages(draft.id,path,body,changed);
+  const preview = bindPreview(body,undefined,{imageUrl:images.imageUrl, inertLinks:true});
+  function write() {
+    if (byId('source').hidden) preview.show('write');
     body.focus();
+  }
+  const sources = draftSources(changed, text => {
+    write();
     insertText(body,text);
-  };
+  }, (id,blob) => {
+    preparing(false);
+    write();
+    images.attach(id,blob);
+  }, preparing);
+  const clipboard = bindClipboardImages(body,preparing,(id,blob) => {
+    preparing(false);
+    images.attach(id,blob);
+  });
+  bindFormatting(form,body);
 
   function apply(saved:Draft) {
     draft = saved;
@@ -97,8 +84,9 @@ function edit(draft:Draft) {
     project.value = value.project;
     slug.value = value.slug;
     body.value = value.body;
-    sources = value.sources.slice();
-    drawSources();
+    sources.reset(draft);
+    images.reset(value);
+    preview.refresh();
     baseline = JSON.stringify(read());
     changed();
     error.replaceChildren();
@@ -126,12 +114,13 @@ function edit(draft:Draft) {
 
   form.onsubmit = async event => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || clipboard.deferSave() || busy) return;
     const content = read();
     saving = fields.disabled = save.disabled = true;
     state.textContent = '저장 중…';
     error.replaceChildren();
     try {
+      await images.upload(draft.revision);
       const saved = await api<Draft>(path,{method:'PUT', headers:match(draft.revision),body:JSON.stringify(content)});
       apply(saved);
     } catch (e) {

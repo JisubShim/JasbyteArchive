@@ -13,12 +13,14 @@ function destination(href: string) {
 
 const localImage = /^\.\.\/jasbyte-images\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.png$/;
 
-interface MarkdownOptions {
+export interface MarkdownOptions {
+  imageUrl?: (href:string) => string | undefined;
+  inertLinks?: boolean;
   pendingImage?: (id: string) => string | undefined;
   codeBlock?: (pre: HTMLPreElement, source: string, language?: string) => HTMLElement;
 }
 
-export function markdown(root: HTMLElement, source: string, { pendingImage, codeBlock }: MarkdownOptions = {}) {
+export function markdown(root: HTMLElement, source: string, { pendingImage, codeBlock, imageUrl, inertLinks }: MarkdownOptions = {}) {
   // Reuse the same image during typing so each keystroke doesn't fetch it again.
   const existing = Array.from(root.querySelectorAll('img'));
   let headings = 0;
@@ -77,8 +79,8 @@ export function markdown(root: HTMLElement, source: string, { pendingImage, code
         case 'image': {
           const id = localImage.exec(token.href)?.[1];
           const alt = token.text || '[이미지]';
-          if (!id) { parent.append(alt); break; }
-          const src = pendingImage?.(id) ?? '/api/v1/images/' + id;
+          const src = imageUrl ? imageUrl(token.href) : id ? pendingImage?.(id) ?? '/api/v1/images/' + id : undefined;
+          if (!src) { parent.append(alt); break; }
           const index = existing.findIndex(node => node.getAttribute('src') === src);
           const image = index < 0 ? el('img') : existing.splice(index, 1)[0];
           image.alt = alt;
@@ -92,7 +94,7 @@ export function markdown(root: HTMLElement, source: string, { pendingImage, code
         }
         case 'link': {
           const href = destination(token.href);
-          if (!href) { append(parent, token.tokens); break; }
+          if (!href || inertLinks) { append(parent, token.tokens); break; }
           const a = link('', href);
           if (!href.startsWith('#')) {
             a.target = '_blank';

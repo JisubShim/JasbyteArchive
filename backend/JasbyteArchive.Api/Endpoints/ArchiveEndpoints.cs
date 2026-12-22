@@ -79,6 +79,24 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
     private static IResult Error(ArchiveError error) => Results.Json(
         new { error = new { code = error.Code, message = error.Message } }, statusCode: error.Status);
 
+    private static async Task<byte[]> ReadImage(HttpRequest request, CancellationToken token)
+    {
+        if (request.ContentLength > ClipboardPng.MaxBytes) throw ClipboardPng.TooLarge();
+        if (request.ContentLength is not > 0 || request.ContentType != "image/png")
+            throw ClipboardPng.Invalid();
+        var bytes = new byte[request.ContentLength.Value];
+        await request.Body.ReadExactlyAsync(bytes, token);
+        return bytes;
+    }
+
+    private static IResult Png(HttpContext ctx, byte[] bytes)
+    {
+        ctx.Response.Headers.XContentTypeOptions = "nosniff";
+        ctx.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        ctx.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        return Results.Bytes(bytes, "image/png");
+    }
+
     private async Task<IResult> HandleAsync(HttpContext ctx, Operation operation, BlogAction action = default)
     {
         ctx.Response.Headers.CacheControl = "no-store";
@@ -106,11 +124,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
             }
             else if (operation == Operation.SaveImage)
             {
-                if (request.ContentLength > ClipboardPng.MaxBytes) throw ClipboardPng.TooLarge();
-                if (request.ContentLength is not > 0 || request.ContentType != "image/png")
-                    throw ClipboardPng.Invalid();
-                image = new byte[request.ContentLength.Value];
-                await request.Body.ReadExactlyAsync(image, token);
+                image = await ReadImage(request, token);
             }
             else if (ctx.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
                 throw ArchiveError.Invalid();
@@ -127,14 +141,12 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                 }
                 if (operation == Operation.Image)
                 {
-                    ctx.Response.Headers.XContentTypeOptions = "nosniff";
-                    ctx.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
-                    ctx.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
-                    return Results.Bytes(new ImageRepository(settings).Get(id), "image/png");
+                    return Png(ctx, new ImageRepository(settings).Get(id));
                 }
                 if (blog != null)
                 {
                     var resultBlog = blog(new BlogService(settings));
+                    if (resultBlog is byte[] png) return Png(ctx, png);
                     var json = JsonSerializer.SerializeToElement(resultBlog, Json);
                     if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("revision", out var tag))
                         ctx.Response.Headers.ETag = $"\"{tag.GetString()}\"";

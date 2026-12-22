@@ -7,7 +7,7 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints
 {
-    private enum BlogAction { Candidates, Select, List, Create, Detail, Update }
+    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload }
     private sealed record Selection(bool Selected);
     private sealed record NewDraft(Guid Id, SourceRef[] Sources);
 
@@ -20,11 +20,14 @@ internal sealed partial class ArchiveEndpoints
         group.MapPost("/drafts", Handle(BlogAction.Create));
         group.MapGet("/drafts/{id}", Handle(BlogAction.Detail));
         group.MapPut("/drafts/{id}", Handle(BlogAction.Update));
+        group.MapGet("/drafts/{id}/images/{imageId}", Handle(BlogAction.Image));
+        group.MapPut("/drafts/{id}/images/{imageId}", Handle(BlogAction.Upload));
     }
 
     private async Task<Func<BlogService, object>> ReadBlog(HttpContext ctx, BlogAction action, Guid id, CancellationToken token)
     {
         var request = ctx.Request;
+        var imageId = request.RouteValues["imageId"] is string raw ? Fields.Id(raw) : Guid.Empty;
         if (HttpMethods.IsGet(request.Method))
         {
             if (ctx.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true) throw ArchiveError.Invalid();
@@ -32,12 +35,18 @@ internal sealed partial class ArchiveEndpoints
             {
                 BlogAction.Candidates => service => service.Candidates(),
                 BlogAction.List => service => service.List(),
+                BlogAction.Image => service => service.Image(id, imageId),
                 BlogAction.Detail => service => service.Detail(service.Current(id)),
                 _ => throw ArchiveError.Invalid()
             };
         }
 
         var revision = action == BlogAction.Create ? "" : ArchiveInput.Revision(request);
+        if (action == BlogAction.Upload)
+        {
+            var bytes = await ReadImage(request, token);
+            return service => service.Upload(id, revision, imageId, bytes, token);
+        }
         if (!request.HasJsonContentType()) throw ArchiveError.Invalid();
         const int max = 4 * 1024 * 1024;
         if (request.ContentLength > max) throw ArchiveError.Large();

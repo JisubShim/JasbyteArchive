@@ -17,3 +17,15 @@
   .draft header { gap:6px }
   #save-state { max-width:105px }
 }
+
+.draft-panes { display:grid; grid-template-columns:minmax(0,1fr); gap:18px }
+.draft [data-view=split] .draft-panes { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.draft [data-view=preview] #formats { display:none }
+.draft [aria-pressed=true] { color:var(--teal); background:var(--tint) }
+.draft #body,.draft #render { height:clamp(340px,48vh,650px); padding:16px; resize:none; margin-top:6px; overflow:auto }
+.draft #body { font-family:Consolas,"Malgun Gothic",monospace }
+.draft #preview > h2 { font-size:.92rem; line-height:1.65 }
+.draft #source-add { width:auto }
+.asset-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:12px; border:1px solid var(--line); border-radius:10px }
+.asset-row img,#source-images img { width:72px; height:60px; object-fit:contain; background:var(--tint) }
+.asset-row > label:first-of-type { flex:1; min-width:min(220px,100%) }

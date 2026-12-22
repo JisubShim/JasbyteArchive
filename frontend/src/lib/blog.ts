@@ -3,7 +3,9 @@ import type { Note } from './notes';
 
 export interface Source { id:string; revision:string }
 export interface State { id:string; state:string; title?:string; revision?:string }
+export interface Asset { id:string; hash:string; alt:string }
 export interface Content {
+  images:Asset[]; cover?:string;
   title:string; summary:string; project:string; slug:string; tags:string[]; sources:Source[]; body:string;
 }
 export interface Draft { id:string; revision:string; content:Content; source_states:State[] }

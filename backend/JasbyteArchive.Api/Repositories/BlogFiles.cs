@@ -69,6 +69,39 @@ internal sealed class BlogFiles(ArchiveSettings data)
         }
     }
 
+    internal string Assets => Path.Join(Root, "assets");
+    private string Folder(Guid draftId) => Path.Join(Assets, draftId.ToString("D"));
+    private string ImagePath(Guid draftId, Guid id) => Path.Join(Folder(draftId), $"{id:D}.png");
+
+    public byte[] Image(Guid draftId, Guid id)
+    {
+        var path = ImagePath(draftId, id);
+        if (!Exists(Assets, true) || !Exists(Folder(draftId), true) || !Exists(path))
+            throw new ArchiveError(404, "IMAGE_NOT_FOUND", "원고 이미지 사본을 찾을 수 없습니다.");
+        if (new FileInfo(path).Length > ClipboardPng.MaxBytes) throw ClipboardPng.TooLarge();
+        var bytes = Read(path);
+        ClipboardPng.Validate(bytes);
+        return bytes;
+    }
+
+    public void VerifyImages(Guid draftId, DraftImage[] images)
+    {
+        foreach (var image in images)
+            if (Frontmatter.Revision(Image(draftId, image.Id)) != image.Hash)
+                throw new ArchiveError(409, "IMAGE_CONFLICT", "원고 이미지가 변경됐습니다. 사본을 확인하세요.");
+    }
+
+    public object Upload(Guid draftId, Guid imageId, byte[] bytes, CancellationToken token)
+    {
+        ClipboardPng.Validate(bytes);
+        EnsureChild(EnsureChild(Root, "assets"), draftId.ToString("D"));
+        var path = ImagePath(draftId, imageId);
+        if (!Exists(path)) Write(path, bytes, null, token);
+        else if (!bytes.AsSpan().SequenceEqual(Image(draftId, imageId)))
+            throw new ArchiveError(409, "IMAGE_CONFLICT", "다른 이미지가 이미 등록된 ID입니다.");
+        return new { id = imageId, hash = Frontmatter.Revision(bytes) };
+    }
+
     internal static bool IsTemp(string path)
     {
         var name = Path.GetFileName(path);

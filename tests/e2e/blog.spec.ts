@@ -56,3 +56,72 @@ test('candidates produce one blank private draft and conflicting saves preserve 
   await expect(body).toHaveValue('두 번째 입력');
   await expect(page.locator('#source-list option')).toHaveCount(3);
 });
+
+async function openDraft(page:Page,origin:string, title:string, text:string) {
+  const note = await seed(page,origin,title,text);
+  const {csrf_token} = await (await page.request.get('/api/v1/session')).json();
+  const headers = {Origin:origin,'X-CSRF-Token':csrf_token};
+  const response = await page.request.post('/api/v1/blog/drafts',{
+    headers, data:{id:crypto.randomUUID(),sources:[{id:note.id,revision:note.revision}]},
+  });
+  const draft = await response.json();
+  await page.goto('/blog/edit/?id=' + draft.id);
+  await expect(page.locator('#body')).toBeEditable();
+  return {note,headers};
+}
+
+async function pasteImage(page:Page) {
+  await page.locator('#body').evaluate(async node => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 20;
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!)));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([blob],'sample.png',{type:'image/png'}));
+    node.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+  });
+  await expect(page.locator('#body')).toHaveValue(/\.\.\/assets\//);
+}
+
+test('draft copies survive a failed image upload and edits keep the original source revision', async ({page,baseURL})=>{
+  const {note,headers} = await openDraft(page,baseURL!,'출처 수정','문단 원본');
+  const uploads:string[] = [];
+  await page.route('**/blog/drafts/*/images/*',route=>{
+    if (route.request().method() !== 'PUT') return route.continue();
+    uploads.push(route.request().url());
+    if (uploads.length === 1) return route.fulfill({status:503,json:{error:{code:'STORAGE_UNAVAILABLE'}}});
+    return route.continue();
+  });
+  const body = page.locator('#body');
+  await body.fill('예시');
+  await body.selectText();
+  await body.press('Control+b');
+  await expect(body).toHaveValue('**예시**');
+  await body.press('End');
+  await pasteImage(page);
+  const input = await body.inputValue();
+  await expect(page.locator('#render img')).toHaveJSProperty('naturalWidth',20);
+  await page.getByLabel('대체 텍스트').fill('예제 화면');
+  await page.getByLabel('대표 이미지').check();
+  await body.press('Control+s');
+  await expect(page.locator('#save-state')).toHaveText('저장 실패');
+  await expect(body).toHaveValue(input);
+  await page.locator('#save').click();
+  await expect(page.locator('#save-state')).toHaveText('저장됨');
+  expect(uploads).toEqual([uploads[0],uploads[0]]);
+  const changed = await page.request.put('/api/v1/documents/'+note.id,{
+    headers:{...headers,'If-Match':'"' + note.revision + '"'},
+    data:{title:note.title,body:'새 문단',tags:[],status:'inbox',type:'knowledge',category:'Inbox',ai_policy:'local_only',related_ids:[]},
+  });
+  expect(changed.ok()).toBe(true);
+  await page.reload();
+  await expect(body).toHaveValue(input);
+  await expect(page.locator('#render img')).toHaveJSProperty('naturalWidth',20);
+  await expect(page.getByLabel('대표 이미지')).toBeChecked();
+  await page.locator('#sources summary').click();
+  await expect(page.locator('#original')).toHaveValue('새 문단');
+  await page.getByRole('button',{name:'출처 확인'}).click();
+  await page.locator('#save').click();
+  await expect(page.locator('#save-state')).toHaveText('저장됨');
+  await expect(body).toHaveValue(input);
+  await expect(page.locator('#source-count')).not.toContainText('확인 필요');
+});

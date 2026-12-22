@@ -1,4 +1,5 @@
 ---
+import FormatBar from '../../components/FormatBar.astro';
 import Shell from '../../layouts/Shell.astro';
 import '../../styles/blog.css';
 ---
@@ -30,15 +31,41 @@ import '../../styles/blog.css';
         <summary>출처 <span id="source-count"></span></summary>
         <div class="stack">
           <label>참고할 기록<select id="source-list"></select></label>
+          <div class="row">
+            <select id="source-add" aria-label="글감에서 출처 추가"></select>
+            <button id="source-remove" type="button">출처 제거</button>
+          </div>
+          <div id="source-error"></div>
           <div id="source-info" class="muted"></div>
+          <div id="source-images" class="row"></div>
           <textarea id="original" readonly rows="6" aria-label="출처 원문"></textarea>
           <div class="row">
             <button id="insert" type="button" disabled>선택한 문단 삽입</button>
           </div>
         </div>
       </details>
-      <label for="body">본문</label>
-      <textarea id="body" rows="14" placeholder="공개할 내용만 작성하세요." spellcheck="false"></textarea>
+      <div id="workspace" class="stack">
+        <div class="row between">
+          <FormatBar />
+          <div class="row" role="group" aria-label="원고 화면">
+            <button type="button" data-mode="write">작성</button>
+            <button type="button" data-mode="split">나란히</button>
+            <button type="button" data-mode="preview">미리보기</button>
+          </div>
+        </div>
+        <div class="draft-panes">
+          <div id="source">
+            <label for="body">본문</label> <small>Ctrl+V로 이미지 붙여넣기</small>
+            <p id="image-status" role="status"></p>
+            <textarea id="body" rows="14" placeholder="공개할 내용만 작성하세요." spellcheck="false"></textarea>
+          </div>
+          <section id="preview">
+            <h2>미리보기</h2>
+            <div id="render" class="markdown panel"></div>
+          </section>
+        </div>
+      </div>
+      <div id="draft-images" class="stack"></div>
     </fieldset>
   </form>
 </Shell>

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace JasbyteArchive.Api.Domain;
 
+internal sealed record DraftImage(Guid Id, string Hash, string Alt);
 internal sealed record SourceRef(Guid Id, string Revision);
 internal sealed record SourceState(Guid Id, string State, string? Title = null, string? Revision = null);
 internal sealed record CandidateFile(int Format, Guid[] Ids);
@@ -11,7 +12,7 @@ internal sealed record Draft(int Format, Guid Id, DateTimeOffset CreatedAt, Date
 internal sealed record SavedDraft(Draft Draft, string Revision);
 
 internal sealed record DraftInput(string Title, string Summary, string Project, string Slug,
-    string[] Tags, SourceRef[] Sources, string Body)
+    string[] Tags, SourceRef[] Sources, string Body, DraftImage[] Images, Guid? Cover = null)
 {
     internal static readonly JsonSerializerOptions Strict = new()
     {
@@ -36,6 +37,11 @@ internal sealed record DraftInput(string Title, string Summary, string Project, 
     public DraftInput Normalize()
     {
         CheckSources(Sources);
+        if (Images.Any(i => i is null || i.Id == Guid.Empty || !ValidHash(i.Hash) ||
+                i.Alt.EnumerateRunes().Count() > 300 || i.Alt.Any(char.IsControl)) ||
+            Images.DistinctBy(i => i.Id).Count() != Images.Length ||
+            Cover != null && !Images.Any(i => i.Id == Cover))
+            throw new ArchiveError(422, "INVALID_IMAGE_INFO", "이미지와 대표 선택, 대체 텍스트(300자 이하)를 확인하세요.");
         if (Fields.Utf8.GetByteCount(Body) > 256 * 1024) throw ArchiveError.Large();
         if (Slug.Length > 64 || Slug.Length != 0 && !Regex.IsMatch(Slug, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z"))
             throw new ArchiveError(422, "INVALID_SLUG", "글 주소 이름은 영문 소문자와 숫자를 하이픈 하나로 이어 64자 이내로 입력하세요.");

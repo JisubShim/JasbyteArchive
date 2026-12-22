@@ -24,7 +24,8 @@ async function toPng(file: File) {
   }
 }
 
-export function bindClipboardImages(body: HTMLTextAreaElement, onPreparing: (active:boolean) => void) {
+export function bindClipboardImages(body: HTMLTextAreaElement, onPreparing: (active:boolean) => void,
+  attach?: (id:string, png:Blob) => void) {
   const status = byId('image-status');
   let saveRequested = false;
   // Keep removed images available for undo until this editor is closed.
@@ -56,11 +57,12 @@ export function bindClipboardImages(body: HTMLTextAreaElement, onPreparing: (act
     try {
       const png = await toPng(file);
       const id = crypto.randomUUID();
-      pending.set(id, {png, url:URL.createObjectURL(png)});
+      if (!attach) pending.set(id, {png, url:URL.createObjectURL(png)});
       body.readOnly = false;
       body.focus({preventScroll:true});
       body.setSelectionRange(selectionStart, selectionEnd);
-      insertText(body, `![이미지](../jasbyte-images/${id}.png)`);
+      if (attach) attach(id, png);
+      else insertText(body, `![이미지](../jasbyte-images/${id}.png)`);
       report('', false);
     } catch (error) {
       report(error instanceof RangeError ? error.message : '이미지를 읽지 못했습니다. 다시 복사해 주세요.');

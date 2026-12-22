@@ -1,7 +1,7 @@
 import { byId } from './api';
-import { markdown } from './markdown';
+import { markdown, type MarkdownOptions } from './markdown';
 
-export function bindPreview(body: HTMLTextAreaElement, pendingImage: (id: string) => string | undefined) {
+export function bindPreview(body: HTMLTextAreaElement, pendingImage?: (id: string) => string | undefined, options:MarkdownOptions = {}) {
   const workspace = byId('workspace');
   const source = byId('source');
   const preview = byId('preview');
@@ -19,7 +19,7 @@ export function bindPreview(body: HTMLTextAreaElement, pendingImage: (id: string
   function refresh() {
     clearTimeout(timer);
     if (preview.hidden) return;
-    markdown(render, body.value, { pendingImage });
+    markdown(render, body.value, { pendingImage, ...options });
     syncScroll();
   }
 
@@ -50,5 +50,5 @@ export function bindPreview(body: HTMLTextAreaElement, pendingImage: (id: string
     if (!preview.hidden) timer = window.setTimeout(refresh, 150);
   });
   defaultView();
-  return { refresh, defaultView };
+  return { refresh, defaultView, show };
 }

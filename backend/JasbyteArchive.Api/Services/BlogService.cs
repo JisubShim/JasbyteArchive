@@ -75,8 +75,20 @@ internal sealed class BlogService(ArchiveSettings settings)
         }
         if (States(sources).Any(s => s.State != "active")) throw SourceConflict();
         var now = DateTimeOffset.UtcNow;
-        var input = new DraftInput("", "", "", "", [], sources, "");
+        var input = new DraftInput("", "", "", "", [], sources, "", []);
         return Detail(files.Save(new(1, id, now, now, input), null, token));
+    }
+
+    public object Upload(Guid id, string expected, Guid imageId, byte[] bytes, CancellationToken token)
+    {
+        Current(id, expected);
+        return files.Upload(id, imageId, bytes, token);
+    }
+
+    public byte[] Image(Guid id, Guid imageId)
+    {
+        Current(id);
+        return files.Image(id, imageId);
     }
 
     public bool SlugTaken(Guid id, string slug) => slug != "" &&
@@ -86,6 +98,14 @@ internal sealed class BlogService(ArchiveSettings settings)
     {
         var draft = Current(id, expected).Draft;
         var normalized = input.Normalize();
+        files.VerifyImages(id, input.Images);
+        foreach (System.Text.RegularExpressions.Match reference in System.Text.RegularExpressions.Regex.Matches(input.Body,
+            @"\.\./assets/([0-9a-fA-F-]{36})/([0-9a-fA-F-]{36})\.png"))
+        {
+            if (reference.Groups[1].Value != id.ToString("D") ||
+                !input.Images.Any(i => i.Id.ToString("D") == reference.Groups[2].Value))
+                throw new ArchiveError(422, "UNKNOWN_IMAGE", "현재 원고의 이미지 사본만 사용할 수 있습니다.");
+        }
         if (SlugTaken(id, input.Slug)) throw new ArchiveError(409, "SLUG_TAKEN", "다른 원고가 사용 중인 글 주소 이름입니다.");
         if (States(input.Sources.Except(draft.Content.Sources).ToArray()).Any(s => s.State != "active"))
             throw SourceConflict();
