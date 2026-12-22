@@ -50,3 +50,87 @@ test('editing a category preserves source line endings, title and tag boundaries
   await expect(page.locator('.comparison pre')).toHaveCount(2);
   await expect(page.locator('#category')).toHaveValue('Ideas');
 });
+
+test('closing properties keeps tags, policy and links including the last unconfirmed tag', async ({page,baseURL}) => {
+  const {csrf_token} = await (await page.request.get('/api/v1/session')).json();
+  const response = await page.request.post('/api/v1/documents', {
+    headers:{Origin:baseURL!, 'X-CSRF-Token':csrf_token}, data:{title:'속성 검증용 연결 대상',body:'연결 대상'},
+  });
+  const related = await response.json();
+  const writes: string[] = [];
+  const external: string[] = [];
+  await page.route('**/*', route => {
+    const req = route.request();
+    if (new URL(req.url()).origin !== baseURL) {
+      external.push(req.url());
+      return route.abort();
+    }
+    if (req.method() === 'POST' && req.url().endsWith('/documents')) writes.push(req.url());
+    return route.continue();
+  });
+  await page.goto('/notes/edit/?mode=quick');
+  await page.locator('#body').fill('태그와 속성 보존');
+  const expand = page.locator('#expand');
+  await expand.click();
+  await page.locator('#category').selectOption('Projects');
+  await page.locator('#type').selectOption('devlog');
+  await page.locator('#status').selectOption('reviewed');
+  await page.locator('summary').click();
+  await page.locator('#ai').selectOption('allow_external');
+  await page.getByLabel('관련 문서 제목').fill('속성 검증용 연결 대상');
+  await page.getByRole('button',{name:'문서 찾기'}).click();
+  await page.getByRole('button',{name:'연결',exact:true}).click();
+  const tags = page.locator('#tags');
+  await tags.fill('한글');
+  await tags.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+  await expect(tags).toHaveValue('한글');
+  await tags.press('Enter');
+  await tags.fill(' 한글 \nC++\nC#\n삭제\n두 단어, 하나');
+  await tags.press('Enter');
+  await expect(page.locator('#tag-list button')).toHaveCount(5);
+  await page.getByRole('button',{name:'삭제 태그 삭제'}).click();
+  await tags.fill(' 마지막 ');
+  await expand.click();
+  await expect(page.locator('#ai-summary')).toHaveText('외부 전송 허용');
+  await page.keyboard.press('Control+s');
+  await expect(page).toHaveURL(/\/notes\/view\//);
+  const id = new URL(page.url()).searchParams.get('id');
+  const saved = await (await page.request.get('/api/v1/documents/' + id)).json();
+  expect(saved).toMatchObject({
+    title:'태그와 속성 보존', category:'Projects', type:'devlog', status:'reviewed',
+    tags:['한글','C++','C#','두 단어, 하나','마지막'], ai_policy:'allow_external', related_ids:[related.id],
+  });
+  expect(writes).toHaveLength(1);
+  expect(external).toEqual([]);
+});
+
+test('tag limits reveal pending text and prevent writes until corrected', async ({page}) => {
+  let writes = 0;
+  await page.route('**/api/v1/documents', route => {
+    writes++;
+    return route.fulfill({status:201,json:{id:'saved',index_state:'dirty'}});
+  });
+  await page.goto('/notes/edit/?mode=quick');
+  await page.locator('#body').fill('한도 확인');
+  const toggle = page.locator('#expand');
+  await toggle.click();
+  const tags = page.locator('#tags');
+  await tags.fill('🌲'.repeat(41));
+  await toggle.click();
+  await page.locator('#save').click();
+  await expect(tags).toBeFocused();
+  await expect(tags).toHaveValue('🌲'.repeat(41));
+  await expect(page.locator('#tag-error')).toContainText('40자');
+  await tags.fill(['🌲'.repeat(40), ...Array.from({length:19}, (_,i) => String(i))].join('\n'));
+  await tags.press('Enter');
+  await expect(page.locator('#tag-list button')).toHaveCount(20);
+  await tags.fill('초과');
+  await tags.press('Control+s');
+  await expect(page.locator('#tag-error')).toContainText('20개');
+  await expect(tags).toHaveValue('초과');
+  expect(writes).toBe(0);
+  await page.getByRole('button',{name:'18 태그 삭제',exact:true}).click();
+  await tags.press('Control+s');
+  await expect(page.locator('#message')).toContainText('재색인');
+  expect(writes).toBe(1);
+});

@@ -16,7 +16,10 @@ import Shell from '../../layouts/Shell.astro';
     <fieldset id="fields" class="stack" disabled>
       <div class="title-line">
         <input id="title" aria-label="제목" placeholder="제목을 입력하세요 (선택)" />
-        <p class="muted" id="policy">Inbox · 외부 전송 금지 · 제목을 비우면 본문 첫 비공백 줄이 제목과 파일명에 쓰입니다.</p>
+        <div class="row muted" id="policy">
+          <span id="ai-summary" class="badge">외부 전송 금지</span>
+          <span id="file-hint">제목을 비우면 본문 첫 비공백 줄이 제목과 파일명에 쓰입니다.</span>
+        </div>
       </div>
 
       <div id="workspace">
@@ -58,14 +61,25 @@ import Shell from '../../layouts/Shell.astro';
           <label>분류<select id="category"></select></label>
           <label>유형<select id="type"></select></label>
           <label>상태<select id="status"></select></label>
+        </div>
+        <div class="tags">
+          <label for="tags">태그</label>
+          <div id="tag-list" class="row"></div>
+          <div class="tag-entry">
+            <textarea rows="1" id="tags" placeholder="태그 입력 후 Enter" aria-describedby="tag-error"></textarea>
+            <button type="button" id="add-tag">추가</button>
+          </div>
+          <p id="tag-error" class="error" role="alert"></p>
+        </div>
+        <div id="related" class="stack"></div>
+        <details>
+          <summary>고급 설정 · AI 정책</summary>
           <label>AI 정책<select id="ai">
             <option value="local_only">외부 전송 금지</option>
             <option value="allow_external">외부 전송 허용</option>
           </select></label>
-        </div>
-        <p class="muted">AI는 꺼져 있습니다. 정책을 바꿔도 전송되지 않습니다.</p>
-        <label>태그 (한 줄에 하나씩)<textarea rows="2" id="tags"></textarea></label>
-        <div id="related" class="stack"></div>
+          <p class="muted">AI는 꺼져 있습니다. 정책을 바꿔도 전송되지 않습니다.</p>
+        </details>
       </div>
     </fieldset>
   </form>
@@ -126,7 +140,16 @@ import Shell from '../../layouts/Shell.astro';
   #render:empty::before { content:"작성한 내용이 여기에 표시됩니다."; font-size:.95rem; color:var(--muted) }
   .hint { margin-left:auto; font-size:.8rem }
   #properties label { display:grid; gap:6px; font-weight:600; font-size:.92rem; min-width:0 }
-  #properties textarea { font-weight:400; width:100%; resize:vertical }
+  #properties textarea { font-weight:400; width:100%; resize:vertical; line-height:1.5 }
+  .tag-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin-top:6px; align-items:start }
+  #tag-list:not(:empty) { margin:8px 0 12px; gap:6px }
+  #tag-list :global(button) { padding:4px 10px; border-radius:16px; border:0; background:var(--tint);
+    color:var(--teal); font-size:.9rem; font-weight:600; overflow-wrap:anywhere; white-space:pre-wrap }
+  #tag-list :global(button:hover) { background:#cce8de }
+  #tag-error:empty { display:none }
+  details { border-top:1px solid var(--line); padding-top:14px }
+  summary { cursor:pointer; color:var(--muted); font-weight:600; font-size:.92rem }
+  details label { margin:10px 0; width:fit-content }
   @media (max-width:1023px) {
     .tools { padding:9px; gap:6px }
     #views { order:-1; margin-inline:0; width:100% }

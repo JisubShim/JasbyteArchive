@@ -5,6 +5,7 @@ import { bindClipboardImages } from './clipboardImages';
 import { bindFormatting } from './formatBar';
 import { picker } from './related';
 import { options } from './list';
+import { bindTags } from './tags';
 import { bindPreview } from './preview';
 
 export function editor() {
@@ -39,11 +40,11 @@ export function editor() {
   const type = byId<HTMLSelectElement>('type');
   const status = byId<HTMLSelectElement>('status');
   const ai = byId<HTMLSelectElement>('ai');
-  const tags = byId<HTMLTextAreaElement>('tags');
+  let tags: ReturnType<typeof bindTags>;
   options(category, categories);
   options(type, types);
   options(status, Object.keys(states), states);
-  let original: { title:string; body:string; tags:string } | undefined;
+  let original: { title:string; body:string } | undefined;
   let connections: () => string[];
   let current: Awaited<ReturnType<typeof detail>> | undefined;
 
@@ -71,11 +72,7 @@ export function editor() {
 
   async function start() {
     setExpanded(!quick);
-    if (!quick) {
-      heading.textContent = id ? '문서 편집' : '새 문서';
-      byId('policy').textContent = id ? '제목을 바꿔도 기존 파일명은 유지됩니다.' :
-        '제목이 파일명에 쓰입니다. 비워 두면 본문 첫 비공백 줄을 사용합니다.';
-    }
+    if (!quick) heading.textContent = id ? '문서 편집' : '새 문서';
     if (id) {
       message.textContent = '불러오는 중…';
       try { current = await detail(id); }
@@ -89,9 +86,9 @@ export function editor() {
       type.value = note.type;
       status.value = note.status;
       ai.value = note.ai_policy;
-      tags.value = note.tags.join('\n');
+      byId('file-hint').textContent = '제목을 바꿔도 기존 파일명은 유지됩니다.';
       // HTML controls normalize line endings. Preserve untouched source fields verbatim.
-      original = { title:title.value, body:body.value, tags:tags.value };
+      original = { title:title.value, body:body.value };
       cancel.href = '/notes/view/?id=' + note.id;
       message.textContent = '';
       if (archiving) {
@@ -108,6 +105,13 @@ export function editor() {
         }
       }
     }
+    const policy = byId('ai-summary');
+    function showPolicy() {
+      policy.textContent = ai.value === 'allow_external' ? '외부 전송 허용' : '외부 전송 금지';
+    }
+    ai.onchange = showPolicy;
+    showPolicy();
+    tags = bindTags(current?.note.tags ?? [], () => setExpanded(true));
     preview.refresh();
     connections = picker(byId('related'), current?.note);
     fields.disabled = save.disabled = false;
@@ -156,17 +160,19 @@ export function editor() {
       message.scrollIntoView({block:'nearest'});
       return;
     }
+    if (!tags.commit()) return;
     const saved = current?.note;
+    const properties = {
+      category:category.value, type:type.value, status:status.value, ai_policy:ai.value,
+      tags:tags.values, related_ids:connections(),
+    };
+    const useDefaults = quick && properties.category === 'Inbox' && properties.type === 'knowledge' &&
+      properties.status === 'inbox' && properties.ai_policy === 'local_only' &&
+      properties.tags.length === 0 && properties.related_ids.length === 0;
     const input = {
       body: saved && body.value === original?.body ? saved.body : body.value,
       title: saved && title.value === original?.title ? saved.title : title.value.trim() || undefined,
-      ...quick && category.value === 'Inbox' && type.value === 'knowledge' &&
-        status.value === 'inbox' && ai.value === 'local_only' && !tags.value.trim() && !connections().length ? {} : {
-        category: category.value, type: type.value, status: status.value, ai_policy: ai.value,
-        tags: saved && tags.value === original?.tags
-          ? saved.tags : tags.value.split('\n').map(t => t.trim()).filter(Boolean),
-        related_ids: connections(),
-      },
+      ...useDefaults ? {} : properties,
     };
     fields.disabled = save.disabled = cancel.inert = true;
     state.textContent = '저장 중…';
