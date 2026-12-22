@@ -63,6 +63,7 @@ public sealed partial class ArchiveTests
         foreach (var line in new[] { "![위험](https://example.org/a.png)", "<iframe src=x>", "[링크](javascript:alert(1))",
             "[링크](https://name:pass@example.org/)", "[절](#section-9)", "[불가](http://example.org/)",
             "~~~\napi_key = example-value\n~~~", "~~~\nC:\\private\\test\n~~~", "[[노트]]",
+            "출처 메모 · `#jasbyte-note-private`", "출처 메모 · `../vault/notes/sample.md`",
             Wiki(note["id"]!.ToString()), "#jasbyte-note-internal", "`%23jasbyte-note-private`",
             "[링크](file:///tmp/a)", "![x](unknown.png)", note["id"]!.ToString() })
         {

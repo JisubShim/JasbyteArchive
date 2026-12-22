@@ -1,5 +1,92 @@
 import { test, expect } from '../fixture';
 
+test('revisit an incident by type and body, then follow the evidence back to the first mention',async({page,baseURL})=>{
+  const {csrf_token}=await (await page.request.get('/api/v1/session')).json();
+  const headers={Origin:baseURL!,'X-CSRF-Token':csrf_token};
+  const create=async(data:object)=>(await page.request.post('/api/v1/documents',{headers,data})).json();
+  const concept=await create({title:'Pooling',body:'개념'});
+  await create({title:'구독 선택',type:'decision',body:'OnHit 구독 해제 비용과 재검토 조건'});
+  await page.goto('/');
+  const body=page.locator('#body');
+  await body.fill('재발사 충돌');
+  await page.locator('#save').click();
+  await page.getByRole('link',{name:'기록 열기',exact:true}).click();
+  const original=page.url();
+  await page.getByRole('link',{name:'편집',exact:true}).click();
+  await expect(body).toHaveValue('재발사 충돌');
+  const add=page.getByRole('button',{name:'본문 끝에 추가'});
+  await page.locator('#add-template').click();
+  await page.getByLabel('양식 선택').selectOption('troubleshooting');
+  await add.click();
+  const template=await body.inputValue();
+  await body.fill(template.replace('## 시도와 결과','## 시도와 결과\n\nOnHit 상태 초기화 실패')
+    .replace('## 검증과 재발 방지','## 검증과 재발 방지\n\n재사용 10회 확인 '));
+  await body.press('Control+End');
+  await body.pressSequentially('[[Pool');
+  await page.locator('.wiki-picker [role=option]').click();
+  await page.locator('#add-source').click();
+  await page.getByLabel('출처 한 줄').fill('합성 실험 03');
+  await add.click();
+  await body.press('Control+s');
+  await expect(page).toHaveURL(original);
+  await expect(page.locator('#document h1')).toHaveText('재발사 충돌');
+  await page.goto('/search/');
+  await page.locator('#query').fill('OnHit');
+  await page.locator('#type').selectOption('decision');
+  const rows=page.locator('#results .note-link');
+  await expect(rows).toHaveText(['구독 선택']);
+  await rows.click();
+  await expect(page.locator('#document')).toContainText('재검토 조건');
+  await page.goBack();
+  await expect(page.locator('#query')).toHaveValue('OnHit');
+  await page.locator('#type').selectOption('troubleshooting');
+  await expect(rows).toHaveText(['재발사 충돌']);
+  await rows.click();
+  await expect(page.locator('#document')).toContainText('상태 초기화 실패');
+  await expect(page.locator('#document')).toContainText('합성 실험 03');
+  const link=page.locator('.markdown .wiki-link');
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(concept.id+'$'));
+  await page.locator('#backlinks .citation').click();
+  await expect(link).toBeFocused();
+  await expect(page).toHaveURL(original);
+});
+
+test('touch capture preserves pasted images through expansion and cancellation',async({browser,baseURL})=>{
+  const page=await browser.newPage({baseURL,hasTouch:true,viewport:{width:320,height:710}});
+  try {
+    let uploads=0;
+    page.on('request',r=>{if(r.method()==='PUT' && r.url().includes('/images/')) uploads++;});
+    await page.goto('/');
+    const body=page.locator('#body');
+    await body.fill('증상');
+    await body.evaluate(async node=>{
+      const canvas=document.createElement('canvas');
+      const data=new DataTransfer();
+      const blob=await new Promise<Blob>(resolve=>canvas.toBlob(value=>resolve(value!)));
+      data.items.add(new File([blob],'sample.png',{type:'image/png'}));
+      node.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+    });
+    await expect(body).toHaveValue(/^증상!\[이미지\]/);
+    await expect(page.locator('#open-editor')).toBeHidden();
+    const draft=await body.inputValue();
+    page.once('dialog',d=>d.dismiss());
+    await page.locator('#cancel').tap();
+    await expect(body).toHaveValue(draft);
+    await page.locator('#add-template').tap();
+    await page.getByLabel('양식 선택').selectOption('troubleshooting');
+    await page.getByRole('button',{name:'본문 끝에 추가'}).tap();
+    expect((await body.inputValue()).startsWith(draft)).toBe(true);
+    expect(uploads).toBe(0);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await page.locator('#title').fill('기록');
+    await page.locator('#save').tap();
+    await page.getByRole('link',{name:'기록 열기',exact:true}).tap();
+    await expect(page.locator('.markdown img')).toHaveCount(1);
+    expect(uploads).toBe(1);
+  } finally { await page.close(); }
+});
+
 test('review confirms a lost PUT once, preserves fields and restores the next inbox row',async({page,baseURL})=>{
   const {csrf_token}=await (await page.request.get('/api/v1/session')).json();
   const headers={Origin:baseURL!,'X-CSRF-Token':csrf_token};

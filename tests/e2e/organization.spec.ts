@@ -81,7 +81,7 @@ test('folder placement keeps inbox and file identity, favorites restore filters'
   await results.locator('.note-link').click();
   await expect(page.locator('#document')).toContainText('게임 › 테스트');
   await expect(page).toHaveURL(new RegExp(note.id));
-  await page.getByRole('button',{name:'목록으로 돌아가기'}).click();
+  await page.getByRole('button',{name:'미정리로 돌아가기',exact:true}).click();
   await expect(results.locator('.note-link')).toBeFocused();
   await expect(page.getByLabel('즐겨찾기만')).toBeChecked();
   await expect(page.getByLabel('하위 폴더 포함')).toBeChecked();
