@@ -45,6 +45,11 @@ internal sealed class OrganizationRepository(ArchiveSettings data)
                 throw Unavailable();
             var bytes = Read(file);
             var state = JsonSerializer.Deserialize<Organization>(bytes, Format) ?? throw Unavailable();
+            if (state.SchemaVersion == 1)
+            {
+                using var json = JsonDocument.Parse(bytes);
+                if (json.RootElement.TryGetProperty("relations", out _)) throw Unavailable();
+            }
             state.Validate();
             return new(state, bytes);
         }

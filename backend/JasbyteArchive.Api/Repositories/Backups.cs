@@ -16,19 +16,20 @@ internal static class Backups
     private sealed record VersionedSnapshot(Guid Id, DateTimeOffset CreatedAt, int Documents, int Trash,
         bool NeedsReview, SnapshotFile[] Files, int FormatVersion, bool OrganizationPresent, int OrganizationSchema);
 
-    private static Snapshot ParseManifest(byte[] bytes)
+    private static Snapshot ParseManifest(byte[] bytes, int schema)
     {
         using var doc = JsonDocument.Parse(bytes);
         if (doc.RootElement.ValueKind != JsonValueKind.Object) throw ArchiveError.Invalid();
         if (!doc.RootElement.TryGetProperty("format_version", out _))
         {
             var legacy = JsonSerializer.Deserialize<Snapshot>(bytes, Options) ?? throw ArchiveError.Invalid();
-            if (legacy.Files.Any(f => f is null || f.Path == OrganizationRepository.Relative))
+            if (schema != 0 || legacy.Files.Any(f => f is null || f.Path == OrganizationRepository.Relative))
                 throw ArchiveError.Invalid();
             return legacy;
         }
         var current = JsonSerializer.Deserialize<VersionedSnapshot>(bytes, Options) ?? throw ArchiveError.Invalid();
-        if (current.FormatVersion != 2 || current.OrganizationSchema != (current.OrganizationPresent ? 1 : 0) ||
+        if (current.FormatVersion != (schema == 2 ? 3 : 2) || current.OrganizationSchema != schema ||
+            current.OrganizationPresent != (schema != 0) ||
             current.Files.Any(f => f is null) ||
             current.OrganizationPresent != current.Files.Any(f => f.Path == OrganizationRepository.Relative))
             throw ArchiveError.Invalid();
@@ -144,8 +145,9 @@ internal static class Backups
         var reviewCounts = new { missing_notes = missing.Length, missing_images = images.Length,
             document_issues = inventory.Issues.Count };
         var present = files.Any(f => f.Path == OrganizationRepository.Relative);
+        var schema = present ? new OrganizationRepository(stage).Load().State.SchemaVersion : 0;
         var snapshot = new VersionedSnapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, notes, trash, review, files,
-            2, present, present ? 1 : 0);
+            schema == 2 ? 3 : 2, present, schema);
         CreateFile(Path.Join(stage.Root, Manifest), JsonSerializer.SerializeToUtf8Bytes(snapshot, Options));
         var destination = Path.Join(parent, snapshot.Id.ToString());
         RequireDirectory(stage.Root);
@@ -196,8 +198,11 @@ internal static class Backups
 
         var snapshot = new ArchiveSettings(Path.Join(source.Backups, id.ToString("D")));
         var manifestBytes = Read(Path.Join(snapshot.Root, Manifest));
-        var manifest = ParseManifest(manifestBytes);
+        var organization = new OrganizationRepository(snapshot).Load();
+        var manifest = ParseManifest(manifestBytes, organization.Present ? organization.State.SchemaVersion : 0);
         var files = Inspect(snapshot, snapshot: true);
+        if (organization.Present && !files.Contains(new SnapshotFile(OrganizationRepository.Relative, organization.Revision)))
+            throw ArchiveError.Invalid();
         if (manifest.Id != id || manifest.NeedsReview || !files.SequenceEqual(manifest.Files) ||
             manifest.Documents != files.Count(f => f.Path.StartsWith("vault/notes/", StringComparison.Ordinal)) ||
             manifest.Trash != files.Count(f => f.Path.StartsWith("trash/", StringComparison.Ordinal)))

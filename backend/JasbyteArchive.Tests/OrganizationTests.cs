@@ -73,6 +73,17 @@ public sealed class OrganizationTests : IDisposable
         state.Validate();
         Assert.Throws<ArchiveError>(() => state.SaveFolder(Guid.NewGuid(), "extra", null, true).Validate());
         Assert.Throws<ArchiveError>(() => (state with { SchemaVersion = 2 }).Validate());
+        Assert.Throws<ArchiveError>(() => (state with { SchemaVersion = 3, Relations = [] }).Validate());
+        var ab = new Relation(Guid.NewGuid(), "compares", Guid.NewGuid()).Canonical();
+        var ba = new Relation(ab.TargetId, ab.Kind, ab.SourceId);
+        var changed = state.SetRelation(ba, true);
+        Assert.Same(changed, changed.SetRelation(ab, true));
+        Assert.Throws<ArchiveError>(() => (changed with { Relations = [ba] }).Validate());
+        Assert.Throws<ArchiveError>(() => (changed with { Relations = [ab, ab] }).Validate());
+        Assert.Throws<ArchiveError>(() => (state with { Relations = [] }).Validate());
+        var cleared = changed.SetRelation(ab, false);
+        Assert.Empty(cleared.Relations!);
+        Assert.Equal(2, cleared.SchemaVersion);
         Assert.Throws<ArchiveError>(() => (state with { Folders = [many[0], many[0]] }).Validate());
         var repo = new OrganizationRepository(new(root.FullName));
         var path = Path.Join(root.FullName, OrganizationRepository.Relative);

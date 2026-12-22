@@ -1,14 +1,42 @@
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace JasbyteArchive.Api.Domain;
 
 internal sealed record Folder(Guid Id, Guid? ParentId, string Name, int Order);
 internal sealed record Placement(Guid DocumentId, Guid FolderId);
 
+internal sealed record Relation(Guid SourceId, string Kind, Guid TargetId)
+{
+    public Relation Canonical()
+    {
+        if (SourceId == Guid.Empty || TargetId == Guid.Empty || SourceId == TargetId ||
+            Kind is not ("applies" or "solves" or "compares" or "depends_on" or "verifies" or "derived_from"))
+            throw ArchiveError.Invalid();
+        return Kind == "compares" && SourceId.CompareTo(TargetId) > 0
+            ? new(TargetId, Kind, SourceId) : this;
+    }
+}
+
 internal sealed record Organization(int SchemaVersion, Guid Generation, Folder[] Folders,
     Placement[] Placements, Guid[] Favorites)
 {
     public static Organization Empty => new(1, Guid.Empty, [], [], []);
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Relation[]? Relations { get; init; }
+
+    public Organization SetRelation(Relation input, bool present)
+    {
+        var key = input.Canonical();
+        var current = Relations ?? [];
+        if (current.Contains(key) == present) return this;
+        return this with
+        {
+            SchemaVersion = 2,
+            Relations = present ? [.. current, key] : current.Where(item => item != key).ToArray()
+        };
+    }
 
     private static string NameOf(string name)
     {
@@ -21,7 +49,10 @@ internal sealed record Organization(int SchemaVersion, Guid Generation, Folder[]
 
     public void Validate()
     {
-        if (SchemaVersion != 1 || Generation == Guid.Empty || Folders.Length > 500 ||
+        if (SchemaVersion is not (1 or 2) || (SchemaVersion == 2) != (Relations != null) ||
+            Relations is { } items && (items.Any(r => r is null || r.Canonical() != r) ||
+                items.Distinct().Count() != items.Length)) throw ArchiveError.Invalid();
+        if (Generation == Guid.Empty || Folders.Length > 500 ||
             Folders.Any(f => f is null || f.Id == Guid.Empty || f.Name != NameOf(f.Name)) ||
             Folders.DistinctBy(f => f.Id).Count() != Folders.Length) throw ArchiveError.Invalid();
 

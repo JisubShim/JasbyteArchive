@@ -9,6 +9,43 @@ namespace JasbyteArchive.Tests;
 public sealed partial class ArchiveTests
 {
     [Fact]
+    public async Task RelationsRequireMatchingManifestAndSurviveRestore()
+    {
+        await Login();
+        var a = Guid.Parse((await Create("source"))["id"]!.ToString());
+        var b = Guid.Parse((await Create("target"))["id"]!.ToString());
+        var data = new ArchiveSettings(root.FullName);
+        var repo = new OrganizationRepository(data);
+        var v1 = repo.Change(repo.Load().Revision, o => o.Star(a, true), Token);
+        var edge = new Relation(a, "verifies", b);
+        var file = repo.Change(v1.Revision, o => o.SetRelation(edge, true), Token);
+        Assert.Contains(a, file.State.Favorites);
+        Assert.Throws<ArchiveError>(() => repo.Change(v1.Revision, o => o.Star(b, true), Token));
+        Assert.Equal(file.Bytes, repo.Load().Bytes);
+        var copy = await Send("POST", "backups", status: 201);
+        var id = Guid.Parse(copy["id"]!.ToString());
+        var path = Path.Join(data.Backups, id.ToString(), "manifest.json");
+        var manifest = JsonNode.Parse(File.ReadAllBytes(path))!;
+        Assert.Equal(3, manifest["format_version"]!.GetValue<int>());
+        Assert.Equal(2, manifest["organization_schema"]!.GetValue<int>());
+        var output = Directory.CreateTempSubdirectory("relations-restore-");
+        try
+        {
+            var target = Path.Join(output.FullName, "restored");
+            Backups.Restore(data, id, target);
+            Assert.Equal(file.Bytes, new OrganizationRepository(new(target)).Load().Bytes);
+            manifest["format_version"] = 2;
+            manifest["organization_schema"] = 1;
+            File.WriteAllText(path, manifest.ToJsonString());
+            var invalid = Path.Join(output.FullName, "invalid");
+            Assert.Throws<ArchiveError>(() => Backups.Restore(data, id, invalid));
+            Assert.False(Directory.Exists(invalid));
+            Assert.Equal(file.Bytes, repo.Load().Bytes);
+        }
+        finally { output.Delete(true); }
+    }
+
+    [Fact]
     public async Task OldAndNewSnapshotsNeverBorrowOrganizationFromLiveData()
     {
         await Login();

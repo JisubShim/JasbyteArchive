@@ -30,8 +30,8 @@ export function initBackup() {
     const target = byId('organization-status');
     try {
       const tree = await getTree();
-      target.textContent = tree.present?'정리 정보 정상 · 전체 백업에 폴더와 즐겨찾기를 포함합니다.'
-        :'정리 기능 사용 전 · 아직 백업할 폴더와 즐겨찾기가 없습니다.';
+      target.textContent = tree.present?'정리 정보 정상 · 전체 백업에 폴더·즐겨찾기·문서 관계를 포함합니다.'
+        :'정리 기능 사용 전 · 아직 백업할 폴더·즐겨찾기·문서 관계가 없습니다.';
     } catch { target.textContent = '정리 정보 확인 불가 · 손상 파일을 지우지 말고 아래 복원 안내를 확인하세요.'; }
   }
   void describe();
@@ -121,7 +121,7 @@ export function initBackup() {
       report.replaceChildren(
         el('strong', data.needs_review ? '검토 필요 · 복원 불가' : '백업 생성됨 · 새 폴더에 복원해 확인하세요.'),
         el('p', '백업 ID ' + data.id),
-        el('p',data.organization_present?'폴더와 즐겨찾기 포함':'정리 정보 미사용'),
+        el('p',data.organization_present?'폴더·즐겨찾기·문서 관계 포함':'정리 정보 미사용'),
         el('p', new Date(data.created_at).toLocaleString('ko-KR') +
           ' · 문서 ' + data.documents + '개 · 휴지통 ' + data.trash + '개'),
       );

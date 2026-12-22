@@ -29,13 +29,13 @@ internal static class RestoreCommand
             {
                 var counts = Backups.RescueNotes(source, destination);
                 Console.WriteLine($"노트만 보존됨 · 문서 {counts.Notes}개 · 휴지통 {counts.Trash}개 · PNG {counts.Images}개");
-                Console.WriteLine("전체 백업이 아닙니다. 글감, 원고, 원고 이미지, 게시 이력, 폴더와 즐겨찾기는 제외했습니다. 원본을 보관하세요.");
+                Console.WriteLine("전체 백업이 아닙니다. 글감, 원고, 원고 이미지, 게시 이력, 폴더·즐겨찾기·문서 관계는 제외했습니다. 원본을 보관하세요.");
                 return 0;
             }
             var result = Backups.Restore(source, id, destination);
             Console.WriteLine($"복원 검증 완료 · 문서 {result.Documents}개 · 휴지통 {result.Trash}개 · 전체 파일 {result.Files.Length}개");
             Console.WriteLine(result.Files.Any(f => f.Path == OrganizationRepository.Relative)
-                    ? "폴더와 즐겨찾기를 포함했습니다." : "폴더와 즐겨찾기가 없는 사본입니다.");
+                    ? "폴더·즐겨찾기·문서 관계를 포함했습니다." : "폴더·즐겨찾기·문서 관계가 없는 사본입니다.");
                 Console.WriteLine("기존 데이터 위치는 유지됩니다. 새 폴더의 본문, 이미지와 게시 이력을 확인하세요.");
             return 0;
         }
