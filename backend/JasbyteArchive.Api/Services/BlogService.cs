@@ -5,6 +5,7 @@ namespace JasbyteArchive.Api.Services;
 
 internal sealed class BlogService(ArchiveSettings settings)
 {
+    internal ArchiveSettings Settings => settings;
     private readonly BlogFiles files = new(settings);
     private readonly SqliteIndex index = new(settings);
     private Inventory? notes;

@@ -37,3 +37,5 @@
 #zoom::backdrop { background:#162e2dc9 }
 #zoom div { overflow:auto; max-height:72vh; margin-top:14px; font-size:1.25rem }
 #zoom img { max-width:none; min-width:min(55vw,400px) }
+.post-text { white-space:pre-wrap; overflow-wrap:anywhere; max-height:24rem; overflow:auto; padding:14px; background:var(--tint); border-radius:10px }
+#review-result textarea { width:100%; resize:vertical }

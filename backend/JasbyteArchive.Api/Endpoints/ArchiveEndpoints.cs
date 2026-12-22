@@ -58,6 +58,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                     var oldest = sessions.Keys.First();
                     sessions.Remove(oldest);
                     reviews.EndSession(oldest);
+                    velog.EndSession(oldest);
                 }
                 cookie = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
                 token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));

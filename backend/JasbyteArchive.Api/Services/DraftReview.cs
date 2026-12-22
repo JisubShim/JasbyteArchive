@@ -19,11 +19,11 @@ internal sealed class DraftReview(TimeProvider clock)
             foreach (var key in pending.Keys.Where(k => k.Session == session).ToArray()) pending.Remove(key);
     }
 
-    internal static ReviewPreview Inspect(BlogService service, SavedDraft saved, string channel)
+    internal static ReviewPreview Inspect(BlogService service, SavedDraft saved, string channel, bool export = false)
     {
         if (channel != "velog") throw ArchiveError.Invalid();
         var draft = saved.Draft;
-        var review = new ReviewContent(draft);
+        var review = new ReviewContent(draft, export);
         var output = review.Build();
         foreach (var (index, state) in service.States(draft.Content.Sources).Index())
         {

@@ -2,14 +2,16 @@ import { api, button, byId, el, failure } from './api';
 import { match, type Draft } from './blog';
 import { markdown } from './markdown';
 
-interface Output {
+import { approveExport } from './velogExport';
+
+export interface Output {
   title:string; body:string; tags:string[];
   links:{host:string;url:string}[];
   images:{number:number;alt:string;uses:string[]}[];
 }
 interface Preview {
   public?:Output; issues:{location:string;reason:string}[];
-  review_id?:string; expires_at?:string; image_ids:string[];
+  prepare_id?:string; review_id?:string; expires_at?:string; image_ids:string[];
 }
 
 export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) {
@@ -80,7 +82,7 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
     return checkbox;
   }
 
-  async function preview() {
+  async function preview(exporting = false) {
     invalidate();
     const ticket = generation;
     const draft = current();
@@ -91,23 +93,32 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
     panel.scrollIntoView();
     if (blocked()) { result.textContent = '원고와 이미지를 저장한 다음 다시 검토하세요.'; return; }
     try {
-      const response = await api<Preview>(path + '/preview',{
-        method:'POST',headers,body:JSON.stringify({channel:'velog'}),
+      const response = await api<Preview>(path + (exporting ? '/prepare' : '/preview'),{
+        method:'POST',headers,body:JSON.stringify(exporting ? {} : {channel:'velog'}),
       });
       if (ticket !== generation) return;
       result.replaceChildren();
-      if (!response.public || !response.review_id || !response.expires_at) {
+      if (!response.public || !(exporting ? response.prepare_id : response.review_id) || !response.expires_at) {
         result.append(el('h3','수정 후 다시 검토하세요.'));
         for (const issue of response.issues) result.append(el('p',issue.location + ' · ' + issue.reason,'error'));
         return;
       }
       render(response,response.public);
+      if (exporting) {
+        result.append(el('h3','옮길 Markdown'),el('pre',response.public.body,'post-text'));
+      }
       result.append(el('small','검토 유효 시간 · ' + new Date(response.expires_at).toLocaleTimeString('ko-KR') + '까지'));
       const rights = consent('코드와 이미지의 공개 권한을 확인했습니다.');
       const sensitive = consent('민감 정보, 화면 속 내용과 링크 목적지를 직접 확인했습니다.');
-      const finish = button('검토 완료',async () => {
+      const finish = button(exporting ? '사본 만들기' : '검토 완료',async () => {
         if (blocked() || ticket !== generation) return;
         finish.disabled = rights.disabled = sensitive.disabled = true;
+        if (exporting) {
+          await approveExport(result,path,draft.revision,response.prepare_id!,
+            ()=>ticket === generation && !blocked(),()=>preview(true));
+          if (ticket === generation) panel.scrollIntoView();
+          return;
+        }
         try {
           const done = await api<{revision:string}>(path + '/review',{
             method:'POST',headers,body:JSON.stringify({channel:'velog',review_id:response.review_id,
@@ -119,17 +130,20 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
             panel.scrollIntoView();
           }
         } catch (e) {
-          if (ticket === generation) failure(result,e,preview);
+          if (ticket === generation) failure(result,e,()=>preview(exporting));
         }
       },'primary');
       finish.disabled = true;
       rights.onchange = sensitive.onchange = () => { finish.disabled = !rights.checked || !sensitive.checked; };
       result.append(finish);
-    } catch (e) { if (ticket === generation) failure(result,e,preview); }
+    } catch (e) { if (ticket === generation) failure(result,e,()=>preview(exporting)); }
   }
   byId('edit-again').onclick = () => { invalidate(); start.focus(); };
   start.disabled = false;
-  start.onclick = preview;
+  start.onclick = () => preview();
+  const prepare = byId<HTMLButtonElement>('open-export');
+  prepare.disabled = false;
+  prepare.onclick = () => preview(true);
   window.addEventListener('pagehide',invalidate);
   return invalidate;
 }

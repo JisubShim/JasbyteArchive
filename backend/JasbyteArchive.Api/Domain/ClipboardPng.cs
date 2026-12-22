@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 
 namespace JasbyteArchive.Api.Domain;
 
@@ -40,5 +41,61 @@ internal static class ClipboardPng
             chunks = chunks[((int)length + 12)..];
         }
         throw Invalid();
+    }
+    // Rebuild only the pixel stream, excluding ancillary chunks and trailing compressed data.
+    public static byte[] PublicCopy(byte[] bytes)
+    {
+        Validate(bytes);
+        using var compressed = new MemoryStream();
+        for (int offset = 8; offset < bytes.Length;)
+        {
+            int size = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(offset));
+            var chunk = bytes.AsSpan(offset + 4, size + 4);
+            if (Crc(chunk) != BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(offset + size + 8))) throw Invalid();
+            if (chunk.StartsWith("IDAT"u8)) compressed.Write(chunk[4..]);
+            if (chunk.StartsWith("tRNS"u8)) throw Invalid();
+            offset += size + 12;
+        }
+        compressed.Position = 0;
+        int width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16));
+        int height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20));
+        var row = new byte[1 + width * (bytes[25] switch { 2 => 3, 4 => 2, _ => 4 })];
+        using var output = new MemoryStream();
+        output.Write(bytes, 0, 33);
+        output.Write(new byte[4]);
+        output.Write("IDAT"u8);
+        try
+        {
+            using var reader = new ZLibStream(compressed, CompressionMode.Decompress);
+            using var writer = new ZLibStream(output, CompressionLevel.Fastest, true);
+            for (int y = 0; y < height; y++)
+            {
+                reader.ReadExactly(row);
+                if (row[0] > 4) throw Invalid();
+                writer.Write(row);
+                if (output.Length > MaxBytes) throw TooLarge();
+            }
+            if (reader.ReadByte() != -1) throw Invalid();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException) { throw Invalid(); }
+        int length = (int)output.Length;
+        output.Write(new byte[4]);
+        output.Write(bytes.AsSpan(bytes.Length - 12));
+        var result = output.ToArray();
+        BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(33), length - 41);
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(length), Crc(result.AsSpan(37, length - 37)));
+        Validate(result);
+        return result;
+    }
+
+    private static uint Crc(ReadOnlySpan<byte> data)
+    {
+        uint crc = uint.MaxValue;
+        foreach (byte b in data)
+        {
+            crc ^= b;
+            for (int i = 0; i < 8; i++) crc = (crc >> 1) ^ ((crc & 1) != 0 ? 0xedb88320u : 0);
+        }
+        return ~crc;
     }
 }

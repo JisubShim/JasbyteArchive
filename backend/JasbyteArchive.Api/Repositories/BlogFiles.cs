@@ -150,10 +150,11 @@ internal sealed class BlogFiles(ArchiveSettings data)
     internal IEnumerable<SnapshotFile> Inspect(bool snapshot)
     {
         if (!Exists(Root, true)) yield break;
+        var publications = new PublicationFiles(data);
         foreach (var child in Directory.EnumerateFileSystemEntries(Root))
         {
             if (!snapshot && IsTemp(child)) continue;
-            if (child != Candidates && child != Drafts && child != Assets) throw ArchiveError.Invalid();
+            if (child != Candidates && child != Drafts && child != Assets && child != publications.Folder) throw ArchiveError.Invalid();
         }
         if (Exists(Candidates))
             yield return new("blog/candidates.json", ReadCandidates().Revision);
@@ -167,6 +168,11 @@ internal sealed class BlogFiles(ArchiveSettings data)
                 throw ArchiveError.Invalid();
             VerifyImages(draft.Id, draft.Content.Images);
             yield return new($"blog/drafts/{draft.Id:D}.md", saved.Revision);
+        }
+        foreach (var item in publications.ReadAll(snapshot))
+        {
+            if (!ids.Contains(item.Value.DraftId)) throw ArchiveError.Storage();
+            yield return new($"blog/publications/{item.Value.Id:D}.json", item.Revision);
         }
         if (!Exists(Assets, true)) yield break;
         foreach (var folder in Directory.EnumerateFileSystemEntries(Assets))

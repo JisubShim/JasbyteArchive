@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 
 async function seed(page:Page, origin:string, name:string, body:string) {
@@ -246,4 +247,37 @@ test('a narrow editor keeps the selected source and reviews a standalone image c
   await expect(page.locator('#zoom')).toBeHidden();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(external).toEqual([]);
+});
+
+async function approveExport(page:Page) {
+  await page.locator('#open-export').click();
+  const checks = page.locator('#review input');
+  await expect(checks).toHaveCount(2);
+  for (const box of await checks.all()) await box.check();
+  await page.getByRole('button',{name:'사본 만들기'}).click();
+  await expect(page.locator('#review')).toContainText('내보내기 준비됨');
+}
+
+test('export cancellation, clipboard fallback and Markdown use the same saved text',async ({page,baseURL})=>{
+  await openDraft(page,baseURL!,'작성 전','private-source-marker');
+  const text = '## 공개 본문\n\n한글 테스트';
+  await page.locator('#title').fill('전달할 제목');
+  await page.locator('#body').fill(text);
+  await page.locator('#body').press('Control+s');
+  await expect(page.locator('#save-state')).toHaveText('저장됨');
+  await page.locator('#open-export').click();
+  await expect(page.getByRole('button',{name:'사본 만들기'})).toBeDisabled();
+  await page.locator('#edit-again').click();
+  await expect(page.locator('#review')).toBeHidden();
+  await approveExport(page);
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
+  await page.getByRole('button',{name:'본문 복사'}).click();
+  await expect(page.locator('#review')).toContainText('Ctrl+C');
+  expect(await page.getByLabel('내보낼 본문').evaluate((node:HTMLTextAreaElement)=>
+    node.value.slice(node.selectionStart,node.selectionEnd))).toBe(text);
+  const saving = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Markdown 저장'}).click();
+  const file = await saving;
+  expect(file.suggestedFilename()).toBe('post.md');
+  expect(await readFile(await file.path(),'utf8')).toBe(text);
 });

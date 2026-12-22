@@ -7,7 +7,9 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints
 {
-    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload, Preview, Review }
+    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload, Preview, Review, Prepare, Export, Download }
+    private readonly VelogService velog = new(TimeProvider.System);
+    private sealed record Empty();
     private readonly DraftReview reviews = new(TimeProvider.System);
     private sealed record PreviewInput(string Channel);
     private sealed record Selection(bool Selected);
@@ -24,6 +26,9 @@ internal sealed partial class ArchiveEndpoints
         group.MapPut("/drafts/{id}", Handle(BlogAction.Update));
         group.MapPost("/drafts/{id}/preview", Handle(BlogAction.Preview));
         group.MapPost("/drafts/{id}/review", Handle(BlogAction.Review));
+        group.MapPost("/drafts/{id}/prepare", Handle(BlogAction.Prepare));
+        group.MapPost("/drafts/{id}/export", Handle(BlogAction.Export));
+        group.MapGet("/drafts/{id}/exports/{exportId}/images/{number}", Handle(BlogAction.Download));
         group.MapGet("/drafts/{id}/images/{imageId}", Handle(BlogAction.Image));
         group.MapPut("/drafts/{id}/images/{imageId}", Handle(BlogAction.Upload));
     }
@@ -31,10 +36,19 @@ internal sealed partial class ArchiveEndpoints
     private async Task<Func<BlogService, object>> ReadBlog(HttpContext ctx, BlogAction action, Guid id, CancellationToken token)
     {
         var request = ctx.Request;
+        var session = request.Cookies[CookieName]!;
         var imageId = request.RouteValues["imageId"] is string raw ? Fields.Id(raw) : Guid.Empty;
         if (HttpMethods.IsGet(request.Method))
         {
             if (ctx.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true) throw ArchiveError.Invalid();
+            if (action == BlogAction.Download)
+            {
+                var exportId = Fields.Id((string)request.RouteValues["exportId"]!);
+                var rawNumber = (string)request.RouteValues["number"]!;
+                if (!int.TryParse(rawNumber, out int n) || n < 1 || n.ToString() != rawNumber) throw ArchiveError.Invalid();
+                ctx.Response.Headers.ContentDisposition = $"attachment; filename=image-{n:D2}.png";
+                return service => velog.Download(service, id, session, exportId, n);
+            }
             return action switch
             {
                 BlogAction.Candidates => service => service.Candidates(),
@@ -61,6 +75,12 @@ internal sealed partial class ArchiveEndpoints
 
         switch (action)
         {
+            case BlogAction.Prepare:
+                await Parse<Empty>();
+                return service => velog.Prepare(service, id, revision, session);
+            case BlogAction.Export:
+                var export = await Parse<ExportInput>();
+                return service => velog.Export(service, id, revision, session, export, token);
             case BlogAction.Select:
                 var selection = await Parse<Selection>();
                 return service => service.Select(id, selection.Selected, revision, token);

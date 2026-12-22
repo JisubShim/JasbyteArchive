@@ -11,7 +11,7 @@ internal sealed record PublicDraft(string Title, string Body, string[] Tags, Lis
     List<PublicLink> Links);
 
 // A conservative review of the supported Markdown subset. Never fetch URLs or interpret HTML.
-internal sealed class ReviewContent(Draft draft)
+internal sealed class ReviewContent(Draft draft, bool export = false)
 {
     private readonly DraftInput input = draft.Content;
     public List<Blocker> Issues { get; } = [];
@@ -30,6 +30,7 @@ internal sealed class ReviewContent(Draft draft)
         @"(?:api[_ -]?key|secret|token|password|passwd|authorization|jasbyte_session|csrf_token|access[_-]?key)[""'\s]*[:=]\s*\S|bearer\s+\S+");
     private static readonly Regex Html = Pattern(@"<(?:!|\?|/?[a-z](?:[a-z0-9-]*)(?:\s|/?>|$))|\b(?:javascript|data|vbscript|blob)\s*:");
     private static readonly Regex Image = Pattern(@"!\[[^\]\n]*\]\(\.\./assets/([0-9a-f-]{36})/([0-9a-f-]{36})\.png\)");
+    private static readonly Regex InlineCode = Pattern(@"`+[^`]+`+");
     private static readonly Regex InlineLink = Pattern(@"\[([^\[\]]*)\]\(([^()\s]+)\)");
     private static readonly Regex Url = Pattern(@"[a-z][a-z0-9+.-]*://[^\s<>""()]+");
     private static readonly Regex Unsupported = Pattern(@"!\[|\]\s*[\[(]|\]\s*:|(?:^|\s)//\S|(?:mailto|tel):|\\[^\s]");
@@ -79,6 +80,8 @@ internal sealed class ReviewContent(Draft draft)
         var asset = input.Images.FirstOrDefault(i => i.Id == id);
         if (asset == null) { Block(where, "현재 원고에 등록한 이미지만 선택하세요."); return 0; }
         if (string.IsNullOrWhiteSpace(asset.Alt)) Block(where, "이미지 대체 텍스트를 입력하세요.");
+        if (asset.Alt.IndexOfAny(['[', ']', '\\', '`', '*', '_', '~']) >= 0)
+            Block(where, "이미지 설명의 Markdown 기호를 일반 글자로 바꾸세요.");
         Inspect(asset.Alt, where + " 대체 텍스트");
         ImageIds.Add(id);
         images.Add(new(ImageIds.Count, asset.Alt, [where]));
@@ -113,7 +116,17 @@ internal sealed class ReviewContent(Draft draft)
                 lines[i+1].TrimStart().StartsWith("id:", StringComparison.OrdinalIgnoreCase)))
                 Block(where, "원본 YAML 헤더를 제거하세요.");
             if (Heading.IsMatch(line)) headings++;
-            var clean = Image.Replace(line, match =>
+            if (line.Contains("[이미지 ") && line.Contains(" 삽입"))
+                Block(where, "내보내기용 이미지 표식을 직접 입력하지 마세요.");
+            // Mask balanced inline code while looking for actual Markdown image references.
+            var code = new Queue<string>();
+            var masked = InlineCode.Replace(line, match =>
+            {
+                Inspect(match.Value, where, code:true);
+                code.Enqueue(match.Value);
+                return "\0";
+            });
+            var clean = Image.Replace(masked, match =>
             {
                 if (match.Groups[1].Value != draft.Id.ToString("D") ||
                     !Guid.TryParseExact(match.Groups[2].Value, "D", out var id))
@@ -122,11 +135,12 @@ internal sealed class ReviewContent(Draft draft)
                     return "";
                 }
                 var number = AddImage(id, where);
+                if (export && number != 0) return $"[이미지 {number:D2} 삽입 — {images[number-1].Alt}]";
                 return $"![이미지 {number}](image-{number})";
             });
-            lines[i] = clean;
+            lines[i] = Regex.Replace(clean, "\0", _ => code.Dequeue());
             // Strip only generated image tokens from the check, never user-provided image syntax.
-            var remaining = Image.Replace(line, "");
+            var remaining = Image.Replace(masked, "").Replace('\0', ' ');
             var visible = InlineLink.Replace(remaining, match =>
             {
                 if (match.Index > 0 && remaining[match.Index - 1] == '!') Block(where, "외부 이미지 대신 원고 사본을 사용하세요.");
