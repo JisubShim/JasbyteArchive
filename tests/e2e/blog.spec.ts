@@ -140,7 +140,20 @@ test('review stays local, excludes blocked text and invalidates changed Velog co
     external.push('blocked');
     return route.abort();
   });
-  await openDraft(page,baseURL!,'숨은 원본','원문 표식');
+  const leaks:string[]=[];
+  const marker='private-source-marker';
+  page.on('console',msg=>{ if(msg.text().includes(marker)) leaks.push('console'); });
+  const {note,headers}=await openDraft(page,baseURL!,'숨은 원본','원문 표식');
+  const tree=await (await page.request.get('/api/v1/organization')).json();
+  const folder=await (await page.request.post('/api/v1/organization/folders',{
+    headers:{...headers,'If-Match':'"'+tree.revision+'"'},data:{name:marker,parent_id:null},
+  })).json();
+  const placed=await page.request.put('/api/v1/organization/documents/'+note.id+'/placement',{
+    headers:{...headers,'If-Match':'"'+folder.revision+'"'},data:{document_revision:note.revision,folder_id:folder.id},
+  });
+  expect(placed.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.locator('#folders')).toContainText(marker);
   const save = async () => {
     await page.locator('#save').click();
     await expect(page.locator('#save-state')).toHaveText('저장됨');
@@ -154,6 +167,8 @@ test('review stays local, excludes blocked text and invalidates changed Velog co
   await open.click();
   await expect(page.locator('#channel,#slug,#history-warning')).toHaveCount(0);
   await expect(review.locator('article')).toContainText('공개 본문');
+  await expect(review).not.toContainText(marker);
+  expect(leaks).toEqual([]);
   await expect(review.locator('.review-url')).toHaveCount(0);
   await page.locator('#edit-again').click();
   await body.fill('차단표식\n<img src="https://example.invalid/bad">\n![x](https://example.invalid/x)');

@@ -89,6 +89,66 @@ public sealed partial class ArchiveTests
     }
 
     [Fact]
+    public async Task ReindexResolvesOnlyUniqueIdsAndRestoredFilesKeepTheirReferences()
+    {
+        await Login();
+        var image = Guid.NewGuid();
+        await PutImage(image, Pixel(), 204);
+        var note = await Create($"example\n![image](../jasbyte-images/{image}.png)");
+        var id = note["id"]!.ToString();
+        var path = Assert.Single(Directory.GetFiles(Notes));
+        var bytes = File.ReadAllBytes(path);
+        var other = await Create("referrer");
+        var referrer = "documents/" + other["id"];
+        await Send("PUT", referrer, Edit("linked", [id]), revision: Version(other));
+        var draft = Guid.NewGuid();
+        await Send("POST", "blog/drafts", new
+        {
+            id = draft, sources = new[] { new { id, revision = Version(note) } }
+        }, 201);
+        var draftUrl = "blog/drafts/" + draft;
+        var before = await Send("GET", draftUrl);
+        await Send("POST", "index/rebuild");
+        await Send("GET", "search?q=example");
+        Assert.False(Directory.Exists(Path.Join(root.FullName, "organization")));
+
+        var folder = await AddFolder("fixture-marker");
+        var placement = await Send("PUT", Tree + "/documents/" + id + "/placement",
+            new { document_revision = Version(note), folder_id = folder["id"]!.ToString() }, revision: Version(folder));
+        var star = await Send("PUT", Tree + "/documents/" + id + "/favorite",
+            new { document_revision = Version(note), favorite = true }, revision: Version(placement));
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.True(JsonNode.DeepEquals(before, await Send("GET", draftUrl)));
+        var renamed = Path.Join(Notes, "external.md");
+        File.Move(path, renamed);
+        await Send("POST", "index/rebuild");
+        Assert.Equal(Version(note), Version(await Send("GET", "documents/" + id)));
+        File.Copy(renamed, path);
+        Assert.Contains("DUPLICATE_ID", (await Send("POST", "index/rebuild")).ToString());
+        Assert.Equal(0, (int)(await Send("GET", "documents?favorite=true"))["total"]!);
+        File.Delete(path);
+        File.Delete(renamed);
+        await Send("POST", "index/rebuild");
+        await Send("DELETE", Folders + "/" + folder["id"], status: 409, revision: Version(star));
+        File.WriteAllBytes(renamed, bytes);
+        await Send("POST", "index/rebuild");
+        var hits = await Send("GET", "documents?favorite=true&folder=" + folder["id"]);
+        Assert.Equal(id, Assert.Single(hits["items"]!.AsArray())!["id"]!.ToString());
+        Assert.Equal(id, (await Send("GET", referrer))["related_documents"]![0]!["id"]!.ToString());
+        var snapshot = await Send("POST", "backups", status: 201);
+        var output = Directory.CreateTempSubdirectory("jasbyte-org-copy-");
+        try
+        {
+            var target = Path.Join(output.FullName, "restored");
+            Backups.Restore(new(root.FullName), Guid.Parse(snapshot["id"]!.ToString()), target);
+            Assert.Equal(Version(star), new OrganizationRepository(new(target)).Load().Revision);
+            Assert.Equal(bytes, File.ReadAllBytes(Path.Join(target, "vault", "notes", "external.md")));
+            Assert.Equal(Pixel(), File.ReadAllBytes(Path.Join(target, "vault", "jasbyte-images", image + ".png")));
+        }
+        finally { output.Delete(true); }
+    }
+
+    [Fact]
     public async Task HiddenPlacementsSurviveRestoreAndDoNotAllowFolderDeletion()
     {
         await Login();

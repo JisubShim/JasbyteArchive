@@ -64,6 +64,13 @@ public sealed partial class ArchiveTests
             File.Delete(extra);
             File.WriteAllBytes(data, [..file.Bytes, 32]);
             Reject();
+            File.WriteAllText(data, "{}");
+            var forged = JsonNode.Parse(original)!;
+            var entry = forged["files"]!.AsArray().Single(f => f!["path"]!.ToString() == OrganizationRepository.Relative)!;
+            entry["sha256"] = Frontmatter.Revision(File.ReadAllBytes(data));
+            File.WriteAllText(header, forged.ToJsonString());
+            Reject();
+            File.WriteAllText(header, original);
             File.Delete(data);
             Reject();
             Assert.Equal(file.Bytes, repo.Load().Bytes);
