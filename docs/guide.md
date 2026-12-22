@@ -195,6 +195,10 @@ $updated = Invoke-RestMethod "$api/documents/$($note.id)" -Method Put -Headers (
 
 ## 검증
 
+Windows x64의 깨끗한 Git 사본에서 PowerShell 7.4 이상으로 `.\Verify.ps1`을 실행하면 [Windows 자동 검사](../.github/workflows/windows.yml)와 같은 순서로 검사합니다. .NET 10 SDK와 Node.js 26, npm 11이 필요합니다. 의존성을 잠금 파일로 다시 설치하고 Chromium을 준비하므로 네트워크가 필요할 수 있습니다. 기존 `node_modules`와 정적 빌드는 교체됩니다.
+
+`node tests/check-public.mjs`는 루트 원고, 사본, 글감, 게시 이력과 개인 문서 경로가 추적되는지 확인하고 현재 작업 파일과 정적 산출물의 일부 키·개인 경로 표식을 검사합니다. 과거 이력과 모든 민감한 내용을 탐지할 수는 없습니다. 운영 자료는 항상 저장소 밖에 두세요.
+
 브라우저 검사마다 별도 임시 폴더와 Windows가 할당한 루프백 포트를 사용합니다. 기존 서버와 데이터를 공유하지 않습니다. 정적 화면을 빌드할 때 실행 중인 앱의 파일이 교체될 수 있으므로 별도 코드 사본에서 검증하는 것을 권장합니다.
 
 ```powershell
