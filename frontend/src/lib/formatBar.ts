@@ -25,9 +25,11 @@ export function bindFormatting(form: HTMLFormElement, body: HTMLTextAreaElement)
   }
 
   const keys: Record<string, Format> = { KeyB:'bold', KeyI:'italic', KeyK:'link', 'Shift+KeyX':'strike' };
-  form.addEventListener('keydown', event => {
+  // Disabling a focused submit button moves focus outside the form while saving.
+  document.addEventListener('keydown', event => {
     if (event.isComposing || event.key === 'Process' || event.altKey || !(event.ctrlKey || event.metaKey)) return;
     if (!event.shiftKey && event.code === 'KeyS') {
+      if (event.target !== document.body && event.target instanceof Node && !form.contains(event.target)) return;
       event.preventDefault();
       if (!event.repeat && !body.matches(':disabled')) form.requestSubmit();
       return;

@@ -85,6 +85,7 @@ test('pasted image survives undo, save retry, reload and editing without sending
   });
   page.on('request', req => {
     if (req.method() === 'POST' && req.url().endsWith('/documents')) writes++;
+    if (req.method() === 'PUT' && req.url().includes('/documents/')) writes++;
   });
   await page.goto('/notes/edit/?mode=quick');
   const body = page.getByLabel('본문', {exact:true});
@@ -102,7 +103,11 @@ test('pasted image survives undo, save retry, reload and editing without sending
       clipboardData.items.add(new File(['<svg/>'], 'invalid.svg', {type}));
     }
     const allowed = node.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}));
-    if (saveImmediately) node.form!.requestSubmit();
+    if (saveImmediately) {
+      node.form!.requestSubmit();
+      node.form!.requestSubmit();
+      node.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyS',ctrlKey:true,bubbles:true}));
+    }
     return allowed;
   }, {type, saveImmediately});
   await body.fill('앞선택뒤');
@@ -144,6 +149,7 @@ test('pasted image survives undo, save retry, reload and editing without sending
   await expect(page).toHaveURL(/\/notes\/view\//);
   await expect(image.nth(1)).toHaveJSProperty('naturalWidth', 72);
   expect(uploads).toHaveLength(3);
+  expect(writes).toBe(2);
 });
 
 test('save remains reachable below related results and folding keeps the selection and undo history', async ({page}) => {

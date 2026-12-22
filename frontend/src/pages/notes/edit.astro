@@ -17,6 +17,7 @@ import Shell from '../../layouts/Shell.astro';
       <div class="title-line">
         <input id="title" aria-label="제목" placeholder="제목을 입력하세요 (선택)" />
         <div class="row muted" id="policy">
+          <span id="category-summary">Inbox</span>
           <span id="ai-summary" class="badge">외부 전송 금지</span>
           <span id="file-hint">제목을 비우면 본문 첫 비공백 줄이 제목과 파일명에 쓰입니다.</span>
         </div>
@@ -99,6 +100,8 @@ import Shell from '../../layouts/Shell.astro';
   .actions { margin-left:auto; flex-wrap:nowrap }
   #save-state { font-size:.86rem; color:var(--muted); font-weight:550; margin-right:6px }
   #editor[data-dirty] #save-state { color:var(--teal) }
+  #editor:has(#message .error) #save-state { color:#a13421 }
+  #cancel[inert] { opacity:.55 }
   #expand { display:inline-flex; gap:12px; align-items:center }
   #expand::after { content:""; width:8px; height:8px; border:solid currentColor;
     border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg) }
