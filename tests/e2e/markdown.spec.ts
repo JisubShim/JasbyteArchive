@@ -72,6 +72,16 @@ test('long notes show the introduction and keep numbered section links usable ac
   expect(await page.evaluate(() => history.length)).toBe(length);
   await page.goBack();
   await expect(page).toHaveURL(url);
+  await page.goForward();
+  await expect(page.locator('#section-2')).toBeFocused();
+  await expect(links.nth(1)).toHaveAttribute('aria-current','location');
+  await page.setViewportSize({width:1366,height:768});
+  await expect(page.locator('#section-2')).toBeInViewport();
+  await expect(links.nth(1)).toHaveAttribute('aria-current','location');
+  await page.locator('#section-5').evaluate(h => h.scrollIntoView());
+  await expect(links.nth(4)).toHaveAttribute('aria-current','location');
+  await page.setViewportSize({width:1024,height:768});
+  await expect(page.locator('#section-2')).not.toBeInViewport();
   count = 4;
   await page.goto(url + '&direct#section-3');
   await expect(page.locator('#section-3')).toBeFocused();
@@ -79,4 +89,58 @@ test('long notes show the introduction and keep numbered section links usable ac
   await page.goto(url);
   await expect(first).toBeVisible();
   await expect(page.locator('.outline')).toHaveCount(0);
+});
+
+test('detail highlights local C# tokens and copies only the chosen original code', async ({page, baseURL}) => {
+  const first = 'public int Count = 1;';
+  const second = '    // <img src="https://example.invalid/x" onerror="alert(1)">\n\n\treturn "<script>";  ';
+  const attempts:string[] = [];
+  const external:string[] = [];
+  await page.exposeFunction('copyCode', (source:string) => attempts.push(source));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {writeText:Reflect.get(window,'copyCode')}, configurable:true,
+    });
+  });
+  await page.route('**/*', route => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    external.push(route.request().url());
+    return route.abort();
+  });
+  await page.route('**/api/v1/documents/*', route => route.fulfill({
+    headers:{ETag:'"test"'},
+    json:{title:'코드',status:'inbox',type:'knowledge',tags:[],category:'Inbox',
+      updated_at:'2026-01-01',related_documents:[],related_ids:[],
+      body:['~~~cs',first,'~~~','','~~~C# example',second,'~~~','','~~~unknown',first,'~~~'].join('\n')},
+  }));
+  await page.goto('/notes/view/?id=3116aaa6-d7a2-4d41-b5de-201af54cdabc');
+  const blocks = page.locator('.code-block');
+  const code = blocks.locator('code');
+  await expect(code.nth(0).locator('span').first()).toBeVisible();
+  await expect(code.nth(1).locator('span').first()).toBeVisible();
+  await expect(code.nth(2).locator('span')).toHaveCount(0);
+  await expect(blocks.locator('img,script')).toHaveCount(0);
+  expect(await code.allTextContents()).toEqual([first,second,first]);
+  expect(attempts).toEqual([]);
+  const copy = blocks.nth(1).getByRole('button',{name:'복사'});
+  const status = blocks.nth(1).getByRole('status');
+  await copy.click();
+  await expect(status).toHaveText('복사됨');
+  expect(attempts).toEqual([second]);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new DOMException('Denied','NotAllowedError'); };
+  });
+  await copy.click();
+  await expect(status).toContainText('직접 선택');
+  await expect(status).not.toContainText('복사됨');
+  expect(await code.nth(1).textContent()).toBe(second);
+
+  await page.route(/\/csharp\.[^/]+\.js$/, route => route.abort());
+  await page.reload();
+  await expect(code.first()).toHaveAttribute('data-highlight','unavailable');
+  expect(await code.allTextContents()).toEqual([first,second,first]);
+  await copy.click();
+  await expect(status).toHaveText('복사됨');
+  expect(attempts).toEqual([second,second]);
+  expect(external).toEqual([]);
 });

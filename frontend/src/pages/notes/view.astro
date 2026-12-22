@@ -9,6 +9,7 @@ import Shell from '../../layouts/Shell.astro';
   import { detail, detailMeta } from '../../lib/notes';
   import { relatedSection } from '../../lib/related';
   import { bindOutline } from '../../lib/outline';
+  import { codeBlock } from '../../lib/codeBlock';
   import { markdown } from '../../lib/markdown';
 
   load(byId('document'), async root => {
@@ -90,7 +91,7 @@ import Shell from '../../layouts/Shell.astro';
     const info = detailMeta(note);
     const layout = el('div', '', 'reading-layout');
     const content = el('div', '', 'markdown');
-    markdown(content, note.body);
+    markdown(content, note.body, { codeBlock });
     layout.append(content);
     root.replaceChildren(el('h1', note.title), info, actions, result, layout, relatedSection(note));
     bindOutline(layout, content);

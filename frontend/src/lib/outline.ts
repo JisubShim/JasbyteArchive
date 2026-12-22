@@ -16,6 +16,7 @@ export function bindOutline(layout: HTMLElement, content: HTMLElement) {
   toggle.setAttribute('aria-expanded', 'false');
   const level = (heading: HTMLElement) => Number(heading.tagName[1]);
   const firstLevel = headings.reduce((depth, h) => Math.min(depth, level(h)), 6);
+  let clickedHash = '';
   const links = headings.map(heading => {
     heading.tabIndex = -1;
     const item = link(heading.textContent || '제목', '#' + heading.id);
@@ -23,6 +24,7 @@ export function bindOutline(layout: HTMLElement, content: HTMLElement) {
     item.onclick = event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       toggle.setAttribute('aria-expanded', 'false');
+      clickedHash = item.hash === location.hash ? '' : item.hash;
       heading.focus({ preventScroll:true });
     };
     list.append(item);
@@ -32,8 +34,17 @@ export function bindOutline(layout: HTMLElement, content: HTMLElement) {
   layout.prepend(outline);
 
   let current: HTMLAnchorElement | undefined;
+  let width = layout.clientWidth;
   function update() {
     pending = false;
+    const focus = document.activeElement;
+    if (width !== layout.clientWidth) {
+      width = layout.clientWidth;
+      // Realign the selected heading only if the reader has not scrolled away.
+      if (focus && current?.hash === location.hash && current.hash === '#' + focus.id) {
+        focus.scrollIntoView();
+      }
+    }
     // Find the last heading above the reading line without measuring the entire article.
     let low = 0;
     let high = headings.length;
@@ -43,7 +54,6 @@ export function bindOutline(layout: HTMLElement, content: HTMLElement) {
       else high = mid;
     }
     const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
-    const focus = document.activeElement;
     const selected = focus instanceof HTMLElement && focus.getBoundingClientRect().top >= 0
       ? headings.indexOf(focus) : -1;
     const next = atEnd && (scrollY > 0 || selected >= 0)
@@ -68,11 +78,17 @@ export function bindOutline(layout: HTMLElement, content: HTMLElement) {
   }
   function followHash() {
     const heading = headings.find(h => '#' + h.id === location.hash);
+    // A link already scrolls natively. A late hashchange must not undo a newer scroll.
+    const clicked = clickedHash === location.hash;
+    clickedHash = '';
     if (heading) {
-      heading.focus({ preventScroll:true });
-      heading.scrollIntoView();
-    }
-    schedule();
+      if (!clicked) {
+        heading.focus({ preventScroll:true });
+        heading.scrollIntoView();
+      }
+      // Record this navigation before a resize or a queued scroll frame can overtake it.
+      update();
+    } else schedule();
   }
   window.addEventListener('hashchange', followHash);
   window.addEventListener('scroll', schedule, { passive:true });

@@ -13,7 +13,12 @@ function destination(href: string) {
 
 const localImage = /^\.\.\/jasbyte-images\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.png$/;
 
-export function markdown(root: HTMLElement, source: string, pendingImage?: (id: string) => string | undefined) {
+interface MarkdownOptions {
+  pendingImage?: (id: string) => string | undefined;
+  codeBlock?: (pre: HTMLPreElement, source: string, language?: string) => HTMLElement;
+}
+
+export function markdown(root: HTMLElement, source: string, { pendingImage, codeBlock }: MarkdownOptions = {}) {
   // Reuse the same image during typing so each keystroke doesn't fetch it again.
   const existing = Array.from(root.querySelectorAll('img'));
   let headings = 0;
@@ -26,7 +31,7 @@ export function markdown(root: HTMLElement, source: string, pendingImage?: (id: 
         case 'code': {
           const pre = el('pre');
           pre.append(el('code', token.text));
-          parent.append(pre);
+          parent.append(codeBlock?.(pre, token.text, token.lang) ?? pre);
           break;
         }
         case 'heading': {
