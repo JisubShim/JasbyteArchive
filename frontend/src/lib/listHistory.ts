@@ -8,8 +8,9 @@ export interface Position {
 
 interface Visit {
   key: string;
+  instance:string;
   time: number;
-  filters: { q:string; tag:string; category:string; type:string; status:string; sort:string };
+  filters: { q:string; tag:string; category:string; type:string; status:string; sort:string; folder:string; favorite:string; include_descendants:string };
   page: number;
   position?: Position;
 }
@@ -22,6 +23,10 @@ function valid(visit: Visit, now: number) {
       !Number.isSafeInteger(visit.page) || visit.page < 1 || visit.page > 2147483647 ||
       !Number.isFinite(visit.time) || visit.time > now || now - visit.time >= lifetime) return false;
   const { q, tag, category, type, status, sort } = visit.filters;
+  const {folder,favorite,include_descendants} = visit.filters;
+  if (typeof folder !== 'string' || (folder && folder !== 'none' && !/^[0-9a-f-]{36}$/.test(folder)) ||
+      !['','true'].includes(favorite) || !['','true'].includes(include_descendants) ||
+      (include_descendants && (!folder || folder==='none'))) return false;
   const row = visit.position;
   return typeof q === 'string' && [...q].length <= 200 &&
     typeof tag === 'string' && [...tag].length <= 40 &&
@@ -34,12 +39,12 @@ function valid(visit: Visit, now: number) {
 }
 
 // Keep only a random lookup key in browser history. Storage can be unavailable in private tabs.
-export function listHistory() {
+export function listHistory(instance:string) {
   const key: string = history.state?.listKey ?? crypto.randomUUID();
   history.replaceState({ ...history.state, listKey:key }, '');
   history.scrollRestoration = 'manual';
 
-  function update(change?: Omit<Visit, 'key' | 'time'> | null) {
+  function update(change?: Omit<Visit, 'key' | 'time' | 'instance'> | null) {
     const now = Date.now();
     try {
       let stored: unknown;
@@ -49,9 +54,9 @@ export function listHistory() {
         if (!(error instanceof SyntaxError)) throw error;
         stored = [];
       }
-      const visits: Visit[] = Array.isArray(stored) ? stored.filter(v => valid(v, now)) : [];
+      const visits: Visit[] = Array.isArray(stored) ? stored.filter(v => valid(v, now) && instance && v.instance === instance) : [];
       const recent = change === undefined ? visits : visits.filter(v => v.key !== key);
-      if (change) recent.unshift({ key, time:now, ...change });
+      if (change) recent.unshift({ key, instance, time:now, ...change });
       const kept = recent.slice(0, 10);
       if (kept.length) sessionStorage.setItem(storageKey, JSON.stringify(kept));
       else sessionStorage.removeItem(storageKey);
@@ -64,7 +69,7 @@ export function listHistory() {
 
   return {
     read: () => update(),
-    save: (visit: Omit<Visit, 'key' | 'time'>) => update(visit),
+    save: (visit: Omit<Visit, 'key' | 'time' | 'instance'>) => update(visit),
     clear: () => update(null),
   };
 }

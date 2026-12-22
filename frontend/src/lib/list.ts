@@ -1,4 +1,6 @@
-import { api, button, byId, el, failure } from './api';
+import { api, button, byId, el, failure, instanceKey, link, RequestError } from './api';
+import { choices, getTree } from './organization';
+import { organizationActions } from './noteOrganization';
 import { categories, meta, noteLink, states, types, type Summary } from './notes';
 import { excerptText, highlight } from './searchText';
 import { listHistory, restoreRow, type Position } from './listHistory';
@@ -10,6 +12,7 @@ export interface Page {
 interface SearchResults {
   query: string;
   selectTag: (tag:string) => void;
+  changed: (item:Summary,index:number) => void;
 }
 
 export function cards(root: HTMLElement, items: Summary[], empty: string, search?: SearchResults) {
@@ -29,6 +32,7 @@ export function cards(root: HTMLElement, items: Summary[], empty: string, search
       if (search) highlight(excerpt, search.query);
       entry.append(excerpt);
     }
+    if (search && item.organization) entry.append(organizationActions(item,()=>search.changed(item,items.indexOf(item))));
     root.append(entry);
   }
 }
@@ -62,13 +66,40 @@ export function browse() {
   const tag = byId<HTMLInputElement>('tag');
   const sort = byId<HTMLSelectElement>('sort');
   const searchPage = form.dataset.search === 'only';
-  const visits = listHistory();
+  const folder = byId<HTMLSelectElement>('folder-filter');
+  const favorite = byId<HTMLInputElement>('star-filter');
+  const nested = byId<HTMLInputElement>('nested-filter');
+  const notice = byId('list-notice');
+  let visits = listHistory('');
+  let currentPage = 1;
+
+  async function fillFolders(value:string, refresh = false) {
+    try {
+      const tree = await getTree(refresh);
+      choices(folder,tree,'전체 폴더');
+      folder.add(new Option('폴더 없음','none'));
+      if (value && !Array.from(folder.options).some(option=>option.value===value))
+        folder.add(new Option('사라진 폴더',value));
+      folder.disabled = favorite.disabled = false;
+    } catch {
+      folder.replaceChildren(new Option('폴더 확인 불가',value));
+      folder.disabled = favorite.disabled = true;
+      notice.replaceChildren(el('span','정리 정보를 불러올 수 없어요. 일반 검색은 사용할 수 있어요. ','error'),
+        button('다시 확인',()=>void fillFolders(folder.value,true).then(()=>show())));
+    }
+    folder.value = value;
+  }
   root.tabIndex = -1;
 
   let controller: AbortController | undefined;
   async function show(page = 1, position?: Position, corrected = false): Promise<void> {
     controller?.abort();
+    currentPage = page;
+    nested.disabled = folder.disabled || !folder.value || folder.value==='none';
+    if (nested.disabled) nested.checked=false;
+    if (!folder.disabled) notice.replaceChildren();
     const filters = {
+      folder:folder.value, favorite:favorite.checked?'true':'', include_descendants:nested.checked?'true':'',
       q:input.value.trim(), tag:tag.value.trim(), category:category.value,
       status:status.value, type:type.value, sort:sort.value,
     };
@@ -76,9 +107,16 @@ export function browse() {
     for (const [key, value] of Object.entries(filters)) {
       if (key !== 'sort' && value) query.set(key, value);
     }
-    const scope = new URLSearchParams(location.search);
-    for (const key of ['folder','favorite']) {
-      if (scope.has(key)) query.set(key,scope.get(key)!);
+    const heading = document.querySelector('main h1');
+    if (!searchPage && heading) {
+      const scope = filters.folder && /^(none|[a-f0-9-]{36})$/i.test(filters.folder) ? '?folder='+filters.folder :
+        filters.favorite ? '?favorite=true' : filters.status==='inbox' ? '?status=inbox' : '';
+      if (scope !== location.search) {
+        history.replaceState(history.state, '', location.pathname + scope);
+        window.dispatchEvent(new Event('organization-refresh'));
+      }
+      heading.textContent = filters.folder ? folder.selectedOptions[0].text :
+        filters.favorite ? '즐겨찾기' : filters.status==='inbox' ? '미정리' : '전체 기록';
     }
     const search = filters.q;
     const hasFilters = query.size > 0;
@@ -107,9 +145,23 @@ export function browse() {
         signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
       });
       if (signal.aborted) return;
+      if (result.items.some(item=>item.organization)) {
+        const current = await getTree().catch(()=>undefined);
+        if (result.items.some(item=>item.organization && item.organization.revision!==current?.revision)) {
+          await fillFolders(folder.value,true);
+          window.dispatchEvent(new Event('organization-refresh'));
+        }
+        if (signal.aborted) return;
+      }
       const last = Math.max(1, Math.ceil(result.total / result.limit));
       if (page > last && !corrected) return show(last, position, true);
-      cards(root, result.items, '일치하는 문서가 없습니다. 필터를 초기화해 보세요.', {
+      const empty = '일치하는 문서가 없습니다. '+(filters.favorite?'전체 기록에서 별표를 눌러 추가하세요.':
+        filters.folder?'전체 기록에서 폴더로 이동하거나 조건을 해제하세요.':'필터를 초기화해 보세요.');
+      cards(root, result.items, empty, {
+        changed(item,index) {
+          const anchor = root.querySelectorAll('.note-link')[index];
+          if (anchor && !signal.aborted) void show(page,{id:item.id,index,top:anchor.getBoundingClientRect().top});
+        },
         query:search,
         selectTag(value) {
           tag.value = value;
@@ -132,32 +184,57 @@ export function browse() {
       if (position || page > 1 || hasFilters || filters.sort !== 'updated_at') visits.save({ filters, page, position });
       else visits.clear();
     } catch (error) {
-      if (!signal.aborted) failure(root, error, () => show(page, position));
+      if (signal.aborted) return;
+      if (filters.folder && error instanceof RequestError && error.status===404) {
+        root.replaceChildren(el('p','선택한 폴더가 사라졌어요.'),link('전체 기록으로','/notes/','textlink'));
+      } else failure(root, error, () => show(page, position));
     }
   }
 
-  window.addEventListener('organization-updated',()=>void show());
+  window.addEventListener('organization-updated',async()=>{
+    await fillFolders(folder.value);
+    void show(currentPage);
+  });
   let composing = false;
   form.addEventListener('compositionstart', () => { composing = true; });
   form.addEventListener('compositionend', () => { composing = false; });
   form.oninput = event => {
     const field = event.target;
-    if (!(field instanceof HTMLInputElement)) return;
+    if (!(field instanceof HTMLInputElement) || field.type==='checkbox') return;
     controller?.abort();
     if (!composing && !field.value.trim()) show();
     else root.textContent = 'Enter 키를 눌러 검색하세요.';
   };
   form.onsubmit = event => { event.preventDefault(); if (!composing) show(); };
-  form.onchange = event => { if (event.target instanceof HTMLSelectElement) show(); };
+  form.onchange = event => { if (event.target instanceof HTMLSelectElement || event.target===nested || event.target===favorite) show(); };
   form.onreset = event => {
     // Native reset still exposes the old values in a microtask. Apply defaults before querying.
     event.preventDefault();
+    controller?.abort();
     visits.clear();
     if (location.search) history.replaceState(history.state, '', location.pathname);
-    restore({reset:true});
+    window.dispatchEvent(new Event('organization-refresh'));
+    void restore({reset:true});
   };
-  function restore({reset = false} = {}) {
+  let restoring = 0;
+  async function restore({reset = false} = {}) {
+    const turn = ++restoring;
+    if (!reset) root.textContent = '목록 준비 중…';
+    const params = new URLSearchParams(location.search);
+    if (!reset) {
+      try { visits = listHistory(await instanceKey()); }
+      catch { visits = listHistory(''); }
+    }
+    if (turn!==restoring) return;
     const visit = reset ? undefined : visits.read();
+    if (reset) {
+      folder.value='';
+    } else {
+      await fillFolders(visit?.filters.folder ?? params.get('folder') ?? '');
+      if (turn!==restoring) return;
+    }
+    favorite.checked = (visit?.filters.favorite ?? params.get('favorite'))==='true';
+    nested.checked = visit?.filters.include_descendants==='true';
     input.value = visit?.filters.q ?? '';
     tag.value = visit?.filters.tag ?? '';
     category.value = visit?.filters.category ?? '';
@@ -165,10 +242,12 @@ export function browse() {
     status.value = visit?.filters.status ?? (location.search === '?status=inbox' ? 'inbox' : '');
     sort.value = visit?.filters.sort ?? 'updated_at';
     byId<HTMLFieldSetElement>('filter-fields').disabled = false;
-    if (searchPage && !visit?.position) input.focus();
+    if (input.dataset.focusRequested || (searchPage && !visit?.position)) input.focus();
+    delete input.dataset.focusRequested;
     show(visit?.page, visit?.position);
   }
   window.addEventListener('pagehide', () => {
+    restoring++;
     controller?.abort();
     root.replaceChildren();
   });

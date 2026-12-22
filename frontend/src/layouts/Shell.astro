@@ -72,8 +72,9 @@ const links = [
             (target.isContentEditable || target.closest('input, textarea, select'))) return;
         event.preventDefault();
         const input = document.getElementById('query');
-        if (input) input.focus();
-        else location.assign('/search/');
+        if (!input) location.assign('/search/');
+        else if (input.matches(':disabled')) input.dataset.focusRequested = 'yes';
+        else input.focus();
       });
       const indicator = document.querySelector<HTMLElement>('#health')!;
       const retry = document.querySelector<HTMLButtonElement>('#retry')!;

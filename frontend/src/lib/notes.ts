@@ -1,4 +1,5 @@
 import { button, el, link, request } from './api';
+import type { Assignment } from './organization';
 
 export const categories = ['Inbox','Computer Science','Programming','Game Development','Game Design','Projects','Reading Notes','Ideas'];
 export const types = ['knowledge','troubleshooting','devlog','design','decision','idea','reading'];
@@ -9,6 +10,7 @@ export interface Fields {
 }
 export interface Summary extends Omit<Fields,'body'> {
   id: string; updated_at: string; excerpt?: string;
+  revision?:string; organization?:Assignment;
 }
 export interface Note extends Summary {
   body: string;

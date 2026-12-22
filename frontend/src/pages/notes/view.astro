@@ -6,6 +6,7 @@ import Shell from '../../layouts/Shell.astro';
 </Shell>
 <script>
   import { api, reindexLink, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
+  import { organizationActions } from '../../lib/noteOrganization';
   import { detail, detailMeta } from '../../lib/notes';
   import { relatedSection } from '../../lib/related';
   import { bindOutline } from '../../lib/outline';
@@ -94,7 +95,18 @@ import Shell from '../../layouts/Shell.astro';
     const content = el('div', '', 'markdown');
     markdown(content, note.body, { codeBlock });
     layout.append(content);
-    root.replaceChildren(el('h1', note.title), info, actions, result, layout, relatedSection(note));
+    root.replaceChildren(el('h1', note.title), info, actions, organizationActions(note), result, layout, relatedSection(note));
+    const nav = (window as Window & { navigation?: {
+      currentEntry?: { index:number }, entries(): { url?:string }[]
+    } }).navigation;
+    const previous = nav?.entries()[(nav.currentEntry?.index ?? 0)-1]?.url;
+    if (previous) {
+      const url = new URL(previous);
+      if (url.origin === location.origin && ['/notes/', '/search/'].includes(url.pathname)) {
+        root.prepend(button(url.pathname==='/search/'?'검색 결과로 돌아가기':'목록으로 돌아가기',
+          ()=>history.back(),'textlink'));
+      }
+    }
     bindOutline(layout, content);
     if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'), reindexLink());
   });

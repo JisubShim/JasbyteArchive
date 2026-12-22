@@ -5,6 +5,11 @@ const { searchOnly } = Astro.props;
 <form id="filters" autocomplete="off" data-search={searchOnly ? 'only' : 'optional'}>
   <fieldset id="filter-fields" class="panel row" disabled>
     <input type="search" id="query" name="q" aria-label="검색어" placeholder="제목, 태그, 본문에서 검색" class="w-full" />
+    <div class="row org-filters">
+      <select id="folder-filter" aria-label="폴더 범위"><option value="">전체 폴더</option></select>
+      <label><input type="checkbox" id="nested-filter" disabled /> 하위 폴더 포함</label>
+      <label><input type="checkbox" id="star-filter" /> 즐겨찾기만</label>
+    </div>
     <select id="category" name="category" aria-label="분류"><option value="">모든 분류</option></select>
     <select id="status" name="status" aria-label="상태"><option value="">보관 제외</option></select>
     <select id="type" name="type" aria-label="유형"><option value="">모든 유형</option></select>
@@ -13,6 +18,7 @@ const { searchOnly } = Astro.props;
     <button class="primary">검색</button><button type="reset">초기화</button>
   </fieldset>
 </form>
+<div id="list-notice" role="status"></div>
 <section class="panel" id="results" aria-live="polite"></section>
 <script>
   import { browse } from '../lib/list';

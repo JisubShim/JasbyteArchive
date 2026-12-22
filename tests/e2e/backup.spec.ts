@@ -83,6 +83,12 @@ test('a previous launcher cannot report a verified backup through the updated pa
   await page.locator('#backup').click();
   await expect(page.locator('#report')).toContainText('누락 검사 결과 없음');
   await expect(page.locator('#report')).not.toContainText('백업 생성됨');
+  await page.route('**/api/v1/backups', route => route.fulfill({
+    status: 201, json: { id:'older', needs_review:false, review_counts:{} },
+  }));
+  await page.locator('#backup').click();
+  await expect(page.locator('#report')).toContainText('정리 정보 포함 여부 확인 불가');
+  await expect(page.locator('#report')).not.toContainText('백업 생성됨');
 });
 
 test('backup flags the same list images the reader requests and skips code examples', async ({ page, baseURL }) => {

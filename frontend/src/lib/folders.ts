@@ -36,6 +36,10 @@ export function mountFolders() {
     if (current) fields.append(remove);
     async function submit(deleting:boolean) {
       if (name.disabled) return;
+      if (!deleting && (parent.selectedIndex < 0 || parent.selectedOptions[0].disabled)) {
+        message.textContent = '저장할 상위 폴더를 다시 선택하세요.';
+        return;
+      }
       busy(true);
       name.disabled = parent.disabled = remove.disabled = true;
       message.replaceChildren();

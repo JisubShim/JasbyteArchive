@@ -14,6 +14,8 @@ import Shell from '../layouts/Shell.astro';
   </section>
   <section class="panel stack">
     <h2>로컬 백업</h2>
+    <p id="organization-status" role="status">정리 정보 확인 중…</p>
+    <p class="muted">새 백업은 형식 2를 지원하는 버전에서 복원하세요. 예전 사본에는 폴더와 별표가 없습니다.</p>
     <p>문서·휴지통·PNG와 작업실의 글감·원고·이미지·게시 이력·미완료 작업을 복사합니다. 다른 편집기와 동기화를 멈춘 뒤 실행하세요.</p>
     <p class="muted">데이터 폴더 안에 암호화 없이 저장합니다. 디스크 고장에 대비해 별도 장치에도 안전하게 보관하세요.</p>
     <div><button id="backup">백업 만들기</button></div>
@@ -35,14 +37,14 @@ dotnet restore backend/JasbyteArchive.slnx --locked-mode`}</code></pre>
       <pre><code>{`$snapshot = Read-Host '백업 ID'
 $target = Read-Host '복원할 새 폴더의 절대 경로'
 dotnet run --project backend/JasbyteArchive.Api --no-restore -- restore --snapshot $snapshot --destination $target`}</code></pre>
-      <p>‘복원 검증 완료’가 나오면 문서 수·본문·휴지통·PNG·게시 이력을 비교하세요. 실행기를 다시 열면 원래 위치를 사용합니다. 복원본으로 자동 전환하지 않습니다.</p>
+      <p>‘복원 검증 완료’가 나오면 문서 수·본문·휴지통·PNG·게시 이력과 폴더·즐겨찾기를 비교하세요. 실행기를 다시 열면 원래 위치를 사용합니다. 복원본으로 자동 전환하지 않습니다.</p>
     </details>
     <details id="rescue">
       <summary>게시 이력 손상 시 노트만 보존하기</summary>
       <p>손상 파일을 지우거나 수정하지 마세요. 정상 백업이 있다면 위 절차로 먼저 확인하세요. 현재 노트를 따로 보존하려면 1단계를 마치고 아래 명령을 다른 새 경로에 실행하세요.</p>
       <pre><code>{`$target = Read-Host '노트를 보존할 새 폴더의 절대 경로'
 dotnet run --project backend/JasbyteArchive.Api --no-restore -- rescue-notes --destination $target`}</code></pre>
-      <p>노트·휴지통·노트 PNG만 보존합니다. 글감·원고·원고 이미지·게시 이력은 제외하므로 원본을 보관하세요. 전체 백업으로 복원하거나 자동 병합할 수 없습니다.</p>
+      <p>노트·휴지통·노트 PNG만 보존합니다. 폴더·즐겨찾기·글감·원고·원고 이미지·게시 이력은 제외하므로 원본을 보관하세요. 전체 백업으로 복원하거나 자동 병합할 수 없습니다.</p>
     </details>
     <p class="muted">세부 절차는 프로젝트의 docs/backup-and-restore.md에 있습니다.</p>
   </section>

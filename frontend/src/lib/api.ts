@@ -37,10 +37,19 @@ async function fetchLocal(path:string, options:RequestInit) {
 }
 
 let session: Promise<string> | undefined;
+let instance = '';
+window.addEventListener('pageshow', event => {
+  if (event.persisted) session = undefined;
+});
+export async function instanceKey() {
+  await (session ??= startSession().catch(error=>{session = undefined; throw error;}));
+  return instance;
+}
 async function startSession() {
   const response = await fetchLocal('/api/v1/session', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error('세션 연결 실패');
-  const { csrf_token } = await response.json();
+  const { csrf_token, instance_id } = await response.json();
+  instance = typeof instance_id === 'string' ? instance_id : '';
   if (!csrf_token) throw new Error('세션 확인 실패');
   return String(csrf_token);
 }
