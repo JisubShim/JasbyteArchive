@@ -144,13 +144,15 @@ export function browse() {
   };
   form.onsubmit = event => { event.preventDefault(); if (!composing) show(); };
   form.onchange = event => { if (event.target instanceof HTMLSelectElement) show(); };
-  form.onreset = () => {
+  form.onreset = event => {
+    // Native reset still exposes the old values in a microtask. Apply defaults before querying.
+    event.preventDefault();
     visits.clear();
     if (location.search === '?status=inbox') history.replaceState(history.state, '', location.pathname);
-    queueMicrotask(() => show());
+    restore({reset:true});
   };
-  function restore() {
-    const visit = visits.read();
+  function restore({reset = false} = {}) {
+    const visit = reset ? undefined : visits.read();
     input.value = visit?.filters.q ?? '';
     tag.value = visit?.filters.tag ?? '';
     category.value = visit?.filters.category ?? '';

@@ -26,6 +26,44 @@ test('search preserves literal input and ignores old responses', async ({ page }
   await expect(page.locator('.note-link')).toHaveText('C# C++ %_');
 });
 
+test('reset clears saved filters and cancels a pending search without replaying it', async ({page}) => {
+  const query = '초기화검증';
+  const tag = '태그검증';
+  const searches: string[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/search?*', async route => {
+    const q = new URL(route.request().url()).searchParams.get('q')!;
+    searches.push(q);
+    if (q === query + '중') await pending;
+    await route.fulfill({json:{total:0, page:1, limit:20, items:[]}});
+  });
+  const input = page.getByLabel('검색어');
+  const results = page.locator('#results');
+  const saved = () => page.evaluate(() => JSON.stringify(sessionStorage));
+  await page.goto('/search/');
+  await page.locator('#tag').fill(tag);
+  await input.fill(query);
+  await input.press('Enter');
+  await expect(results).toContainText('문서 0개');
+  expect(await saved()).toContain(query);
+  await input.fill(query + '중');
+  const sent = page.waitForRequest('**/api/v1/search?*');
+  await input.press('Enter');
+  const request = await sent;
+  const cancelled = page.waitForEvent('requestfailed', r => r === request);
+  await page.getByRole('button', {name:'초기화'}).click();
+  release();
+  await cancelled;
+  await expect(results).toContainText('검색어나 필터를 입력하세요');
+  expect(await saved()).not.toContain(query);
+  expect(await saved()).not.toContain(tag);
+  await page.reload();
+  await expect(results).toContainText('검색어나 필터를 입력하세요');
+  await expect(input).toHaveValue('');
+  expect(searches).toEqual([query, query + '중']);
+});
+
 test('both lists accept filters alone and keep list sorting separate from ranked search', async ({page, baseURL}) => {
   const { csrf_token } = await (await page.request.get('/api/v1/session')).json();
   const ids: string[] = [];
@@ -43,7 +81,7 @@ test('both lists accept filters alone and keep list sorting separate from ranked
   const tag = page.getByLabel('태그', {exact:true});
   const sort = page.getByLabel('정렬');
   for (const path of ['/search/', '/notes/']) {
-    await page.goto(path);
+    await page.goto(path === '/notes/' ? '/notes/?status=inbox' : path);
     if (path === '/search/') {
       await expect(query).toBeFocused();
       await expect(page.locator('#results')).toContainText('검색어나 필터');
@@ -66,10 +104,21 @@ test('both lists accept filters alone and keep list sorting separate from ranked
     await expect(sort).toBeVisible();
     await expect(sort).toHaveValue('title');
     await expect(rows).toHaveText(['필터 예제 6']);
+    const refreshed = path === '/notes/' ? page.waitForRequest('**/api/v1/documents?*') : undefined;
     await page.getByRole('button', {name:'초기화'}).click();
     await expect(tag).toHaveValue('');
     await expect(sort).toHaveValue('updated_at');
     await expect(page.getByLabel('상태')).toHaveValue('');
+    await expect(page).toHaveURL(path);
+    if (refreshed) {
+      const params = new URL((await refreshed).url()).searchParams;
+      expect(Object.fromEntries(params)).toEqual({sort:'updated_at', page:'1'});
+      await expect(rows.first()).toBeVisible();
+      await expect(rows.filter({hasText:'필터 예제 6'})).toHaveCount(0);
+    } else {
+      await expect(page.locator('#results')).toContainText('검색어나 필터를 입력하세요');
+    }
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain('검색검증Unity');
   }
 });
 
