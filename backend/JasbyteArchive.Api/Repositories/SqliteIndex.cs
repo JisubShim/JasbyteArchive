@@ -79,6 +79,53 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
         return ids.ToArray();
     }
 
+    public bool LinksReady()
+    {
+        if (!Present) return false;
+        using var db = Open(readOnly: true);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='link_index_state'";
+        if (cmd.ExecuteScalar() == null) return false;
+        cmd.CommandText = "SELECT MAX(version) FROM link_index_state";
+        var version = cmd.ExecuteScalar();
+        if (version is null or DBNull) return false;
+        if (Convert.ToInt64(version) != 1)
+            throw new ArchiveError(503, "LINK_INDEX_VERSION", "연결 색인을 만든 버전에서 열어 주세요.");
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='document_mentions'";
+        return cmd.ExecuteScalar() != null;
+    }
+
+    // An externally changed source may now contain a new reference, even if it was never a candidate.
+    public HashSet<Guid> Sources(Guid target, Inventory inventory)
+    {
+        using var db = Open(readOnly: true);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT id,filename,revision FROM documents";
+        var remaining = inventory.Entries.Values.Count(e => !e.InTrash);
+        using (var rows = cmd.ExecuteReader())
+        {
+            while (rows.Read())
+            {
+                if (!inventory.Entries.TryGetValue(rows.GetGuid(0), out var entry) || entry.InTrash ||
+                    entry.Filename != rows.GetString(1) || entry.Revision != rows.GetString(2))
+                    throw ArchiveError.Dirty();
+                remaining--;
+            }
+        }
+        if (remaining != 0) throw ArchiveError.Dirty();
+
+        cmd.CommandText = """
+            SELECT source_id FROM document_links WHERE target_id=$id
+            UNION
+            SELECT source_id FROM document_mentions WHERE target_id=$id
+            """;
+        cmd.Parameters.AddWithValue("$id", target.ToString());
+        using var reader = cmd.ExecuteReader();
+        var ids = new HashSet<Guid>();
+        while (reader.Read()) ids.Add(reader.GetGuid(0));
+        return ids;
+    }
+
     public void Rebuild(Inventory inventory, MissingImage[] images)
     {
         using var db = Open(create: true);
@@ -92,6 +139,14 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
                 doc_id TEXT, tag TEXT, ordinal INTEGER, PRIMARY KEY(doc_id,tag));
             CREATE TABLE IF NOT EXISTS document_links (
                 source_id TEXT, target_id TEXT, ordinal INTEGER, PRIMARY KEY(source_id,target_id));
+            CREATE INDEX IF NOT EXISTS manual_target ON document_links(target_id,source_id);
+            CREATE TABLE IF NOT EXISTS document_mentions (
+                source_id TEXT NOT NULL, ordinal INTEGER NOT NULL, target_id TEXT NOT NULL,
+                source_revision TEXT NOT NULL, PRIMARY KEY(source_id,ordinal));
+            CREATE INDEX IF NOT EXISTS mention_target ON document_mentions(target_id,source_id);
+            CREATE TABLE IF NOT EXISTS link_index_state (version INTEGER NOT NULL);
+            DELETE FROM document_mentions;
+            DELETE FROM link_index_state;
             CREATE TABLE IF NOT EXISTS index_state (
                 doc_id TEXT, filename TEXT, state TEXT, reason_code TEXT, indexed_revision TEXT, indexed_at TEXT);
             """);
@@ -105,6 +160,7 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
             Execute(transaction, """
                 INSERT INTO index_state VALUES ($0, $1, 'error', $2, NULL, CURRENT_TIMESTAMP)
                 """, issue.Id?.ToString(), issue.Filename, issue.Code);
+        Execute(transaction, "INSERT INTO link_index_state VALUES (1)");
         transaction.Commit();
     }
 
@@ -116,6 +172,7 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
             DELETE FROM documents WHERE id=$0;
             DELETE FROM document_tags WHERE doc_id=$0;
             DELETE FROM document_links WHERE source_id=$0;
+            DELETE FROM document_mentions WHERE source_id=$0;
             DELETE FROM index_state WHERE doc_id=$0;
             """, entry.Note.Id.ToString());
         if (!entry.InTrash) Insert(transaction, entry);
@@ -136,6 +193,10 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
             Execute(transaction, "INSERT INTO document_tags VALUES ($0,$1,$2)", id, f.Tags[i], i);
         for (var i = 0; i < f.RelatedIds.Length; i++)
             Execute(transaction, "INSERT INTO document_links VALUES ($0,$1,$2)", id, f.RelatedIds[i].ToString(), i);
+        var mentions = NoteLinks.Read(f.Body);
+        for (var i = 0; i < mentions.Count; i++)
+            Execute(transaction, "INSERT INTO document_mentions VALUES ($0,$1,$2,$3)",
+                id, i, mentions[i].Target.ToString(), entry.Revision);
         Execute(transaction, """
             INSERT INTO index_state VALUES ($0,$1,'ready',NULL,$2,CURRENT_TIMESTAMP)
             """, id, entry.Filename, entry.Revision);

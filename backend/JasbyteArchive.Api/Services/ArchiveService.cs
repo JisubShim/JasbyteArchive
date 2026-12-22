@@ -37,6 +37,8 @@ internal sealed class ArchiveService(ArchiveSettings settings)
 
     private IndexStatus Rebuild(Inventory inventory, NoteState current, Guid? acknowledged)
     {
+        // Refuse a future schema even on an explicit rebuild.
+        index.LinksReady();
         index.MarkDirty();
         var next = KnownNotes.Compare(current, inventory);
         if (acknowledged is Guid id)
@@ -56,7 +58,7 @@ internal sealed class ArchiveService(ArchiveSettings settings)
     public IndexStatus Status()
     {
         if (index.Dirty) return new("dirty", null, []);
-        if (!index.Present) return Rebuild();
+        if (!index.LinksReady()) return Rebuild();
         var state = known.Load();
         if (state.Generation == Guid.Empty) return Rebuild();
         var (count, issues, images) = index.Status();
@@ -66,7 +68,7 @@ internal sealed class ArchiveService(ArchiveSettings settings)
     private void RequireReady()
     {
         if (index.Dirty) throw ArchiveError.Dirty();
-        if (!index.Present) Rebuild();
+        if (!index.LinksReady()) Rebuild();
     }
 
     private Inventory Scan()
@@ -122,10 +124,21 @@ internal sealed class ArchiveService(ArchiveSettings settings)
 
     public DocumentView Detail(Guid id)
     {
-        if (!index.Dirty && !index.Present) Rebuild();
         var inventory = Scan();
         var entry = inventory.Find(id);
-        return View(entry, inventory, index.Dirty ? "dirty" : "ready") with
+        var ready = !index.Dirty;
+        if (ready)
+        {
+            try
+            {
+                if (!index.LinksReady()) Rebuild(inventory, known.Load(), null);
+            }
+            catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException or ArchiveError)
+            {
+                ready = false;
+            }
+        }
+        return View(entry, inventory, ready ? "ready" : "dirty") with
         {
             Organization = OrganizationView.Read(settings)?.Summary(id)
         };
