@@ -1,3 +1,9 @@
+#quick-open { text-align:left; display:flex; gap:10px; align-items:center; padding:8px 12px; min-height:44px; color:var(--teal) }
+#quick-open::before { content:'↗'; font-size:1.08rem }
+#quick-open + small:empty { display:none }
+.organization-dialog.quick-reader { width:min(46rem,95vw); overflow:auto; overflow-wrap:anywhere }
+.quick-reader > button { position:sticky; top:0; z-index:1; margin-bottom:16px }
+.quick-reader h2 { margin-bottom:16px }
 .title-picker { width:min(32rem,94vw); max-height:88dvh; overflow:auto }
 .title-picker .match-list { display:grid; gap:6px; min-width:0 }
 .title-picker .match { display:grid; text-align:left; gap:4px; white-space:normal; overflow-wrap:anywhere; min-height:44px; padding:10px 12px }

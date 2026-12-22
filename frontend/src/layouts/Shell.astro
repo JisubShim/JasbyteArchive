@@ -33,6 +33,8 @@ const links = [
       <button id="menu" aria-controls="nav" aria-expanded="false">메뉴</button>
       <nav id="nav" aria-label="주 메뉴">
         {section !== '홈' && <a class="btn primary" href="/notes/edit/?mode=quick">＋ 빠른 기록</a>}
+        {['/', '/search/', '/notes/', '/notes/view/', '/notes/edit/'].includes(Astro.url.pathname) &&
+          <button id="quick-open" type="button">빠른 열기</button>}
         {links.map(([label, href, path]) =>
           <Fragment>
           {href === '/notes/' && <p class="rail-title">내 기록</p>}
@@ -53,6 +55,9 @@ const links = [
     <script>
       import { isConnected } from '../lib/health';
       import { mountFolders } from '../lib/folders';
+      import { bindQuickOpen } from '../lib/quickOpen';
+      const quick=document.querySelector<HTMLButtonElement>('#quick-open');
+      if (quick) bindQuickOpen(quick);
       mountFolders();
       document.querySelector('#nav')!.addEventListener('keydown', event => {
         if ((event as KeyboardEvent).key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
@@ -67,7 +72,7 @@ const links = [
       document.addEventListener('keydown', event => {
         if (event.defaultPrevented || event.isComposing || event.repeat || event.code !== 'KeyK' ||
             !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-        if (document.querySelector('#editor:not([data-home])')) return;
+        if (document.querySelector('#editor:not([data-home]),dialog[open]')) return;
         const target = event.target;
         if (target instanceof HTMLElement &&
             (target.isContentEditable || target.closest('input, textarea, select'))) return;

@@ -1,4 +1,4 @@
-import {api, button, el, failure, instanceKey} from './api';
+import {api, button, el, failure, checkInstance} from './api';
 import {folderPath, getTree, type Assignment} from './organization';
 import '../styles/navigation.css';
 
@@ -19,6 +19,9 @@ export function titlePicker(options:Picker) {
   const box=el('dialog','','organization-dialog title-picker');
   box.setAttribute('aria-label',options.heading);
   const input=el('input');
+  box.addEventListener('keydown',e=>{
+    if ((e.ctrlKey || e.metaKey) && ['KeyK','KeyS'].includes(e.code)) { e.preventDefault();e.stopPropagation(); }
+  });
   input.type='text';
   input.autocomplete='off';
   input.placeholder='제목 입력';
@@ -43,7 +46,7 @@ export function titlePicker(options:Picker) {
     result.replaceChildren();
   }
   async function pick(item:Candidate) {
-    if (main.inert) return;
+    if (main.inert || !box.open) return;
     const id=turn;
     main.inert=true;
     result.textContent='기록 확인 중…';
@@ -64,10 +67,10 @@ export function titlePicker(options:Picker) {
     status.textContent='목록 준비 중…';
     try {
       const data:Matches=q ? await api('/navigation/titles',{method:'POST',signal,
-        body:JSON.stringify({q,page,instance_id:await instanceKey()})})
+        body:JSON.stringify({q,page,instance_id:await checkInstance()})})
         : {items:await options.initial(),page:1,total:0,limit:0};
       if (turn!==id || !box.open) return;
-      const tree=data.items.length ? await getTree().catch(()=>undefined) : undefined;
+      const tree=data.items.length ? await getTree(true).catch(()=>undefined) : undefined;
       if (turn!==id || !box.open) return;
       const list=data.items.filter(item=>item.id!==options.exclude);
       status.textContent=q ? (data.total?'제목 검색 · '+data.total+'건':'일치하는 제목이 없어요.')
@@ -115,7 +118,7 @@ export function titlePicker(options:Picker) {
     (choices[next] ?? input).focus();
   };
   box.oncancel=e=>{if (composing) e.preventDefault();};
-  box.onclose=()=>{clear();box.remove();};
+  box.onclose=()=>{clear();input.value='';box.remove();};
   box.showModal();
   input.focus();
   void search();

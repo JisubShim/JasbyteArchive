@@ -6,6 +6,7 @@ import Shell from '../../layouts/Shell.astro';
 </Shell>
 <script>
   import { api, reindexLink, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
+  import { readingReturn } from '../../lib/readingReturn';
   import { remember } from '../../lib/recent';
   import { bindReview } from '../../lib/reviewNote';
   import { lastInboxVisit } from '../../lib/listHistory';
@@ -134,6 +135,7 @@ import Shell from '../../layouts/Shell.astro';
     side.append(connectionPanel(note,current.etag));
     layout.append(side);
     await restoreCitation(note,content,result);
+    await readingReturn(note,root,result);
     if (note.index_state === 'dirty') root.prepend(el('p','재색인이 필요합니다.', 'error'), reindexLink());
   });
 </script>

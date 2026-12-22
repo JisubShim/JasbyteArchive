@@ -188,6 +188,14 @@ export function browse() {
       pager(root, result, show);
 
       const links = root.querySelectorAll<HTMLAnchorElement>('.note-link');
+      window.addEventListener('archive-open-detail',event=>{
+        const origin=(event as CustomEvent<HTMLElement>).detail;
+        const rows=Array.from(links);
+        const focused=rows.findIndex(a=>a.closest('.entry')?.contains(origin));
+        const index=focused>=0 ? focused : rows.findIndex(a=>a.getBoundingClientRect().bottom>0);
+        if (index<0 || signal.aborted) return;
+        visits.save({filters,page,position:{id:result.items[index].id,index,top:rows[index].getBoundingClientRect().top}});
+      },{signal});
       links.forEach((link, index) => {
         link.addEventListener('click', () => {
           visits.save({ filters, page, position:{
@@ -261,6 +269,12 @@ export function browse() {
     delete input.dataset.focusRequested;
     show(visit?.page, visit?.position);
   }
+  window.addEventListener('archive-instance-changed',()=>{
+    restoring++;
+    controller?.abort();
+    input.value=tag.value='';
+    root.replaceChildren(button('서버가 바뀌었어요. 새로고침',()=>location.reload()));
+  });
   window.addEventListener('pagehide', () => {
     restoring++;
     controller?.abort();

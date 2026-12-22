@@ -36,9 +36,10 @@ export function relationPanel(note:Note) {
       link('복원 안내','/settings/','textlink'),button('다시 시도',()=>location.reload()));
   }
 
-  async function configure(id:string,remove?:Meaning) {
+  async function configure(id:string,remove?:Meaning,picker?:HTMLDialogElement) {
     const data=await pair(id);
     const tree=await getTree(true);
+    if (picker && !picker.open) return;
     const peer=data.items[0];
     if (!peer || tree.revision!==data.revision || note.revision!==data.document_revision ||
         note.organization?.revision!==data.revision || (remove && !peer.meanings.some(m=>same(m,remove)))) {
@@ -140,7 +141,7 @@ export function relationPanel(note:Note) {
         for (const item of note.connections?.backlinks?.items ?? []) items.set(item.id,{id:item.id,title:item.title});
         return [...items.values()];
       },
-      choose:async(item,box)=>{await configure(item.id);box.close();}
+      choose:async(item,box)=>{await configure(item.id,undefined,box);box.close();}
     });
   }
 
