@@ -1,4 +1,5 @@
 using System.Text;
+using JasbyteArchive.Api.Services;
 
 namespace JasbyteArchive.Api.Domain;
 
@@ -41,7 +42,7 @@ internal sealed record Fields(string Title, string Category, string[] Tags, stri
         var title = Title.Trim();
         if (generatingTitle && title.Length == 0)
         {
-            using var lines = new StringReader(Body);
+            using var lines = new StringReader(NoteLinks.TitleSource(Body));
             while (lines.ReadLine() is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;

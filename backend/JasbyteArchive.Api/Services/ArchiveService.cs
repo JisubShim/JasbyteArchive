@@ -198,6 +198,14 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         var previous = id.HasValue ? Current(inventory, key, revision) : null;
         if (!id.HasValue && (inventory.Entries.ContainsKey(key) || inventory.Issues.Any(i => i.Id == key)))
             throw ArchiveError.Conflict("DUPLICATE_ID");
+        var mentions = NoteLinks.Read(fields.Body).Select(m => m.Target);
+        var existing = NoteLinks.Read(previous?.Note.Fields.Body ?? "").Select(m => m.Target);
+        foreach (var target in mentions.Except(existing))
+        {
+            if (target == key || !inventory.Entries.TryGetValue(target, out var linked) ||
+                linked.InTrash || linked.Note.Fields.Status == "archived")
+                throw new ArchiveError(422, "INVALID_INPUT", "새 본문 링크의 문서를 다시 선택하거나 링크를 일반 글자로 바꾸세요.");
+        }
         foreach (var target in fields.RelatedIds.Except(previous?.Note.Fields.RelatedIds ?? []))
             if (!inventory.Entries.TryGetValue(target, out var other) || other.InTrash ||
                 other.Note.Fields.Status == "archived")
