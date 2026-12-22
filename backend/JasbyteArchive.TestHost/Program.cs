@@ -32,7 +32,7 @@ try
             token.ThrowIfCancellationRequested();
             if (!url.StartsWith("https://velog.velcdn.com/images/fixture/",StringComparison.Ordinal))
                 throw new JasbyteArchive.Api.Domain.ArchiveError(502,"IMAGE_REMOTE","예시 이미지를 받을 수 없습니다.");
-            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
             count(png.Length);
             return Task.FromResult((png,"image/png"));
         });

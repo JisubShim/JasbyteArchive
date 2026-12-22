@@ -109,6 +109,9 @@ import Shell from '../../layouts/Shell.astro';
     const content = el('div', '', 'markdown');
     const inline = inlineLinks(note);
     markdown(content, note.body, { codeBlock, noteReference:inline.noteReference });
+    if (note.status!=='archived' && content.querySelector('.remote-slot')) {
+      actions.append(link('외부 이미지 가져오기',edit+'&images=select','btn'));
+    }
     inline.connect();
     layout.append(content);
     root.replaceChildren(el('h1', note.title), info, actions, organizationActions(note), result, layout);

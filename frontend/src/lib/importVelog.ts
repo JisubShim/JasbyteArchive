@@ -137,6 +137,8 @@ export function showImport() {
             result.append(el('strong',done.unchanged ? '이미 같은 내용으로 연결돼 있습니다.' : '연결 완료'),
               link('게시 이력 보기',historyUrl(done.publication_id),'btn'));
             if (done.note_id) result.append(noteLink(done.note_id,'연결한 기록 열기'));
+            if (done.note_id && /velog\.velcdn\.com\/images\//i.test(article.body))
+              result.append(el('small','연결한 기록에서 외부 이미지 가져오기로 이미지를 따로 저장할 수 있습니다.','muted'));
             if (done.index_state === 'dirty') result.append(el('p','기록 저장 완료 · 검색 색인을 다시 만들어야 합니다.'),reindexLink());
           } catch (e) {
             failure(message,e,e instanceof RequestError ? preview : save(mode));
