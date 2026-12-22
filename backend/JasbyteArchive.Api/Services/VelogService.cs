@@ -66,29 +66,28 @@ internal sealed partial class VelogService(TimeProvider clock)
         return null;
     }
 
-    private sealed record Review(ReviewPreview Preview, string[] Hashes, byte[]? Download)
+    private sealed record Review(ReviewPreview Preview, string[] Hashes)
     {
         public string Fingerprint => Digest(new { Preview, Hashes });
     }
 
-    private static Review Inspect(BlogService service, Guid id, string revision, int number = 0)
+    private static byte[] ConvertSelected(BlogService service, Draft draft, Guid image)
+    {
+        var bytes = service.Image(draft.Id, image);
+        if (Frontmatter.Revision(bytes) != draft.Content.Images.Single(i => i.Id == image).Hash)
+            throw Expired();
+        return ClipboardPng.PublicCopy(bytes);
+    }
+
+    private static Review Inspect(BlogService service, Guid id, string revision)
     {
         var saved = service.Current(id, revision);
         var preview = DraftReview.Inspect(service, saved, "velog", export:true);
-        if (preview.Public == null) return new(preview, [], null);
+        if (preview.Public == null) return new(preview, []);
         if (Fields.Utf8.GetByteCount(preview.Public.Body) > 256 * 1024) throw ArchiveError.Large();
-        var hashes = new List<string>();
-        byte[]? download = null;
-        foreach (var image in preview.ImageIds)
-        {
-            var bytes = service.Image(id, image);
-            if (Frontmatter.Revision(bytes) != saved.Draft.Content.Images.Single(i => i.Id == image).Hash)
-                throw Expired();
-            var png = ClipboardPng.PublicCopy(bytes);
-            hashes.Add(Frontmatter.Revision(png));
-            if (number == hashes.Count) download = png;
-        }
-        return new(preview, hashes.ToArray(), download);
+        var hashes = preview.ImageIds.Select(image =>
+            Frontmatter.Revision(ConvertSelected(service, saved.Draft, image))).ToArray();
+        return new(preview, hashes);
     }
 
     public object Prepare(BlogService service, Guid id, string revision, string session)
@@ -130,9 +129,16 @@ internal sealed partial class VelogService(TimeProvider clock)
             ?.Value.Exports.SingleOrDefault(e => e.Id == exportId);
         if (copy == null || copy.DraftRevision != ticket.Revision) throw Expired();
         if (number < 1 || number > copy.ImageHashes.Length) throw ArchiveError.Missing();
-        var review = Inspect(service, id, ticket.Revision, number);
-        if (ticket.Digest != review.Fingerprint || ticket.ExpiresAt <= clock.GetUtcNow() ||
-            !copy.ImageHashes.SequenceEqual(review.Hashes)) throw Expired();
-        return review.Download ?? throw ArchiveError.Missing();
+        var saved = service.Current(id, ticket.Revision);
+        // Inspect checks every selected source file, including images other than the requested one.
+        var preview = DraftReview.Inspect(service, saved, "velog", export:true);
+        if (preview.Public == null || preview.ImageIds.Length != copy.ImageHashes.Length ||
+            new Review(preview, copy.ImageHashes).Fingerprint != ticket.Digest) throw Expired();
+
+        var index = number - 1;
+        var png = ConvertSelected(service, saved.Draft, preview.ImageIds[index]);
+        if (Frontmatter.Revision(png) != copy.ImageHashes[index] || ticket.ExpiresAt <= clock.GetUtcNow())
+            throw Expired();
+        return png;
     }
 }

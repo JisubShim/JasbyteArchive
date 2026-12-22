@@ -47,6 +47,7 @@ async function run({url,root,metrics},work) {
         times.push(performance.now()-start);
       }
       const {cpu,scans,waits,copies} = await metrics();
+      if (name.startsWith('download-')) assert.equal(copies,count,'one conversion per requested image');
       const repeated = times.slice(1);
       report(name,{first:round(times[0]),n:repeated.length,...(repeated.length && {
         median:round(percentile(repeated,.5)),p95:round(percentile(repeated,.95))}),

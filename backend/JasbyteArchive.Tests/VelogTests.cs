@@ -78,6 +78,17 @@ public sealed partial class ArchiveTests
         Assert.Throws<ArchiveError>(() => local.Export(service,id,Rev(draft),"other",Approve(key),Token));
         time.Now = time.Now.AddMinutes(10);
         Assert.Throws<ArchiveError>(() => local.Export(service,id,Rev(draft),"s",Approve(key),Token));
+        var files = new PublicationFiles(new ArchiveSettings(root.FullName));
+        var history = Assert.Single(files.ReadAll());
+        var hashes = Assert.Single(history.Value.Exports).ImageHashes;
+        var approved = hashes[1];
+        hashes[1] = new string('0', 64);
+        var modified = files.Save(history.Value, history.Revision, Token);
+        await Send("GET", url + download + "1", status:409);
+        hashes[1] = approved;
+        files.Save(history.Value, modified, Token);
+        Assert.Equal(png, await client.GetByteArrayAsync(url + download + "1", Token));
+
         File.WriteAllBytes(Path.Join(root.FullName, "blog", "assets", id.ToString(), images[0] + ".png"), []);
         await Send("GET", url + download + "1", status:409);
     }
