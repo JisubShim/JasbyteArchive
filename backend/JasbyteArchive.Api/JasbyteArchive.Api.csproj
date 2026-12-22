@@ -3,6 +3,7 @@
     <EmbeddedResource Include="Unicode/CaseFolding.txt" LogicalName="CaseFolding.txt" />
     <None Update="Unicode/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="JasbyteArchive.Tests" />
+    <InternalsVisibleTo Include="JasbyteArchive.TestHost" />
     <InternalsVisibleTo Include="JasbyteArchive" />
     <InternalsVisibleTo Include="JasbyteArchive.Launcher.Tests" />
   </ItemGroup>

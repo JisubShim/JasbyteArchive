@@ -44,7 +44,8 @@ internal static class LocalServer
         var app = builder.Build();
         app.Use(async (context, next) =>
         {
-            if (!IsAllowed(context.Request.Headers, mode))
+            var expected = mode == ServerMode.Built ? $"127.0.0.1:{context.Connection.LocalPort}" : ApiHost;
+            if (!IsAllowed(context.Request.Headers, mode, expected))
             {
                 await Error(403, "FORBIDDEN", "허용되지 않은 요청입니다.").ExecuteAsync(context);
                 return;
@@ -60,12 +61,12 @@ internal static class LocalServer
         return app;
     }
 
-    internal static bool IsAllowed(IHeaderDictionary headers, ServerMode mode)
+    internal static bool IsAllowed(IHeaderDictionary headers, ServerMode mode, string expected = ApiHost)
     {
         if (headers.Host.Count != 1)
             return false;
         var host = headers.Host[0];
-        if (host != ApiHost && !(mode == ServerMode.Dev && host == DevHost))
+        if (host != expected && !(mode == ServerMode.Dev && host == DevHost))
             return false;
         return !headers.TryGetValue("Origin", out var origins) ||
                (origins.Count == 1 && origins[0] == $"http://{host}");

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixture';
 
 test('markdown displays code and tables without executing HTML or requesting images', async ({ page, baseURL }) => {
   const external: string[] = [];

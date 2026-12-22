@@ -45,6 +45,7 @@ internal static class ClipboardPng
     // Rebuild only the pixel stream, excluding ancillary chunks and trailing compressed data.
     public static byte[] PublicCopy(byte[] bytes)
     {
+        ArchiveMetrics.PublicCopies.Add(1);
         Validate(bytes);
         using var compressed = new MemoryStream();
         for (int offset = 8; offset < bytes.Length;)

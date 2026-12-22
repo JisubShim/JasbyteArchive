@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixture';
 
 test('format at selection, undo, ignore IME and save the Markdown once', async ({page}) => {
   const posts: string[] = [];

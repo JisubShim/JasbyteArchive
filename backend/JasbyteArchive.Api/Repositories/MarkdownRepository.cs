@@ -57,6 +57,7 @@ internal sealed class MarkdownRepository(ArchiveSettings settings)
 
     public Inventory Scan()
     {
+        using var measurement = ArchiveMetrics.StartScan();
         var result = new Inventory();
         var seen = new HashSet<Guid>();
         foreach (var (path, trashId) in Files())

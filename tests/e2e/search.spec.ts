@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixture';
 
 test('search preserves literal input and ignores old responses', async ({ page }) => {
   let release!: () => void;

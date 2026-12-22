@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixture';
 
 test('built home connects to the local API without external requests', async ({ page, baseURL }) => {
   const blocked: string[] = [];
@@ -31,4 +31,14 @@ test('navigation icons keep their size if a stylesheet fails to load', async ({ 
   await expect(homeIcon).toHaveCSS('height', '19px');
   await expect(homeIcon).toHaveCSS('fill', 'none');
   await expect(page.getByRole('link', { name: '설정', exact: true })).toBeInViewport();
+});
+
+test('an isolated server rejects the launcher origin and starts empty',async ({page,baseURL})=>{
+  expect(baseURL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+  expect(new URL(baseURL!).port).not.toBe('8000');
+  const denied = await page.request.get('/api/v1/health',{headers:{Origin:'http://127.0.0.1:8000'}});
+  expect(denied.status()).toBe(403);
+  await page.request.get('/api/v1/session');
+  const first = await page.request.get('/api/v1/documents');
+  expect((await first.json()).total).toBe(0);
 });

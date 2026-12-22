@@ -1,9 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixture';
 import { randomUUID } from 'node:crypto';
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 
-test('missing note requires confirmation and a new backup', async ({ page, baseURL }, info) => {
+test('missing note requires confirmation and a new backup', async ({ page, baseURL, archiveRoot }) => {
   const requests: string[] = [];
   await page.route('**/*', route => {
     if (new URL(route.request().url()).origin === baseURL) return route.continue();
@@ -18,8 +18,8 @@ test('missing note requires confirmation and a new backup', async ({ page, baseU
   });
   expect(note.status()).toBe(201);
   const { id } = await note.json();
-  renameSync(join(info.config.metadata.archiveRoot, 'vault', 'notes', title + '.md'),
-    join(info.config.metadata.archiveRoot, title + '.away'));
+  renameSync(join(archiveRoot, 'vault', 'notes', title + '.md'),
+    join(archiveRoot, title + '.away'));
   await page.goto('/settings/');
   const backup = page.getByRole('button', { name: '백업 만들기' });
   const state = page.locator('#state');

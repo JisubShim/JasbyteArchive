@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixture';
 
 test('quick capture retains input on failure and never replays an uncertain or dirty save', async ({ page }) => {
   let calls = 0;

@@ -136,9 +136,11 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
             else if (ctx.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
                 throw ArchiveError.Invalid();
 
+            var waiting = System.Diagnostics.Stopwatch.GetTimestamp();
             await gate.WaitAsync(token);
             try
             {
+                ArchiveMetrics.RecordWait(waiting);
                 var settings = new ArchiveSettings(dataDirectory);
                 settings.Initialize();
                 if (operation == Operation.SaveImage)

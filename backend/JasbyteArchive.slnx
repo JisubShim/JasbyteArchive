@@ -3,4 +3,5 @@
   <Project Path="JasbyteArchive.Launcher/JasbyteArchive.Launcher.csproj" />
   <Project Path="JasbyteArchive.Launcher.Tests/JasbyteArchive.Launcher.Tests.csproj" />
   <Project Path="JasbyteArchive.Tests/JasbyteArchive.Tests.csproj" />
+  <Project Path="JasbyteArchive.TestHost/JasbyteArchive.TestHost.csproj" />
 </Solution>

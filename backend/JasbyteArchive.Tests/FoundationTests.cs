@@ -102,6 +102,7 @@ public sealed class FoundationTests : IDisposable
         File.WriteAllText(Path.Join(assets.FullName, "plain.css"), "body {}");
         await using var app = LocalServer.Create(ServerMode.Built, backend.FullName, 0);
         using var client = await StartAsync(app);
+        client.DefaultRequestHeaders.Host = client.BaseAddress!.Authority;
         var token = TestContext.Current.CancellationToken;
 
         foreach (var url in new[] { "/", "/index.html", "/settings/", "/settings/index.html?x=1" })
@@ -146,6 +147,7 @@ public sealed class FoundationTests : IDisposable
         File.WriteAllText(Path.Join(api.FullName, "unknown.html"), "must not be served");
         await using var app = LocalServer.Create(ServerMode.Built, backend.FullName, 0);
         using var client = await StartAsync(app);
+        client.DefaultRequestHeaders.Host = client.BaseAddress!.Authority;
         var token = TestContext.Current.CancellationToken;
         Assert.Equal("home", await client.GetStringAsync("/", token));
         foreach (var path in new[] { "/api", "/api/unknown", "/api/unknown.html" })

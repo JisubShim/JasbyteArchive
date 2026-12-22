@@ -139,7 +139,6 @@ public sealed class LauncherTests : IDisposable
             var url = new Uri(Assert.Single(server.Urls));
             port = url.Port;
             using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = url };
-            client.DefaultRequestHeaders.Host = "127.0.0.1:8000";
             void Open()
             {
                 opens++;

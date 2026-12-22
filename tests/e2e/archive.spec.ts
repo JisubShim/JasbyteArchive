@@ -1,8 +1,8 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixture';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-test('capture, find, edit, link, export, trash, restore and follow the same link', async ({ page, baseURL }, info) => {
+test('capture, find, edit, link, export, trash, restore and follow the same link', async ({ page, baseURL, archiveRoot }) => {
   const blocked: string[] = [];
   await page.route('**/*', route => {
     if (new URL(route.request().url()).origin === baseURL) return route.continue();
@@ -61,7 +61,7 @@ test('capture, find, edit, link, export, trash, restore and follow the same link
   await click('Markdown 내보내기');
   const download = await downloading;
   expect(download.suggestedFilename()).toBe(targetId + '.md');
-  const original = join(info.config.metadata.archiveRoot, 'vault', 'notes', target + '.md');
+  const original = join(archiveRoot, 'vault', 'notes', target + '.md');
   expect(readFileSync(await download.path())).toEqual(readFileSync(original));
   page.once('dialog', d => d.dismiss());
   await click('더보기');
