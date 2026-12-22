@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 
 namespace JasbyteArchive.Api;
@@ -56,6 +58,19 @@ internal static class StaticUi
         return false;
     }
 
+    private static readonly Regex VersionedAsset = new(
+        @"\A/_astro/[^/]+\.[a-zA-Z0-9_-]{8}\.(?:css|js)\z", RegexOptions.NonBacktracking);
+
+    private static void SetCachePolicy(StaticFileResponseContext file)
+    {
+        var context = file.Context;
+        // HTML points to filenames that can disappear on the next build.
+        context.Response.Headers.CacheControl =
+            file.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ? "no-store" :
+            VersionedAsset.IsMatch(context.Request.Path.Value ?? "") ? "private, max-age=31536000, immutable" :
+            "no-cache";
+    }
+
     internal static void Mount(WebApplication app, string dist)
     {
         var frontend = Directory.GetParent(dist)!.FullName;
@@ -70,12 +85,13 @@ internal static class StaticUi
                 var file = files.GetFileInfo(context.Request.Path.Value ?? "");
                 if (file.PhysicalPath is not string path || !IsSafeFile(path, frontend))
                 {
+                    context.Response.Headers.CacheControl = "no-store";
                     context.Response.StatusCode = StatusCodes.Status404NotFound;
                     return;
                 }
                 await next(context);
             });
-            ui.UseStaticFiles(new StaticFileOptions { FileProvider = files });
+            ui.UseStaticFiles(new StaticFileOptions { FileProvider = files, OnPrepareResponse = SetCachePolicy });
         });
     }
 }
