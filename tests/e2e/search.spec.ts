@@ -169,3 +169,53 @@ test('returning from details restores the row on fresh results and corrects a re
   await expect(q).toHaveValue('');
   expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(query);
 });
+
+test('results mark literal matches safely and tag buttons change only the tag filter', async ({page}) => {
+  const title = '오브젝트와 C++';
+  const excerpt = '## ' + title + '\n\nC++ <img src=x> 오브젝트';
+  let params: URLSearchParams;
+  await page.route('**/api/v1/search?*', route => {
+    params = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json:{total:1, page:1, limit:20, items:[
+      {id:'1', title, excerpt, status:'inbox', tags:['C#','C++'], category:'Programming'},
+    ]} });
+  });
+  await page.goto('/notes/');
+  await page.keyboard.press('Control+k');
+  const q = page.getByLabel('검색어');
+  await expect(q).toBeFocused();
+  await page.locator('#category').selectOption('Programming');
+  await page.locator('#tag').fill('C#');
+  await q.fill('c++ 오브젝트');
+  await q.press('Enter');
+  await expect(page.locator('.entry p')).toHaveText('C++ <img src=x> 오브젝트');
+  await expect(page.locator('.entry img')).toHaveCount(0);
+  await expect(page.locator('.note-link mark')).toHaveText(['오브젝트','C++']);
+  await expect(page.locator('.entry p mark')).toHaveText(['C++','오브젝트']);
+  await page.getByRole('button', {name:'#C++', exact:true}).click();
+  await expect.poll(() => params.get('tag')).toBe('C++');
+  expect(params!.get('category')).toBe('Programming');
+  expect(params!.get('q')).toBe('c++ 오브젝트');
+  expect(params!.get('page')).toBe('1');
+});
+
+test('filters cannot submit a native GET or lose text before initialization', async ({page}) => {
+  let ready!: () => void;
+  const scripts = new Promise<void>(resolve => { ready = resolve; });
+  await page.route('**/*.js', async route => {
+    await scripts;
+    await route.continue();
+  });
+  await page.goto('/search/', {waitUntil:'commit'});
+  const q = page.getByLabel('검색어');
+  try {
+    await expect(q).toBeDisabled();
+    await expect(page.getByRole('button',{name:'검색', exact:true})).toBeDisabled();
+  } finally {
+    ready();
+  }
+  await q.fill('구독 풀');
+  await q.press('Enter');
+  await expect(q).toHaveValue('구독 풀');
+  await expect(page).toHaveURL(/\/search\/$/);
+});

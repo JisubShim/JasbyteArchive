@@ -1,4 +1,4 @@
-import { el, link, request } from './api';
+import { button, el, link, request } from './api';
 
 export const categories = ['Inbox','Computer Science','Programming','Game Development','Game Design','Projects','Reading Notes','Ideas'];
 export const types = ['knowledge','troubleshooting','devlog','design','decision','idea','reading'];
@@ -28,10 +28,12 @@ export async function detail(id: string) {
   return {note, etag};
 }
 
-export function meta(note: Summary) {
+export function meta(note: Summary, selectTag?: (tag:string) => void) {
   const box = el('div', '', 'row muted');
   box.append(el('span', states[note.status], 'badge'), note.category,
-    ...note.tags.map(tag => el('span', '#' + tag)),
+    ...note.tags.map(tag => selectTag
+      ? button('#' + tag, () => selectTag(tag), 'tag-filter')
+      : el('span', '#' + tag)),
     el('time', new Date(note.updated_at).toLocaleDateString('ko-KR')));
   return box;
 }

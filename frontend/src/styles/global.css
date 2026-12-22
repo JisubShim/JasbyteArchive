@@ -67,3 +67,9 @@ button:disabled { opacity:.54; cursor:default }
 .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:16px }
 .comparison > div { align-content:start }
 .comparison pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:26rem; overflow:auto; padding:14px; background:#f1f6f4; border-radius:8px; font-size:.92rem }
+
+nav kbd { margin-left:auto; border:1px solid #b8ceca; padding:0 6px; border-radius:5px; font:inherit; font-size:.75rem }
+#results .tag-filter { color:var(--teal); background:var(--tint); border:0; padding:2px 8px; font-size:.86rem; overflow-wrap:anywhere }
+#results .tag-filter:hover { background:#cce8de; text-decoration:underline }
+#results .entry p { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; white-space:normal }
+#results mark { color:inherit; background:#ffedac; border-radius:2px }

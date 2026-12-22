@@ -1,20 +1,34 @@
 import { api, button, byId, el, failure } from './api';
 import { categories, meta, noteLink, states, types, type Summary } from './notes';
+import { excerptText, highlight } from './searchText';
 import { listHistory, restoreRow, type Position } from './listHistory';
 
 export interface Page {
   items: Summary[]; total: number; limit: number; page: number;
 }
 
-export function cards(root: HTMLElement, items: Summary[], empty: string) {
+interface SearchResults {
+  query: string;
+  selectTag: (tag:string) => void;
+}
+
+export function cards(root: HTMLElement, items: Summary[], empty: string, search?: SearchResults) {
   root.replaceChildren();
   if (!items.length) root.append(el('p', empty, 'muted empty'));
   for (const item of items) {
     const entry = el('div', '', 'entry');
     const link = noteLink(item.id, item.title);
-    link.dataset.id = item.id;
-    entry.append(link, meta(item));
-    if (item.excerpt) entry.append(el('p', item.excerpt));
+    if (search) {
+      link.dataset.id = item.id;
+      link.setAttribute('aria-label', item.title);
+      highlight(link, search.query);
+    }
+    entry.append(link, meta(item, search?.selectTag));
+    if (item.excerpt) {
+      const excerpt = el('p', excerptText(item.title, item.excerpt));
+      if (search) highlight(excerpt, search.query);
+      entry.append(excerpt);
+    }
     root.append(entry);
   }
 }
@@ -91,7 +105,14 @@ export function browse() {
       if (signal.aborted) return;
       const last = Math.max(1, Math.ceil(result.total / result.limit));
       if (page > last && !corrected) return show(last, position, true);
-      cards(root, result.items, '일치하는 문서가 없습니다. 필터를 초기화해 보세요.');
+      cards(root, result.items, '일치하는 문서가 없습니다. 필터를 초기화해 보세요.', {
+        query:search,
+        selectTag(value) {
+          tag.value = value;
+          tag.focus();
+          show();
+        },
+      });
       root.prepend(el('p', '문서 ' + result.total + '개', 'muted'));
       pager(root, result, show);
 
@@ -136,6 +157,7 @@ export function browse() {
     type.value = visit?.filters.type ?? '';
     status.value = visit?.filters.status ?? (location.search === '?status=inbox' ? 'inbox' : '');
     sort.value = visit?.filters.sort ?? 'updated_at';
+    byId<HTMLFieldSetElement>('filter-fields').disabled = false;
     if (searchPage && !visit?.position) input.focus();
     show(visit?.page, visit?.position);
   }
