@@ -23,7 +23,7 @@ internal sealed class ReviewContent(Draft draft, bool export = false)
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
     private static readonly Regex Internal = Pattern(
         @"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[0-9a-f]{32,}\b|" +
-        @"(?:file|obsidian|vscode):|\[\[|\.\.[/\\]|(?:^|[^a-z])[a-z]:[/\\]|\\\\|(?:^|[\s(])(?:~/|/(?:users|home|tmp|var|etc|mnt|root|opt|private|appdata)/)|" +
+        @"#jasbyte-note-|(?:file|obsidian|vscode):|\[\[|\.\.[/\\]|(?:^|[^a-z])[a-z]:[/\\]|\\\\|(?:^|[\s(])(?:~/|/(?:users|home|tmp|var|etc|mnt|root|opt|private|appdata)/)|" +
         @"(?:vault|jasbyte-images|assets|trash|notes|blog/drafts|api/v1)[/\\]|(?:ai_policy|related_ids|created_at|updated_at)\s*:");
     private static readonly Regex Secret = Pattern(
         @"-----BEGIN [A-Z ]*PRIVATE KEY|(?:github_pat_|gh[pousr]_|sk-[a-z0-9_-]{8}|AKIA[A-Z0-9]{16})|" +

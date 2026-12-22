@@ -171,6 +171,12 @@ test('review stays local, excludes blocked text and invalidates changed Velog co
   expect(leaks).toEqual([]);
   await expect(review.locator('.review-url')).toHaveCount(0);
   await page.locator('#edit-again').click();
+  await body.fill('[비공개](#jasbyte-note-'+note.id+')');
+  await save();
+  await open.click();
+  await expect(review).toContainText('본문 1행');
+  await expect(review).not.toContainText(note.id);
+  await expect(review.locator('article')).toHaveCount(0);
   await body.fill('차단표식\n<img src="https://example.invalid/bad">\n![x](https://example.invalid/x)');
   await save();
   await open.click();

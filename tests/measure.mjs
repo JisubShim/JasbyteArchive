@@ -48,6 +48,7 @@ async function run({url,root,metrics},work) {
       }
       const {cpu,scans,waits,copies} = await metrics();
       if (name.startsWith('download-')) assert.equal(copies,count,'one conversion per requested image');
+      if (name.startsWith('linked-')) assert.equal(scans.length,count,'one inventory scan per request');
       const repeated = times.slice(1);
       report(name,{first:round(times[0]),n:repeated.length,...(repeated.length && {
         median:round(percentile(repeated,.5)),p95:round(percentile(repeated,.95))}),
@@ -60,6 +61,22 @@ async function run({url,root,metrics},work) {
     const draft = await send('blog/drafts','POST',{id,sources:[{id:note.id,revision:note.revision}]});
     await work({send,root,note,draft,path,sample});
   } finally { await client.dispose(); }
+}
+
+async function links({send,note,sample}) {
+  const path = 'documents/'+note.id;
+  let created = 0;
+  for (const count of [0,1,21]) {
+    while (created<count) {
+      await send('documents','POST',{title:'source '+(++created),body:'[label](#jasbyte-note-'+note.id+')'});
+    }
+    const result = await sample('linked-'+count,()=>send(path),6);
+    assert.equal(result.connections.backlinks.total,count);
+    if (count>20) {
+      const last = await sample('linked-page-2',()=>send(path+'/backlinks?page=2','GET',undefined,note.revision),6);
+      assert.equal(last.items.length,1);
+    }
+  }
 }
 
 async function records({send,root,note,draft,path,sample}) {
@@ -124,4 +141,5 @@ async function images({send,draft,path,sample},count) {
 }
 
 for (const count of [1,5,20]) await withServer(host=>run(host,ctx=>images(ctx,count)),true);
+await withServer(host=>run(host,links),true);
 await withServer(host=>run(host,records),true);
