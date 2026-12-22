@@ -1,6 +1,7 @@
 import '../styles/markdown.css';
 import { marked, type Token } from 'marked';
 import { el, link } from './api';
+import { htmlPictures, layoutImage, remoteSlot, savedLayout } from './noteImageLayout';
 
 function destination(href: string) {
   if (/^#section-\d+$/.test(href)) return href;
@@ -78,14 +79,29 @@ export function markdown(root: HTMLElement, source: string, { pendingImage, code
           parent.append(box);
           break;
         }
+        case 'html': {
+          const pictures = !imageUrl && token.block && htmlPictures(token.raw);
+          if (pictures) {
+            for (const picture of pictures) parent.append(remoteSlot(picture.alt,picture));
+          } else parent.append(token.raw);
+          break;
+        }
         case 'image': {
           const id = localImage.exec(token.href)?.[1];
           const alt = token.text || '[이미지]';
           const src = imageUrl ? imageUrl(token.href) : id ? pendingImage?.(id) ?? '/api/v1/images/' + id : undefined;
-          if (!src) { parent.append(alt); break; }
+          if (!src) {
+            parent.append(!imageUrl && /^https?:\/\//i.test(token.href)?remoteSlot(alt):alt);
+            break;
+          }
           const index = existing.findIndex(node => node.getAttribute('src') === src);
           const image = index < 0 ? el('img') : existing.splice(index, 1)[0];
           image.alt = alt;
+          if(!imageUrl) {
+            image.classList.remove('note-centered');
+            image.style.removeProperty('width');
+            layoutImage(image,savedLayout(token.title));
+          }
           image.onerror = () => image.replaceWith(el('span', alt + ' (이미지를 열 수 없습니다)', 'muted'));
           if (index < 0) {
             image.loading = 'lazy';

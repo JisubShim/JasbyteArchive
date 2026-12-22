@@ -24,6 +24,12 @@
 .markdown h3 { font-size:1.2em }
 .markdown a,.outline a:hover { text-decoration:underline; color:var(--teal) }
 .markdown img { display:block; max-width:100%; height:auto; margin-block:.6em; border-radius:6px }
+.markdown .note-centered { margin-inline:auto }
+.markdown .remote-slot {
+  display:block; box-sizing:border-box; max-width:100%; padding:.65rem .8rem; margin-block:.6em;
+  border:1px dashed currentColor; border-radius:6px; font-size:.875rem; overflow-wrap:anywhere;
+}
+.markdown .remote-slot.note-centered { text-align:center }
 .markdown ul { list-style:disc; padding-left:1.5em }
 .markdown ol { list-style:decimal; padding-left:1.5em }
 .markdown blockquote { border-left:3px solid #6ba794; padding-left:18px; color:var(--muted) }
