@@ -307,3 +307,37 @@ test('record a changed published version then withdraw without changing the save
   await page.goto(editor);
   await expect(page.locator('#body')).toHaveValue('저장된 원고');
 });
+
+test('manual import stays offline, supports cancellation and preserves the selected note',async ({page,baseURL})=>{
+  const external:string[] = [];
+  await page.route('**/*',route=>{
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    external.push('blocked');
+    return route.abort();
+  });
+  const note = await seed(page,baseURL!,'연결 대상 제목','수정 금지');
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/blog/');
+  const form = page.locator('#velog-import');
+  async function fill() {
+    await form.locator('summary').press('Enter');
+    await form.getByLabel('기존 글 URL').fill('https://velog.io/@user/imported');
+    await form.getByLabel('기존 글 제목').fill('가져올 글');
+    await form.getByLabel('기존 글 본문').fill('![설명](https://example.org/demo.png)');
+    await form.getByLabel('제가 작성한 글입니다.').check();
+    await form.getByRole('button',{name:'연결 미리보기'}).click();
+    await expect(form.getByText('입력한 글',{exact:true})).toBeVisible();
+  }
+  await fill();
+  await form.getByRole('button',{name:'입력 취소'}).click();
+  await fill();
+  await form.locator('select').selectOption(note.id);
+  await form.getByRole('button',{name:'선택한 기록에 연결'}).click();
+  await expect(form).toContainText('연결 완료');
+  await form.getByRole('link',{name:'게시 이력 보기'}).click();
+  await expect(page.locator('#publication')).toContainText('연결 대상 제목');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const original = await (await page.request.get('/api/v1/documents/'+note.id)).json();
+  expect(original.revision).toBe(note.revision);
+  expect(external).toEqual([]);
+});

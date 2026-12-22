@@ -10,7 +10,7 @@ internal sealed record ConfirmPost(string Action, Guid RequestId, bool Verified,
 internal sealed partial class VelogService
 {
     private static SavedPublication? ByUrl(List<SavedPublication> all, string url) =>
-        all.SingleOrDefault(x => x.Value.Events.Any(e => e.Url == url));
+        all.SingleOrDefault(x => x.Value.Pending?.Url == url || x.Value.Events.Any(e => e.Url == url));
 
     private static object Describe(BlogService service, SavedPublication entry, bool detail)
     {
@@ -49,9 +49,11 @@ internal sealed partial class VelogService
         var actual = p.Events.LastOrDefault(e => e.Action != "withdraw");
         return new
         {
-            p.Id, p.DraftId, entry.Revision, draftRevision, changed, sourceIssue,
-            title = actual?.Final?.Title ?? copy?.Post.Title ?? newest?.Post.Title,
-            status = latest?.Action ?? "unpublished", latest?.Url, confirmedAt = latest?.At,
+            p.Id, p.DraftId, p.NoteId, entry.Revision,
+            note = p.NoteId is Guid noteId ? service.Source(noteId) : null,
+            pending = p.Pending != null, recovery = detail ? p.Pending?.Post : null, draftRevision, changed, sourceIssue,
+            title = p.Pending?.Post.Title ?? actual?.Final?.Title ?? copy?.Post.Title ?? newest?.Post.Title,
+            status = latest?.Action ?? "unpublished", url = latest?.Url ?? p.Pending?.Url, confirmedAt = latest?.At,
             prepared = newest != null && newest.Id != copy?.Id,
             current = detail ? current : null,
             exports = detail ? p.Exports.Select(x => new { x.Id, x.At, x.Post, images = x.ImageHashes.Length }) : null,
@@ -90,9 +92,14 @@ internal sealed partial class VelogService
         {
             if (input.Action != (active ? "update" : "publish") || input.Url == null ||
                 input.Same == null || input.Same.Value != (input.Final == null)) throw ArchiveError.Invalid();
-            var copy = p.Exports.SingleOrDefault(x => x.Id == input.ExportId) ?? throw ArchiveError.Invalid();
-            if (copy.ImageHashes.Length > 0 && !input.Replaced)
-                throw new ArchiveError(422, "REPLACE_IMAGES", "이미지 업로드 후 표식을 지웠는지 확인하세요.");
+            if (p.DraftId != null)
+            {
+                var copy = p.Exports.SingleOrDefault(x => x.Id == input.ExportId) ?? throw ArchiveError.Invalid();
+                if (copy.ImageHashes.Length > 0 && !input.Replaced)
+                    throw new ArchiveError(422, "REPLACE_IMAGES", "이미지 업로드 후 표식을 지웠는지 확인하세요.");
+            }
+            else if (p.Pending != null || input.ExportId != null || input.Replaced || input.Final == null)
+                throw ArchiveError.Invalid();
             input.Final?.ValidateFinal();
             url = VelogAddress.Normalize(input.Url);
             if (last != null && last.Url != url && !input.ChangeUrl)

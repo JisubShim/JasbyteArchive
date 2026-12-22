@@ -127,9 +127,9 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         return current;
     }
 
-    public DocumentView Save(Fields input, Guid? id, string? revision, CancellationToken cancellation)
+    public DocumentView Save(Fields input, Guid? id, string? revision, CancellationToken cancellation, Guid? plannedId = null)
     {
-        var key = id ?? Guid.NewGuid();
+        var key = id ?? plannedId ?? Guid.NewGuid();
         var fields = input.Validate(key, generatingTitle: id == null);
         RequireReady();
         var inventory = Scan();

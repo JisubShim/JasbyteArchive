@@ -27,8 +27,21 @@ internal sealed class PublicationFiles(ArchiveSettings data)
             if (path != FilePath(id)) throw ArchiveError.Storage();
             var bytes = Read(path);
             var p = JsonSerializer.Deserialize<Publication>(bytes, Json) ?? throw ArchiveError.Storage();
-            if (p.Id != id || p.Format != 1 || p.DraftId is not Guid draftId || draftId == Guid.Empty || !drafts.Add(draftId) ||
-                p.Exports.Count == 0) throw ArchiveError.Storage();
+            if (p.Id != id || p.Format != 1) throw ArchiveError.Storage();
+            if (p.DraftId is Guid draftId)
+            {
+                if (draftId == Guid.Empty || !drafts.Add(draftId) || p.Exports.Count == 0 ||
+                    p.NoteId != null || p.Pending != null) throw ArchiveError.Storage();
+            }
+            else if (p.NoteId == null || p.NoteId == Guid.Empty || p.Exports.Count > 0 ||
+                (p.Pending == null) != (p.Events.Count > 0)) throw ArchiveError.Storage();
+            if (p.Pending is { } work)
+            {
+                Check(work.Receipt);
+                if (VelogAddress.Normalize(work.Url) != work.Url || !owners.TryAdd(work.Url,id) ||
+                    Digest(work.Post) != work.ContentHash) throw ArchiveError.Storage();
+                work.Post.ValidateFinal();
+            }
             foreach (var copy in p.Exports)
             {
                 if (copy == null || copy.Id == Guid.Empty || !operations.Add(copy.Id) || copy.At == default ||
@@ -54,8 +67,12 @@ internal sealed class PublicationFiles(ArchiveSettings data)
                 else
                 {
                     var copy = p.Exports.SingleOrDefault(x => x.Id == item.ExportId);
-                    if (item.Action != (active ? "update" : "publish") || copy == null ||
-                        copy.ImageHashes.Length > 0 && !item.Replaced) throw ArchiveError.Storage();
+                    if (item.Action != (active ? "update" : "publish")) throw ArchiveError.Storage();
+                    if (p.DraftId != null)
+                    {
+                        if (copy == null || copy.ImageHashes.Length > 0 && !item.Replaced) throw ArchiveError.Storage();
+                    }
+                    else if (item.ExportId != null || item.Replaced || item.Final == null) throw ArchiveError.Storage();
                     item.Final?.ValidateFinal();
                 }
                 last = item;
@@ -71,9 +88,11 @@ internal sealed class PublicationFiles(ArchiveSettings data)
         }
     }
 
-    public void Save(Publication entry, string? expected, CancellationToken token)
+    public string Save(Publication entry, string? expected, CancellationToken token)
     {
         EnsureChild(EnsureChild(data.Root, "blog"), "publications");
-        BlogFiles.Write(FilePath(entry.Id), JsonSerializer.SerializeToUtf8Bytes(entry, Json), expected, token);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(entry, Json);
+        BlogFiles.Write(FilePath(entry.Id), bytes, expected, token);
+        return Frontmatter.Revision(bytes);
     }
 }

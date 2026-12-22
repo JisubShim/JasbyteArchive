@@ -7,7 +7,7 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints
 {
-    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload, Preview, Review, Prepare, Export, Download, Publications, History, Confirm }
+    private enum BlogAction { Candidates, Select, List, Create, Detail, Update, Image, Upload, Preview, Review, Prepare, Export, Download, Publications, History, Confirm, ImportPreview, Import }
     private readonly VelogService velog = new(TimeProvider.System);
     private sealed record Empty();
     private readonly DraftReview reviews = new(TimeProvider.System);
@@ -18,6 +18,8 @@ internal sealed partial class ArchiveEndpoints
     private void MapBlog(RouteGroupBuilder group)
     {
         Func<HttpContext, Task<IResult>> Handle(BlogAction action) => ctx => HandleAsync(ctx, Operation.Blog, action);
+        group.MapPost("/velog/import-preview", Handle(BlogAction.ImportPreview));
+        group.MapPost("/velog/import", Handle(BlogAction.Import));
         group.MapGet("/publications", Handle(BlogAction.Publications));
         group.MapGet("/publications/{id}", Handle(BlogAction.History));
         group.MapPost("/publications/{id}/confirm", Handle(BlogAction.Confirm));
@@ -64,7 +66,7 @@ internal sealed partial class ArchiveEndpoints
             };
         }
 
-        var revision = action == BlogAction.Create ? "" : ArchiveInput.Revision(request);
+        var revision = action is BlogAction.Create or BlogAction.ImportPreview ? "" : ArchiveInput.Revision(request);
         if (action == BlogAction.Upload)
         {
             var bytes = await ReadImage(request, token);
@@ -80,6 +82,12 @@ internal sealed partial class ArchiveEndpoints
 
         switch (action)
         {
+            case BlogAction.ImportPreview:
+                var article = await Parse<OwnPost>();
+                return service => velog.PreviewImport(service, article, session);
+            case BlogAction.Import:
+                var import = await Parse<ImportInput>();
+                return service => velog.Import(service, revision, session, import, token);
             case BlogAction.Confirm:
                 var record = await Parse<ConfirmPost>();
                 return service => velog.Confirm(service,id,revision,record,token);

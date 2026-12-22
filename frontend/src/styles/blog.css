@@ -45,3 +45,7 @@
 #publication select, #velog-import select { max-width:100% }
 #publication mark { background:#ffe0a5; color:#4c360d }
 #publication summary { cursor:pointer; padding:8px 0 }
+#velog-import summary { cursor:pointer; font-weight:700 }
+#velog-import > * + * { margin-top:14px }
+#velog-import textarea, #publication textarea { display:block; width:100% }
+#velog-import .comparison > * { min-width:0 }

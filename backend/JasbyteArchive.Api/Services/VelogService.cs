@@ -51,6 +51,7 @@ internal sealed partial class VelogService(TimeProvider clock)
         if (receipt.RequestId == Guid.Empty) throw ArchiveError.Invalid();
         foreach (var p in all.Select(item => item.Value))
         {
+            if (p.Pending?.Receipt.RequestId == receipt.RequestId) throw Expired();
             foreach (var item in p.Events.Where(x => x.Receipt.RequestId == receipt.RequestId))
             {
                 if (item.Receipt != receipt) throw ArchiveError.Conflict();

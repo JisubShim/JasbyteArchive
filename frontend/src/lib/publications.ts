@@ -6,6 +6,7 @@ interface Copy { id:string; at:string; post:Post; images:number }
 interface EventRow { action:string; at:string; url:string; export_id?:string; final?:Post; replaced:boolean }
 export interface Summary {
   id:string; draft_id?:string; title:string; url?:string; status:string; confirmed_at?:string;
+  pending?:boolean; recovery?:Post; note?:{id:string;title?:string;state:string};
   changed:boolean; source_issue:boolean; prepared:boolean;
 }
 interface History extends Summary { revision:string; exports:Copy[]; events:EventRow[]; current?:Post }
@@ -14,6 +15,7 @@ const path = '/blog/publications';
 export const historyUrl = (id:string)=>'/blog/?publication=' + id;
 const date = (stamp:string)=>new Date(stamp).toLocaleString('ko-KR');
 export function label(item:Summary) {
+  if (item.pending) return '연결 미완료';
   return [item.status === 'withdraw' ? '내림 확인' : item.confirmed_at ? '게시 확인' : '미게시',
     item.confirmed_at && date(item.confirmed_at),item.prepared && '내보내기 준비됨',
     item.changed && '원고 변경',item.source_issue && '출처 확인 필요'].filter(Boolean).join(' · ');
@@ -23,7 +25,7 @@ export function guard(root:HTMLElement) {
   let dirty = false;
   root.addEventListener('input',()=>{ dirty = true; });
   window.addEventListener('beforeunload',event=>{
-    if (dirty && root.isConnected) { event.preventDefault(); event.returnValue = true; }
+    if (dirty && root.isConnected) event.preventDefault();
   });
   return ()=>{ dirty = false; };
 }
@@ -76,6 +78,15 @@ export function comparison(a:Post,b:Post,left:string,right:string) {
 async function detail(root:HTMLElement, id:string) {
   const item = await api<History>(path + '/' + id);
   root.replaceChildren(el('h2','게시 결과 기록'),el('strong',label(item)));
+  if (item.pending) {
+    root.append(button('기존 글 연결 재개',()=>byId('velog-import').dispatchEvent(new CustomEvent('resume',{detail:item}))));
+    return;
+  }
+  if (item.note) {
+    if (item.note.state === 'active') root.append(link(item.note.title || '연결한 기록','/notes/view/?id=' + item.note.id));
+    else root.append(el('p','연결한 기록을 열 수 없습니다. 휴지통·보관·색인 상태를 확인하세요.'));
+    root.append(el('p','이 글을 수정했거나 다시 게시했다면 기존 Velog 글 연결에서 같은 주소로 확인하세요.'));
+  }
   const last = item.events.findLast(event=>event.action !== 'withdraw');
   const baseline = item.exports.find(copy=>copy.id === last?.export_id);
   if (baseline && item.current) root.append(comparison(baseline.post,item.current,'게시 당시 원고','현재 원고'));
@@ -103,7 +114,8 @@ async function detail(root:HTMLElement, id:string) {
   const copies = el('select');
   for (const copy of [...item.exports].reverse()) copies.add(new Option(date(copy.at) + ' · ' + copy.post.title,copy.id));
   const selected = ()=>item.exports.find(c=>c.id === copies.value)!;
-  edit.append(field('사용한 준비본',copies), field('실제 글 URL',url));
+  if (item.draft_id) edit.append(field('사용한 준비본',copies));
+  edit.append(field('실제 글 URL',url));
   const change = check(edit,'기존 주소에서 변경했습니다.');
   change.parentElement!.hidden = !item.url;
   const replaced = check(edit,'이미지를 올리고 본문의 삽입 표식을 지웠습니다.');
@@ -111,6 +123,13 @@ async function detail(root:HTMLElement, id:string) {
   const values = el('div','','stack');
   const title = el('input'), tags = el('input'), body = el('textarea');
   body.rows = 7;
+  if (!item.draft_id && last?.final) {
+    replaced.parentElement!.hidden = different.parentElement!.hidden = true;
+    different.checked = true;
+    title.value = last.final.title;
+    body.value = last.final.body;
+    tags.value = last.final.tags.join(', ');
+  }
   values.append(field('게시한 제목',title),field('게시한 태그 (쉼표 구분)',tags),field('게시한 본문',body));
   const final = ():Post=>({title:title.value,body:body.value,tags:tags.value.split(',').map(t=>t.trim()).filter(Boolean)});
   const compare = el('div');
@@ -121,8 +140,11 @@ async function detail(root:HTMLElement, id:string) {
     verified.checked = false;
     edit.hidden = action.value === 'withdraw';
     values.hidden = !different.checked;
-    if (!selected()) return;
-    replaced.parentElement!.hidden = !selected().images;
+    if (!selected()) {
+      if (last?.final) compare.replaceChildren(comparison(last.final,final(),'이전 게시본','직접 입력한 게시본'));
+      return;
+    }
+    replaced.parentElement!.hidden = !selected()?.images;
     compare.replaceChildren(different.checked ? comparison(selected().post,final(),'준비본','직접 입력한 게시본')
       : postView('준비본과 동일하게 게시',selected().post));
   }
@@ -132,12 +154,12 @@ async function detail(root:HTMLElement, id:string) {
   const message = el('div');
   let previous = '', requestId = '';
   const save = button('결과 기록',async ()=>{
-    if (!verified.checked || (!edit.hidden && selected().images && !replaced.checked)) {
+    if (!verified.checked || (!edit.hidden && selected()?.images && !replaced.checked)) {
       message.textContent = '직접 처리한 내용과 이미지 교체 여부를 확인하세요.'; return;
     }
-    const fields = edit.hidden ? {} : {url:url.value.trim(),export_id:copies.value,
+    const fields = edit.hidden ? {} : {url:url.value.trim(),export_id:copies.value || undefined,
       same:!different.checked,final:different.checked ? final() : undefined,
-      replaced:!!selected().images && replaced.checked,change_url:change.checked};
+      replaced:!!selected()?.images && replaced.checked,change_url:change.checked};
     const payload = {action:action.value,verified:true,...fields};
     if (JSON.stringify(payload) !== previous) { previous = JSON.stringify(payload); requestId = crypto.randomUUID(); }
     form.disabled = true;

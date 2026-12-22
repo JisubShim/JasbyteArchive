@@ -24,6 +24,7 @@ internal sealed record ExportCopy(Guid Id, DateTimeOffset At, string DraftRevisi
     string[] ImageHashes, Receipt Receipt);
 internal sealed record PostEvent(Guid Id, DateTimeOffset At, string Action, string Url,
     Guid? ExportId, PostText? Final, bool Replaced, Receipt Receipt);
+internal sealed record PendingImport(string Url, string ContentHash, Receipt Receipt, PostText Post);
 internal sealed record Publication(int Format, Guid Id, Guid? DraftId, List<ExportCopy> Exports,
-    List<PostEvent> Events);
+    List<PostEvent> Events, Guid? NoteId = null, PendingImport? Pending = null);
 internal sealed record SavedPublication(Publication Value, string Revision);
