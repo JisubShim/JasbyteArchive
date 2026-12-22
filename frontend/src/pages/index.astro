@@ -3,11 +3,11 @@ import Shell from '../layouts/Shell.astro';
 ---
 <Shell section="홈">
   <header class="row between">
-    <div><p class="eyebrow">WORKSPACE</p><h1>Jasbyte Archive</h1></div>
+    <div><p class="eyebrow">내 공간</p><h1>Jasbyte Archive</h1></div>
     <div id="home-actions" class="row"><a class="btn primary" href="/notes/edit/?mode=quick">＋ 빠른 기록</a></div>
   </header>
   <section class="summary panel">
-    <div><h2>전체 문서</h2><div id="summary" aria-live="polite"></div></div>
+    <div><h2>전체 기록</h2><div id="summary" aria-live="polite"></div></div>
     <svg width="230" viewBox="0 0 240 130" fill="none" stroke="#29675e" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
       <path d="M5 116H235M23 110H212" stroke="#94bdb1"/>
       <g fill="#f9f6e8"><rect x="40" y="25" width="28" height="85" rx="4"/><rect x="69" y="10" width="26" height="100" rx="4" fill="#4a8e80"/><rect x="96" y="33" width="23" height="77" rx="4"/><rect x="120" y="19" width="19" height="91" rx="4" fill="#a2d0be"/></g>
@@ -17,7 +17,7 @@ import Shell from '../layouts/Shell.astro';
     </svg>
   </section>
   <div class="columns">
-    <section class="panel"><div class="row between"><h2>최근 수정</h2><a class="textlink" href="/notes/">전체 보기 →</a></div><div id="recent" aria-live="polite"></div></section>
+    <section class="panel"><div class="row between"><h2>이어서 작업</h2><small>최근 수정순</small><a class="textlink" href="/notes/">전체 보기 →</a></div><div id="recent" aria-live="polite"></div></section>
     <section class="panel"><div class="row between"><h2>미정리</h2><a id="organize" class="textlink" href="/notes/?status=inbox">전체 보기 →</a></div><div id="inbox" aria-live="polite"></div></section>
   </div>
 </Shell>
@@ -25,9 +25,11 @@ import Shell from '../layouts/Shell.astro';
   import { api, load, byId, el, reindexLink } from '../lib/api';
   import { cards, type Page } from '../lib/list';
   load(byId('summary'), async root => {
-    const state = await api<{count?:number; issues:unknown[]}>('/index/status');
+    const state = await api<{count?:number; issues:unknown[]; missing_images?:unknown[]}>('/index/status');
     if (state.count == null) { root.replaceChildren('재색인이 필요합니다. ', reindexLink()); return; }
-    root.replaceChildren(el('strong', state.count.toLocaleString() + '개'));
+    const {total} = await api<Page>('/documents?limit=1');
+    root.replaceChildren(el('strong', total.toLocaleString() + '개'));
+    if (state.missing_images?.length) root.append(el('p','누락된 PNG ' + state.missing_images.length + '개', 'error'), reindexLink());
     if (state.issues.length) root.append(el('p','색인에서 제외된 파일 ' + state.issues.length + '개', 'error'), reindexLink());
     else if (!state.count) root.append(el('p','첫 문서를 작성해 보세요.'));
   });

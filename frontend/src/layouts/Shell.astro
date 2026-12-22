@@ -1,12 +1,15 @@
 ---
 import '../styles/global.css';
+import '../styles/organization.css';
 interface Props { section: string }
 const { section } = Astro.props;
 const showShortcut = !Astro.url.pathname.endsWith('/edit/');
 const links = [
   ['홈', '/', 'M3 10 12 3l9 7v11h-6v-7H9v7H3z'],
   ['검색', '/search/', 'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0'],
-  ['아카이브', '/notes/', 'M3 4h18v4H3zM5 8v12h14V8m-9 5h4'],
+  ['전체 기록', '/notes/', 'M3 4h18v4H3zM5 8v12h14V8m-9 5h4'],
+  ['미정리', '/notes/?status=inbox', 'M6 4h12l4 10v6H2v-6zM2 14h6l2 3h4l2-3h6'],
+  ['즐겨찾기', '/notes/?favorite=true', 'M12 2l3 6.6 7 .8-5.2 5 1.4 7L12 18l-6.2 3.4 1.4-7-5.2-5 7-.8z'],
   ['블로그 작업실', '/blog/', 'M4 4h10v3M4 4v16h16v-9M8 16l1-4L19 2l3 3L12 15z'],
   ['휴지통', '/trash/', 'M3 6h18m-12 0V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'],
   ['설정', '/settings/', 'M4 6h4m4 0h8M4 18h8m4 0h4M4 12h10m4 0h2M8 4h4v4H8zM14 10h4v4h-4zM12 16h4v4h-4z'],
@@ -30,11 +33,15 @@ const links = [
       <nav id="nav" aria-label="주 메뉴">
         {section !== '홈' && <a class="btn primary" href="/notes/edit/?mode=quick">＋ 빠른 기록</a>}
         {links.map(([label, href, path]) =>
-          <a href={href} aria-current={section === label ? 'page' : undefined}
+          <Fragment>
+          {href === '/notes/' && <p class="rail-title">내 기록</p>}
+          {href === '/blog/' && <div id="folders" aria-label="폴더 목록" role="group">폴더 불러오는 중…</div>}
+          <a data-section={label} href={href} aria-current={section === label ? 'page' : undefined}
              aria-keyshortcuts={showShortcut && href === '/search/' ? 'Control+K' : undefined}>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"><path d={path}/></svg>{label}
             {showShortcut && href === '/search/' && <kbd aria-hidden="true">Ctrl K</kbd>}
-          </a>)}
+            {href === '/notes/' && <small id="active-count" aria-hidden="true"></small>}
+          </a></Fragment>)}
       </nav>
       <div class="connection">
         <p id="health" role="status" data-state="loading">연결 확인 중</p>
@@ -44,6 +51,14 @@ const links = [
     <main id="main" tabindex="-1"><slot /></main>
     <script>
       import { isConnected } from '../lib/health';
+      import { mountFolders } from '../lib/folders';
+      mountFolders();
+      document.querySelector('#nav')!.addEventListener('keydown', event => {
+        if ((event as KeyboardEvent).key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+          menu.setAttribute('aria-expanded', 'false');
+          (menu as HTMLElement).focus();
+        }
+      });
       const menu = document.querySelector('#menu')!;
       menu.addEventListener('click', () => {
         menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));

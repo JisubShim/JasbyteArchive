@@ -76,6 +76,10 @@ export function browse() {
     for (const [key, value] of Object.entries(filters)) {
       if (key !== 'sort' && value) query.set(key, value);
     }
+    const scope = new URLSearchParams(location.search);
+    for (const key of ['folder','favorite']) {
+      if (scope.has(key)) query.set(key,scope.get(key)!);
+    }
     const search = filters.q;
     const hasFilters = query.size > 0;
     sort.hidden = !!search || (searchPage && !hasFilters);
@@ -132,6 +136,7 @@ export function browse() {
     }
   }
 
+  window.addEventListener('organization-updated',()=>void show());
   let composing = false;
   form.addEventListener('compositionstart', () => { composing = true; });
   form.addEventListener('compositionend', () => { composing = false; });
@@ -148,7 +153,7 @@ export function browse() {
     // Native reset still exposes the old values in a microtask. Apply defaults before querying.
     event.preventDefault();
     visits.clear();
-    if (location.search === '?status=inbox') history.replaceState(history.state, '', location.pathname);
+    if (location.search) history.replaceState(history.state, '', location.pathname);
     restore({reset:true});
   };
   function restore({reset = false} = {}) {
