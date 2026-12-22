@@ -1,3 +1,4 @@
+import { submission } from './submission';
 import { api, button, byId, el, failure, link, load, RequestError } from './api';
 import { match } from './blog';
 
@@ -152,7 +153,7 @@ async function detail(root:HTMLElement, id:string) {
   form.addEventListener('input',e=>{ if (e.target !== verified) update(); });
   update();
   const message = el('div');
-  let previous = '', requestId = '';
+  const submit = submission();
   const save = button('결과 기록',async ()=>{
     if (!verified.checked || (!edit.hidden && selected()?.images && !replaced.checked)) {
       message.textContent = '직접 처리한 내용과 이미지 교체 여부를 확인하세요.'; return;
@@ -161,11 +162,10 @@ async function detail(root:HTMLElement, id:string) {
       same:!different.checked,final:different.checked ? final() : undefined,
       replaced:!!selected()?.images && replaced.checked,change_url:change.checked};
     const payload = {action:action.value,verified:true,...fields};
-    if (JSON.stringify(payload) !== previous) { previous = JSON.stringify(payload); requestId = crypto.randomUUID(); }
     form.disabled = true;
     try {
       await api(path + '/' + id + '/confirm',{method:'POST',headers:match(item.revision),
-        body:JSON.stringify({...payload,request_id:requestId})});
+        body:submit(payload)});
       clear();
       location.reload();
     } catch (e) {

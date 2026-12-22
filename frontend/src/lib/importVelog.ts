@@ -1,3 +1,4 @@
+import { submission } from './submission';
 import { api, button, byId, el, failure, link, load, reindexLink, RequestError } from './api';
 import { match, sourceLabel } from './blog';
 import { noteLink, type Summary } from './notes';
@@ -114,7 +115,7 @@ export function showImport() {
       let versions:Map<string,string> | undefined;
       let keep:HTMLInputElement | undefined;
       const message = el('div');
-      let last = '', requestId = '';
+      const submit = submission();
       function save(mode:string) {
         return async ()=>{
           const noteId = mode === 'link' ? target.value : undefined;
@@ -122,12 +123,11 @@ export function showImport() {
           if (keep && !keep.checked) { message.textContent = '편집한 기록을 유지할지 확인하세요.'; return; }
           const data = {article,mode,preview_id:view.preview_id,keep_changes:!!keep?.checked,
             note_id:noteId,note_revision:noteId ? versions?.get(noteId) : undefined};
-          if (last !== JSON.stringify(data)) { last = JSON.stringify(data); requestId = crypto.randomUUID(); }
           source.disabled = controls.disabled = true;
           message.textContent = '연결을 저장하는 중…';
           try {
             const done = await api<Saved>(path,{method:'POST',headers:match(view.revision),
-              body:JSON.stringify({...data,request_id:requestId})});
+              body:submit(data)});
             clear();
             resetTags();
             reset();
