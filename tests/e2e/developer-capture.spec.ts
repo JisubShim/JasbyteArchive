@@ -1,5 +1,40 @@
 import { test, expect } from '../fixture';
 
+test('source notes keep hostile Markdown literal in preview and after save',async({page,baseURL})=>{
+  const leaks:string[]=[];
+  await page.route('**/*',route=>{
+    const request=route.request();
+    if (new URL(request.url()).origin!==baseURL || request.url().includes('/images/')) {
+      leaks.push('unexpected');
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await page.goto('/notes/edit/?mode=quick');
+  const body=page.locator('#body');
+  await expect(body).toBeFocused();
+  await body.fill('측정 결과');
+  const memo='![x](https://example.invalid/a.png) <b>x</b> [내부](#jasbyte-note-20000000-0000-4000-8000-000000000002)';
+  const open=page.locator('#add-source');
+  await open.click();
+  const input=page.getByLabel('출처 한 줄');
+  await input.fill('실험\n03');
+  const add=page.getByRole('button',{name:'본문 끝에 추가'});
+  await add.click();
+  await expect(page.getByRole('dialog')).toContainText('줄바꿈');
+  await page.keyboard.press('Escape');
+  await expect(body).toHaveValue('측정 결과');
+  await open.click();
+  await input.fill(memo);
+  await add.click();
+  await expect(page.locator('#render code')).toHaveText(memo);
+  await expect(page.locator('#render img,#render a')).toHaveCount(0);
+  await body.press('Control+s');
+  await expect(page.locator('#document .markdown code')).toHaveText(memo);
+  await expect(page.locator('#document .markdown img,#document .markdown a,.connections .connection-item')).toHaveCount(0);
+  expect(leaks).toEqual([]);
+});
+
 test('templates require confirmation and undo restores both selection and type',async({page})=>{
   await page.goto('/notes/edit/?mode=quick');
   const body=page.locator('#body');

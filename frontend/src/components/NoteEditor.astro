@@ -28,6 +28,7 @@ const {home = false} = Astro.props;
           <FormatBar />
           <div id="record-tools" class="row" hidden>
             <button type="button" id="add-template" aria-haspopup="dialog">기록 양식</button>
+            <button type="button" id="add-source" aria-haspopup="dialog">출처 메모</button>
             <button type="button" id="undo-addition" hidden>추가 취소</button>
             <small id="addition-hint" class="muted" role="status"></small>
           </div>
@@ -121,6 +122,8 @@ const {home = false} = Astro.props;
   #record-tools button { font-size:.86rem; padding:7px 10px }
   #addition-hint:empty { display:none }
   :global(.record-dialog ol) { list-style:decimal; padding-left:24px; line-height:1.8 }
+  :global(.record-dialog .memo-preview) { overflow-wrap:anywhere; white-space:pre-wrap; background:var(--tint); padding:12px; border-radius:8px }
+  :global(.record-dialog textarea) { min-width:0; resize:vertical; width:100% }
   :global(.record-dialog input) { min-width:0; width:100% }
   .tools { padding:10px 14px; border-bottom:1px solid var(--line) }
   #views { display:flex; border-radius:8px; padding:3px; gap:2px; background:#eff4f2; margin-left:auto }

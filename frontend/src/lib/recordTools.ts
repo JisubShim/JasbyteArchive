@@ -2,7 +2,7 @@ import { byId, el } from './api';
 import { insertText } from './formatBar';
 import { typeLabels } from './notes';
 import { dialog } from './organization';
-import { buildTemplate, templates, type Addition } from './recordTemplates';
+import { buildSource, buildTemplate, templates, type Addition } from './recordTemplates';
 
 export function bindRecordTools(body:HTMLTextAreaElement, title:HTMLInputElement, type:HTMLSelectElement,
     showSource:()=>void) {
@@ -24,7 +24,7 @@ export function bindRecordTools(body:HTMLTextAreaElement, title:HTMLInputElement
   type.addEventListener('input',clearUndo);
   form.addEventListener('submit',clearUndo,true);
 
-  function open() {
+  function open(source:boolean) {
     if (composing || body.readOnly || body.matches(':disabled')) return;
     const original=body.value;
     const previous=type.value;
@@ -34,7 +34,7 @@ export function bindRecordTools(body:HTMLTextAreaElement, title:HTMLInputElement
       body.setSelectionRange(selectionStart,selectionEnd,selectionDirection);
       body.scrollTop=scrollTop;
     }
-    const {box,fields,form:prompt,save,message}=dialog('기록 양식');
+    const {box,fields,form:prompt,save,message}=dialog(source ? '출처 메모' : '기록 양식');
     box.classList.add('record-dialog');
     save.textContent='본문 끝에 추가';
     let applied=false;
@@ -48,7 +48,18 @@ export function bindRecordTools(body:HTMLTextAreaElement, title:HTMLInputElement
     summary.setAttribute('aria-label','한 줄 요약');
     summary.hidden=!!original.trim() || !!initialTitle.trim();
     const description=el('div','','stack');
-    fields.append(selection,summary,description);
+    const memo=el('textarea');
+    if (source) {
+      memo.rows=2;
+      memo.setAttribute('aria-label','출처 한 줄');
+      memo.placeholder='예) 재사용 실험 03 · Unity 6';
+      const result=el('p','','memo-preview');
+      const update=()=>{ result.textContent='출처 메모 · '+memo.value.trim(); };
+      memo.oninput=update;
+      update();
+      fields.append(el('small','참고한 자료나 실험 이름을 한 줄로 남기세요. 주소는 열지 않습니다.','muted'),
+        memo,result,el('small','본문과 함께 개인 사본과 원고에 들어갈 수 있어요. 공개 전에 확인하세요.','muted'));
+    } else fields.append(selection,summary,description);
     const chosen=()=>templates.find(t=>t.type===selection.value);
     function preview() {
       const template=chosen();
@@ -62,6 +73,7 @@ export function bindRecordTools(body:HTMLTextAreaElement, title:HTMLInputElement
     }
     selection.onchange=preview;
     function build():Addition {
+      if (source) return buildSource(original,initialTitle,memo.value);
       const template=chosen();
       if (!template) throw new Error('추가할 양식을 선택하세요.');
       return buildTemplate(original,initialTitle,summary.value,template);
@@ -93,7 +105,7 @@ export function bindRecordTools(body:HTMLTextAreaElement, title:HTMLInputElement
       }
       body.setSelectionRange(addition.cursor,addition.cursor);
       undo.hidden=false;
-      hint.textContent='유형 · '+typeLabels[type.value]+' · Ctrl+Z는 본문만 되돌립니다.';
+      hint.textContent=source ? '출처 메모를 본문에 추가했습니다.' : '유형 · '+typeLabels[type.value]+' · Ctrl+Z는 본문만 되돌립니다.';
       undo.onclick=()=>{
         clearUndo();
         showSource();
@@ -105,7 +117,8 @@ export function bindRecordTools(body:HTMLTextAreaElement, title:HTMLInputElement
       };
     };
     box.showModal();
-    selection.focus();
+    (source ? memo : selection).focus();
   }
-  byId('add-template').onclick=open;
+  byId('add-template').onclick=()=>open(false);
+  byId('add-source').onclick=()=>open(true);
 }

@@ -1,5 +1,15 @@
 import { expect, test } from 'vitest';
-import { buildTemplate, templates } from '../src/lib/recordTemplates';
+import { buildSource, buildTemplate, templates } from '../src/lib/recordTemplates';
+
+test('sources are a single literal line outside code and cannot activate pending images',()=>{
+  const make=(value:string)=>buildSource('근거','',value);
+  for (const bad of ['  ','a\nb','a\t','a`b','\u0000','😀'.repeat(501),'../jasbyte-images/file.png'])
+    expect(()=>make(bad)).toThrow();
+  expect(()=>buildSource('','','실험')).toThrow();
+  expect(()=>buildSource('~~~ts','','근거')).toThrow();
+  expect(make('😀'.repeat(500)).text).toContain('😀'.repeat(500));
+  expect(make(' a ').text).toBe('\n\n출처 메모 · `a`\n');
+});
 
 test('templates preserve prose, start on a blank line and detect repeated sections',()=>{
   const body='기존 문장\n\n```cs\nOnHit();\n```';

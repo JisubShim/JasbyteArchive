@@ -29,6 +29,22 @@ function append(body:string, content:string) {
   return text;
 }
 
+export function buildSource(body:string, title:string, value:string):Addition {
+  if (!body.trim() && !title.trim()) throw new Error('먼저 제목이나 본문 한 줄을 입력하세요.');
+  const memo=value.trim();
+  if (!memo || [...memo].length>500) throw new Error('출처를 1~500자로 입력하세요.');
+  if (/[\p{Cc}\p{Zl}\p{Zp}`]/u.test(value))
+    throw new Error('줄바꿈, 제어 문자와 백틱을 빼고 한 줄로 입력하세요.');
+  if (/(?:^|[/\\])jasbyte-images[/\\]/i.test(memo))
+    throw new Error('내부 이미지 경로는 출처 메모에 넣을 수 없습니다. 이미지 붙여넣기를 이용하세요.');
+  const text=append(body,'출처 메모 · `'+memo+'`\n');
+  const last=blocks(body+text).at(-1);
+  const code=last?.type==='paragraph' ? last.tokens?.at(-1) : undefined;
+  if (code?.type!=='codespan' || code.text!==memo)
+    throw new Error('출처를 추가할 수 없습니다. 끝나지 않은 코드나 HTML 블록을 확인하세요.');
+  return {text,cursor:body.length+text.length};
+}
+
 export function buildTemplate(body:string, title:string, summary:string, template:typeof templates[number]):Addition {
   const {headings,type}=template;
   const needsSummary=!body.trim() && !title.trim();
