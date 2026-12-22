@@ -18,14 +18,20 @@ test('candidates produce one blank private draft and conflicting saves preserve 
   }
   await page.getByRole('link',{name:'블로그 작업실'}).click();
   for (const name of ['풀링 구현','중복 구독 원인','검증 결과']) await page.getByLabel(name).check();
+  const attempts:string[] = [];
   await page.route('**/api/v1/blog/drafts',async route=>{
     if (route.request().method() !== 'POST') return route.continue();
+    attempts.push(route.request().postDataJSON().id);
+    if (attempts.length > 1) return route.continue();
     await route.fetch();
     await route.abort();
   });
+  await page.route('**/api/v1/blog/drafts/*',route=>route.abort(),{times:1});
   await page.getByRole('button',{name:/원고 만들기/}).click();
+  await page.getByRole('button',{name:'다시 시도'}).click();
   const body = page.locator('#body');
   await expect(body).toBeEditable();
+  expect(attempts).toEqual([attempts[0],attempts[0]]);
   await expect(body).toHaveValue('');
   await page.locator('#sources summary').click();
   await expect(page.locator('#source-list option')).toHaveCount(3);
@@ -40,10 +46,11 @@ test('candidates produce one blank private draft and conflicting saves preserve 
   await page.locator('#title').fill('공개용 초안');
   await page.locator('#save').click();
   await expect(page.locator('#save-state')).toHaveText('저장됨');
-  await other.locator('#body').fill('두 번째 입력');
+  await other.locator('#body').fill('두 번째 입력\n다음 문단');
   await other.locator('#save').click();
   await expect(other.locator('#draft-error')).toContainText('선택 문단');
-  await expect(other.locator('#body')).toHaveValue('두 번째 입력');
+  await expect(other.locator('#body')).toHaveValue('두 번째 입력\n다음 문단');
+  await expect(other.locator('#draft-error pre').first()).toHaveText('두 번째 입력\n다음 문단');
   await other.getByText('내 입력 다시 적용').click();
   await other.locator('#save').click();
   await expect(other.locator('#save-state')).toHaveText('저장됨');
@@ -53,7 +60,7 @@ test('candidates produce one blank private draft and conflicting saves preserve 
   await page.getByRole('button',{name:'글감 해제'}).first().click();
   await expect(page.locator('#candidates input')).toHaveCount(2);
   await page.locator('#drafts .note-link').click();
-  await expect(body).toHaveValue('두 번째 입력');
+  await expect(body).toHaveValue('두 번째 입력\n다음 문단');
   await expect(page.locator('#source-list option')).toHaveCount(3);
 });
 
@@ -157,6 +164,15 @@ test('review stays local, excludes blocked text and invalidates channel and slug
   await expect(page.locator('#draft-error')).toContainText('하이픈');
   await expect(slug).toHaveValue('bad/slug');
   await slug.fill('unity-object-pool');
+  await save();
+  const other = await page.context().newPage();
+  await openDraft(other,baseURL!,'새 실험','중복 확인');
+  await other.locator('details summary').first().click();
+  await other.locator('#slug').fill('unity-object-pool');
+  await other.locator('#save').click();
+  await expect(other.locator('#draft-error')).toContainText('다른 원고');
+  await expect(other.locator('#slug')).toHaveValue('unity-object-pool');
+  await other.close();
   await body.fill('차단표식\n<img src="https://example.invalid/bad">\n![x](https://example.invalid/x)');
   await save();
   await open.click();
@@ -184,5 +200,73 @@ test('review stays local, excludes blocked text and invalidates channel and slug
   await review.getByRole('checkbox').last().check();
   await finish.click();
   await expect(review).toContainText('GitHub Pages 검토 완료 · 비공개');
+  expect(external).toEqual([]);
+});
+
+test('a narrow editor keeps the selected source and reviews a standalone image copy offline',async({page,baseURL})=>{
+  const external:string[] = [];
+  await page.route('**/*',route=>{
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    external.push('blocked');
+    return route.abort();
+  });
+  const {csrf_token} = await (await page.request.get('/api/v1/session')).json();
+  const headers = {Origin:baseURL!,'X-CSRF-Token':csrf_token};
+  const image = crypto.randomUUID();
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const stored = await page.request.put('/api/v1/images/'+image,{
+    headers:{...headers,'Content-Type':'image/png'},data:Buffer.from(pixel,'base64'),
+  });
+  expect(stored.status()).toBe(204);
+  const sources = [];
+  for (const title of ['준비','결과 화면','회고']) {
+    const {id,revision} = await seed(page,baseURL!,title,title==='결과 화면'
+      ? '결과 요약\n\n비공개 표식\n![화면](../jasbyte-images/'+image+'.png)' : '원문 표식');
+    sources.push({id,revision});
+  }
+  const id = crypto.randomUUID();
+  const created = await page.request.post('/api/v1/blog/drafts',{headers,data:{id,sources}});
+  expect(created.status()).toBe(201);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/blog/edit/?id='+id);
+  await page.locator('#title').fill('객체 재사용 결과');
+  const info = page.locator('details summary').first();
+  await info.press('Enter');
+  await page.locator('#slug').fill('pool-results');
+  await info.press('Enter');
+  await page.locator('#sources summary').press('Enter');
+  const list = page.locator('#source-list');
+  await list.selectOption({index:1});
+  const original = page.locator('#original');
+  await expect(original).toHaveValue(/^결과 요약/);
+  await original.evaluate((a:HTMLTextAreaElement)=>a.setSelectionRange(0,5));
+  await page.locator('#insert').click();
+  await page.getByRole('button',{name:'사본 넣기'}).click();
+  const body = page.locator('#body');
+  await expect(body).toHaveValue(/^결과 요약[\s\S]*\.\.\/assets\//);
+  const written = await body.inputValue();
+  expect(written).not.toContain(image);
+  await page.getByLabel('대체 텍스트').fill('재사용 횟수');
+  await page.getByLabel('대표 이미지').check();
+  await page.locator('[data-mode=preview]').click();
+  await expect(list).toHaveValue(sources[1].id);
+  await expect(page.locator('#render img')).toHaveJSProperty('naturalWidth',1);
+  await page.locator('[data-mode=write]').click();
+  await expect(body).toHaveValue(written);
+  await body.press('Control+s');
+  await expect(page.locator('#save-state')).toHaveText('저장됨');
+  await page.route('**/api/v1/images/*',route=>route.abort());
+  await page.reload();
+  await expect(body).toHaveValue(written);
+  await page.locator('#open-review').click();
+  const review = page.locator('#review');
+  await expect(review).toContainText('https://jisubshim.github.io/posts/pool-results/');
+  await expect(review).not.toContainText('표식');
+  await expect(review.locator('a')).toHaveCount(0);
+  await review.getByRole('button',{name:'이미지 확대'}).click();
+  await expect(page.locator('#zoom img')).toHaveJSProperty('naturalWidth',1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#zoom')).toBeHidden();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(external).toEqual([]);
 });

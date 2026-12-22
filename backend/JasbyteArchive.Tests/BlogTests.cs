@@ -77,6 +77,12 @@ public sealed partial class ArchiveTests
         await Send("PUT", select, yes, 409, Rev(empty));
         await Send("DELETE", "documents/" + note["id"], revision: Rev(archived));
         await Send("PUT", select, yes, 409, Rev(empty));
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Add("Origin", "https://example.invalid");
+        await Send("POST", url + "/preview", new {channel="blog"}, 403, Rev(newer));
+        await Send("PUT", url, edit, 403, Rev(newer));
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Add("Origin", Origin);
         client.DefaultRequestHeaders.Remove("X-CSRF-Token");
         await Send("POST", Drafts, input, 403);
         await Send("PUT", select, yes, 403, Rev(empty));
@@ -148,6 +154,8 @@ public sealed partial class ArchiveTests
     {
         await Login();
         var note = await Create("백업용 출처");
+        var second = await Create("두 번째 기록");
+        var third = await Create("세 번째 기록");
         var data = new ArchiveSettings(root.FullName);
         var folder = Directory.CreateTempSubdirectory("jasbyte-blog-restore-");
         try
@@ -161,7 +169,7 @@ public sealed partial class ArchiveTests
             await Send("PUT", Candidates + "/" + note["id"], new { selected = true }, revision: Rev(candidates));
             var id = Guid.NewGuid();
             var image = Guid.NewGuid();
-            var draft = await Send("POST",Drafts,NewDraft(id,note),201);
+            var draft = await Send("POST",Drafts,NewDraft(id,note,second,third),201);
             var url = Drafts + "/" + id;
             var png = await DraftPng($"{url}/images/{image}",Rev(draft),Pixel());
             png!["alt"] = "합성 화면";
@@ -173,13 +181,29 @@ public sealed partial class ArchiveTests
             draft = await Send("PUT",url,edit,revision:Rev(draft));
             var preview = await Send("POST",url + "/preview",new {channel="blog"},revision:Rev(draft));
             Assert.NotNull(preview["review_id"]);
+            client.Dispose();
+            await app.StopAsync(Token);
+            await app.DisposeAsync();
+            await InitializeAsync();
+            await Login();
+            var reopened = await Send("GET",url);
+            Assert.True(JsonNode.DeepEquals(edit, reopened["content"]));
+            Assert.Equal(3, reopened["source_states"]!.AsArray().Count);
+            Assert.Single((await Send("GET", Candidates))["items"]!.AsArray());
+            var confirm = new { channel = "blog", review_id = (string?)preview["review_id"],
+                rights_checked = true, sensitive_checked = true };
+            await Send("POST",url+"/review",confirm,409,Rev(draft));
+            var current = await Send("POST",url+"/preview",new {channel="blog"},revision:Rev(draft));
+            Assert.Equal("https://jisubshim.github.io/posts/backup-test/",(string?)current["expected_url"]);
+            await Send("POST",url+"/review",confirm with { review_id = (string?)current["review_id"] },revision:Rev(draft));
             var info = await Send("POST","backups",status:201);
             var backup = Guid.Parse(info["id"]!.ToString());
-            Assert.Equal(1,(int)info["documents"]!);
+            Assert.Equal(3,(int)info["documents"]!);
             var restored = Path.Join(folder.FullName,"restored");
             Assert.Equal(0,await RestoreCli(backup,restored));
             var copy = new BlogFiles(new(restored));
             Assert.Single(copy.ReadCandidates().Ids);
+            Assert.Equal(3,copy.Get(id).Draft.Content.Sources.Length);
             Assert.Equal("backup-test",copy.Get(id).Draft.Content.Slug);
             Assert.Equal(Rev(draft),copy.Get(id).Revision);
             Assert.Equal(Pixel(),copy.Image(id,image));

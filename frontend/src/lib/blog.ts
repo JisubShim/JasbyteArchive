@@ -1,4 +1,4 @@
-import { api, button, el, failure, link, load } from './api';
+import { api, button, el, failure, link, load, RequestError } from './api';
 import type { Note } from './notes';
 
 export interface Source { id:string; revision:string }
@@ -92,12 +92,14 @@ export function showCandidates(root:HTMLElement) {
           }
         } catch { /* Keep the same creation ID for the next attempt. */ }
         fields.disabled = false;
-        failure(message,error, () => showCandidates(root));
+        const conflict = error instanceof RequestError && error.status === 409;
+        failure(message,error, conflict ? () => showCandidates(root) : () => create.click());
       }
     }, 'primary');
     let creationId:string | undefined;
     function refresh() {
       creationId = undefined;
+      message.replaceChildren();
       create.disabled = !selected.size || selected.size > 20;
       create.textContent = '원고 만들기 (' + selected.size + '/20)';
     }

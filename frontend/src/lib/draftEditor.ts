@@ -100,7 +100,20 @@ function edit(draft:Draft) {
     const panes = el('div','','comparison');
     for (const [name, value] of [['내 입력', read()], ['최신 저장본', latest.content]] as const) {
       const pane = el('section','','panel');
-      pane.append(el('h2',name),el('pre',JSON.stringify(value,null,2)));
+      pane.append(el('h2',name),el('h3',value.title || '제목 없음'),
+        el('p','글 주소 이름 · ' + (value.slug || '미입력')),
+        el('p','요약 · ' + (value.summary || '없음')),
+        el('p','프로젝트 · ' + (value.project || '없음')),
+        el('p','공개 태그 · ' + (value.tags.join(', ') || '없음')),
+        el('pre',value.body));
+      const refs = el('details');
+      refs.append(el('summary','출처 ' + value.sources.length + '개 · 이미지 ' + value.images.length + '개'));
+      for (const s of value.sources) refs.append(el('p','출처 ' + s.id + ' · 버전 ' + s.revision.slice(0,12)));
+      for (const image of value.images) {
+        refs.append(el('p',(image.id === value.cover ? '대표 이미지 ' : '이미지 ') + image.id +
+          ' · ' + (image.alt || '대체 텍스트 없음')));
+      }
+      pane.append(refs);
       panes.append(pane);
     }
     const actions = el('div','','row');
