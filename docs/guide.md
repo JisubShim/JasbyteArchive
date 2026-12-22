@@ -291,6 +291,8 @@ npm.cmd run test:e2e
 
 **관계 추가**에서 기존 연결이나 제목으로 상대를 고른 뒤 종류와 방향을 확인하세요. 적용함을 상대에서 읽으면 적용 사례, 해결함은 해결 방법, 검증함은 검증 근거로 보입니다. 비교함은 방향 없이 한 번만 저장합니다. 의존함과 파생됨은 출발점을 확인하세요. 해제해도 일반 링크와 다른 관계는 남습니다. [백업 형식 변경](backup-and-restore.md)을 먼저 확인하세요.
 
+**최근 열람**에는 현재 탭에서 직접 연 기록을 최근 30분 동안 최대 10건 표시합니다. 미리보기, 편집과 저장 후 자동 이동은 제외합니다. 비우기는 이 탭의 열람 목록만 지웁니다. 저장소를 차단하면 이력이 남지 않습니다. 서버는 `POST /navigation/recent`에서 instance_id와 최대 10개 ids를 확인해 현재 활성 기록의 요약만 돌려줍니다.
+
 **문서 관계 API** — `GET /documents/{id}`의 relations와 `GET /organization/documents/{id}/relations?page=1`은 상대별로 20건씩 보여 줍니다. page 대신 peer_id로 활성 상대 한 건을 확인할 수 있습니다. `PUT /organization/relations`는 정리 버전 If-Match와 source_id, target_id, source_revision, target_revision, kind, present를 받습니다. kind는 applies, solves, compares, depends_on, verifies, derived_from 중 하나입니다. 충돌 시 양쪽과 정리 정보를 다시 확인하세요. `POST /navigation/titles`는 세션에서 받은 instance_id, 제목 검색어 q와 page를 받아 본문 없이 5건씩 반환합니다.
 
 기존 문서 목록과 검색에 `folder`(UUID 또는 none), `include_descendants=true`(폴더 UUID 지정 시), `favorite=true`를 선택적으로 추가할 수 있습니다. 응답의 organization이 없으면 위치를 임의로 판단하지 마세요. 버전 충돌은 409, 정리 정보 손상은 503으로 응답합니다.

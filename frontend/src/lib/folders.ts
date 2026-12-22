@@ -131,7 +131,7 @@ export function mountFolders() {
       if (active==='none') none.setAttribute('aria-current','page');
       root.append(none);
       if (location.pathname==='/notes/') {
-        const selected = params.has('favorite')?'즐겨찾기':params.has('status')?'미정리':'전체 기록';
+        const selected = params.has('recent')?'최근 열람':params.has('favorite')?'즐겨찾기':params.has('status')?'미정리':'전체 기록';
         for (const item of document.querySelectorAll<HTMLAnchorElement>('#nav > a')) {
           if (!active && item.dataset.section===selected) item.setAttribute('aria-current','page');
           else item.removeAttribute('aria-current');

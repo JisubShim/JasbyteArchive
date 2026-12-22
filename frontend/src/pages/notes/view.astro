@@ -6,6 +6,7 @@ import Shell from '../../layouts/Shell.astro';
 </Shell>
 <script>
   import { api, reindexLink, button, byId, el, failure, link, load, request, RequestError } from '../../lib/api';
+  import { remember } from '../../lib/recent';
   import { bindReview } from '../../lib/reviewNote';
   import { lastInboxVisit } from '../../lib/listHistory';
   import { instanceKey } from '../../lib/api';
@@ -124,6 +125,7 @@ import Shell from '../../layouts/Shell.astro';
           ()=>history.back(),'textlink'));
       }
     }
+    void remember(note);
     bindReview(current,actions,result,fromInbox);
     bindOutline(layout, content);
     const side = el('aside','','reading-side');

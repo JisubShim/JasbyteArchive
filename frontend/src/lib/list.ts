@@ -3,6 +3,7 @@ import { choices, getTree } from './organization';
 import { organizationActions } from './noteOrganization';
 import { categories, meta, noteLink, states, types, typeLabels, type Summary } from './notes';
 import { excerptText, highlight } from './searchText';
+import { showRecent } from './recent';
 import { listHistory, restoreRow, type Position } from './listHistory';
 
 export interface Page {
@@ -56,6 +57,11 @@ export function pager(root: HTMLElement, data: Page, go: (page:number) => void) 
 export function browse() {
   const form = byId<HTMLFormElement>('filters');
   const root = byId('results');
+  if (location.pathname==='/notes/' && location.search==='?recent=true') {
+    form.hidden=true;
+    showRecent(root);
+    return;
+  }
   const category = byId<HTMLSelectElement>('category');
   const status = byId<HTMLSelectElement>('status');
   const type = byId<HTMLSelectElement>('type');

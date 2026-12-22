@@ -83,6 +83,30 @@ public sealed partial class ArchiveTests
     }
 
     [Fact]
+    public async Task RecentIsOrderedBoundedAndHidesUnavailableEntries()
+    {
+        await Login();
+        var instance = (await Send("GET","session"))["instance_id"]!.ToString();
+        var a = await Create("alpha");
+        var b = await Create("beta");
+        var c = await Create("gamma");
+        string[] ids = [c["id"]!.ToString(), a["id"]!.ToString(), b["id"]!.ToString()];
+        const string url = "navigation/recent";
+        await Send("POST",url,new {instance_id=Guid.NewGuid(), ids},409);
+        await Send("POST",url,new {instance_id=instance, ids=ids.Concat(ids)},422);
+        await Send("POST",url,new {instance_id=instance, ids=Enumerable.Range(0,11).Select(_ => Guid.NewGuid())},422);
+        var request = new {instance_id=instance, ids};
+        var items = (await Send("POST",url,request))["items"]!.AsArray();
+        Assert.Equal(ids, items.Select(i => i!["id"]!.ToString()).ToArray());
+        await Send("PUT","documents/"+ids[1],Edit("hidden", [], "archived"),revision:Version(a));
+        await Send("DELETE","documents/"+ids[0],revision:Version(c));
+        var visible = Assert.Single((await Send("POST",url,request))["items"]!.AsArray())!;
+        Assert.Equal("beta", visible["title"]!.ToString());
+        Assert.Null(visible["body"]);
+        Assert.Null(visible["excerpt"]);
+    }
+
+    [Fact]
     public async Task TitleCandidatesRequireTheCurrentInstanceAndOmitContent()
     {
         await Login();

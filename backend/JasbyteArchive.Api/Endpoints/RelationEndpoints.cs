@@ -10,6 +10,7 @@ internal sealed partial class ArchiveEndpoints
 {
     private sealed record RelationInput(string SourceId, string Kind, string TargetId, string SourceRevision,
         string TargetRevision, bool Present);
+    private sealed record RecentInput(string InstanceId, string[] Ids);
     private sealed record TitleInput(string InstanceId, string Q, int Page);
 
     private static readonly JsonSerializerOptions StrictInput = new(Json)
@@ -50,6 +51,15 @@ internal sealed partial class ArchiveEndpoints
 
     private async Task<Func<ArchiveService, object>> ReadNavigation(HttpContext ctx, Operation operation, CancellationToken token)
     {
+        if (operation == Operation.Recent)
+        {
+            var recent = await ReadSmall<RecentInput>(ctx, token);
+            if (Fields.Id(recent.InstanceId) != instanceId) throw ArchiveError.Conflict("INSTANCE_CHANGED");
+            if (recent.Ids.Length > 10) throw ArchiveError.Invalid();
+            var ids = recent.Ids.Select(Fields.Id).ToArray();
+            if (ids.Distinct().Count() != ids.Length) throw ArchiveError.Invalid();
+            return service => service.Recent(ids);
+        }
         var input = await ReadSmall<TitleInput>(ctx, token);
         if (Fields.Id(input.InstanceId) != instanceId) throw ArchiveError.Conflict("INSTANCE_CHANGED");
         var q = input.Q.Trim();

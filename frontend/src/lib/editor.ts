@@ -10,6 +10,8 @@ import { bindWikiPicker } from './wikiPicker';
 import { bindRecordTools } from './recordTools';
 import { bindPreview } from './preview';
 
+import { afterSave } from './recent';
+
 export function editor(onHomeSave?:()=>void) {
   const lifetime = new AbortController();
   const {signal} = lifetime;
@@ -275,7 +277,10 @@ export function editor(onHomeSave?:()=>void) {
         message.replaceChildren(el('p','저장되었습니다. 검색하려면 재색인이 필요합니다.'),
           noteLink(result.id, '저장한 문서 열기'), reindexLink());
         message.scrollIntoView({block:'nearest'});
-      } else location.replace('/notes/view/?id=' + result.id);
+      } else {
+        afterSave(result.id);
+        location.replace('/notes/view/?id=' + result.id);
+      }
     } catch (error) {
       setSaving(false);
       const conflict = id && error instanceof RequestError && [404,409].includes(error.status);

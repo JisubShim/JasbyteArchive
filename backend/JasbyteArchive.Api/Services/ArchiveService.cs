@@ -81,6 +81,20 @@ internal sealed class ArchiveService(ArchiveSettings settings)
         }
     }
 
+    public object Recent(Guid[] ids)
+    {
+        var entries = Scan().Entries;
+        var view = OrganizationView.Read(settings);
+        var items = ids.Where(id => entries.TryGetValue(id, out var entry) && !entry.InTrash &&
+                entry.Note.Fields.Status != "archived")
+            .Select(id =>
+            {
+                var note = entries[id].Note;
+                return new { id, note.Fields.Title, note.Fields.Category, note.UpdatedAt, organization = view?.Summary(id) };
+            }).ToArray();
+        return new { items };
+    }
+
     public object Find(SearchQuery query, bool summaries = false)
     {
         RequireReady();

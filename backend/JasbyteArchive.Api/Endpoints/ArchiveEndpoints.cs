@@ -29,6 +29,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         group.MapGet("/session", IssueSession);
         group.MapGet("/organization/documents/{id}/relations", Handler(Operation.Relations));
         group.MapPut("/organization/relations", Handler(Operation.SetRelation));
+        group.MapPost("/navigation/recent", Handler(Operation.Recent));
         group.MapPost("/navigation/titles", Handler(Operation.Titles));
         group.MapGet("/search", Handler(Operation.Search));
         group.MapGet("/documents", Handler(Operation.List));
@@ -50,7 +51,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
         MapOrganization(group.MapGroup("/organization"));
     }
 
-    private enum Operation { Relations, SetRelation, Titles, Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Backlinks, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
+    private enum Operation { Recent, Relations, SetRelation, Titles, Tree, NewFolder, EditFolder, RemoveFolder, Place, Star, Blog, Image, SaveImage, Export, Backlinks, Search, List, Create, Detail, Update, Delete, Trash, Restore, Status, Rebuild, Acknowledge, Backup }
 
     private IResult IssueSession(HttpContext ctx)
     {
@@ -130,7 +131,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
             byte[]? image = null;
             Func<OrganizationService, object>? organization = null;
             Func<ArchiveService, object>? navigation = null;
-            if (operation == Operation.Titles)
+            if (operation is Operation.Titles or Operation.Recent)
                 navigation = await ReadNavigation(ctx, operation, token);
             else if (operation == Operation.SetRelation)
                 organization = await ReadRelation(ctx, token);
@@ -203,7 +204,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory)
                 object result = operation switch
                 {
                     Operation.Relations => ReadRelations(settings, id, request.Query),
-                    Operation.Titles => navigation!(service),
+                    Operation.Titles or Operation.Recent => navigation!(service),
                     Operation.Search => service.Find(ArchiveInput.Search(request.Query)),
                     Operation.List => service.List(ArchiveInput.Query(request.Query, false), false),
                     Operation.Trash => service.List(ArchiveInput.Query(request.Query, true), true),

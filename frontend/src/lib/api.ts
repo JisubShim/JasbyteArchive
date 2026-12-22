@@ -38,6 +38,20 @@ async function fetchLocal(path:string, options:RequestInit) {
 
 let session: Promise<string> | undefined;
 let instance = '';
+let switched = false;
+function instanceChanged():never {
+  switched=true;
+  window.dispatchEvent(new Event('archive-instance-changed'));
+  throw new RequestError(409,'INSTANCE_CHANGED','서버가 바뀌었어요. 입력을 따로 보관한 뒤 새로고침하세요.');
+}
+
+export async function checkInstance() {
+  await instanceKey();
+  if (switched) return instanceChanged();
+  session=startSession().catch(error=>{session=undefined;throw error;});
+  await session;
+  return instance;
+}
 window.addEventListener('pageshow', event => {
   if (event.persisted) session = undefined;
 });
@@ -49,6 +63,7 @@ async function startSession() {
   const response = await fetchLocal('/api/v1/session', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error('세션 연결 실패');
   const { csrf_token, instance_id } = await response.json();
+  if (switched || (instance && instance!==instance_id)) return instanceChanged();
   instance = typeof instance_id === 'string' ? instance_id : '';
   if (!csrf_token) throw new Error('세션 확인 실패');
   return String(csrf_token);
@@ -59,15 +74,18 @@ export async function request(path: string, options: RequestInit = {}) {
     session = undefined;
     throw error;
   }));
+  if (switched) return instanceChanged();
   const headers = new Headers(options.headers);
   if (options.method && options.method !== 'GET') headers.set('X-CSRF-Token', token);
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const response = await fetchLocal('/api/v1' + path, {
     signal: AbortSignal.timeout(30000), ...options, headers, cache: 'no-store', redirect: 'error',
   });
+  if (switched) return instanceChanged();
   if (response.ok) return response;
   if (response.status === 403) session = undefined;
   const { error } = await response.json();
+  if (error.code==='INSTANCE_CHANGED') return instanceChanged();
   throw new RequestError(response.status, error.code, error.message);
 }
 
