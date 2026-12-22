@@ -408,3 +408,63 @@ test('Velog refresh keeps tags by default and discards an outdated preview', asy
   await expect(form).toContainText('연결 완료');
   expect(remote).toBe(0);
 });
+
+test('connection check is separate from validation and never resends a save',async ({page})=>{
+  await page.goto('/notes/edit/?mode=quick');
+  const health = page.locator('#health');
+  await expect(health).toHaveText('연결됨');
+  let calls = 0, probes = 0;
+  await page.route('**/api/v1/health',route=>++probes === 1 ? route.abort() : route.continue());
+  await page.route('**/api/v1/documents',route=>{
+    calls++;
+    if (calls <= 2) return route.fulfill({status:calls===1 ? 422 : 409,json:{error:{code:'INVALID',message:'입력 확인'}}});
+    if (calls === 3) return route.abort();
+    return route.continue();
+  });
+  const body = page.locator('#body'), save = page.locator('#save');
+  await body.fill('연결 테스트');
+  for (let i=0;i<2;i++) {
+    await save.click();
+    await expect(page.locator('#message')).toContainText('입력 확인');
+    await expect(health).toHaveText('연결됨');
+  }
+  expect(probes).toBe(0);
+  await save.click();
+  await expect(health).toHaveText('연결 실패');
+  await page.locator('#retry').click();
+  await expect(health).toHaveText('연결됨');
+  await expect(body).toHaveValue('연결 테스트');
+  expect(calls).toBe(3);
+  await save.click();
+  await expect(page).toHaveURL(/notes\/view/);
+});
+
+test('only unused new draft copies can be excluded before upload',async ({page,baseURL})=>{
+  await openDraft(page,baseURL!,'이미지 보관','본문');
+  const body = page.locator('#body'), row = page.locator('.asset-row');
+  const exclude = page.getByRole('button',{name:'저장에서 제외'});
+  let uploads = 0;
+  await page.route('**/blog/drafts/*/images/*',route=>{
+    if (route.request().method()==='PUT') uploads++;
+    return route.continue();
+  });
+  await pasteImage(page);
+  await expect(exclude).toHaveCount(0);
+  await body.fill('본문만');
+  await expect(row).toContainText('본문 미사용 · 저장 예정');
+  await exclude.click();
+  await expect(row).toHaveCount(0);
+  await page.locator('#save').click();
+  await expect(page.locator('#save-state')).toHaveText('저장됨');
+  expect(uploads).toBe(0);
+  await pasteImage(page);
+  await body.fill('보관할 그림');
+  await page.locator('#save').click();
+  await expect(row).toContainText('본문 미사용 · 보관됨');
+  expect(uploads).toBe(1);
+  await page.reload();
+  await expect(row).toContainText('본문 미사용 · 보관됨');
+  await expect(exclude).toHaveCount(0);
+  await row.getByText('본문에 넣기').click();
+  await expect(row).toContainText('본문에 경로 있음');
+});

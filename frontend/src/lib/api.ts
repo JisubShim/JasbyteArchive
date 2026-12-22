@@ -26,9 +26,19 @@ export class RequestError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
 
+async function fetchLocal(path:string, options:RequestInit) {
+  try {
+    return await fetch(path,options);
+  } catch (error) {
+    if (options.signal?.reason?.name !== 'AbortError')
+      window.dispatchEvent(new Event('archive-connection-lost'));
+    throw error;
+  }
+}
+
 let session: Promise<string> | undefined;
 async function startSession() {
-  const response = await fetch('/api/v1/session', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  const response = await fetchLocal('/api/v1/session', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error('세션 연결 실패');
   const { csrf_token } = await response.json();
   if (!csrf_token) throw new Error('세션 확인 실패');
@@ -43,7 +53,7 @@ export async function request(path: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers);
   if (options.method && options.method !== 'GET') headers.set('X-CSRF-Token', token);
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const response = await fetch('/api/v1' + path, {
+  const response = await fetchLocal('/api/v1' + path, {
     signal: AbortSignal.timeout(30000), ...options, headers, cache: 'no-store', redirect: 'error',
   });
   if (response.ok) return response;

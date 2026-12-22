@@ -62,15 +62,19 @@ const links = [
       });
       const indicator = document.querySelector<HTMLElement>('#health')!;
       const retry = document.querySelector<HTMLButtonElement>('#retry')!;
+      let generation = 0;
       async function check() {
+        const current = ++generation;
         retry.hidden = true;
         indicator.dataset.state = 'loading';
         indicator.textContent = '연결 확인 중';
         const connected = await isConnected();
+        if (current !== generation) return;
         indicator.dataset.state = connected ? 'ready' : 'error';
         indicator.textContent = connected ? '연결됨' : '연결 실패';
         retry.hidden = connected;
       }
+      window.addEventListener('archive-connection-lost',check);
       retry.onclick = check;
       check();
       window.addEventListener('pageshow', event => {
