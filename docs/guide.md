@@ -228,6 +228,27 @@ $updated = Invoke-RestMethod "$api/documents/$($note.id)" -Method Put -Headers (
 
 ## 검증
 
+### 반복 개발 중 선택 검사
+
+Windows에서 [Test-Changes.ps1](../Test-Changes.ps1)에 실패 시 영향을 기준으로 검사 범위를 지정하세요. 파일 이름만으로 위험을 판단하지 않습니다. 실제 사용자 입력, 화면 배치와 별도 수동 검사는 직접 확인하세요.
+
+```powershell
+# 동작을 보존하는 문구·스타일 수정은 타입 검사
+.\Test-Changes.ps1 -Risk Low
+# 일반 기능은 Web(타입·lint·단위·빌드·공개 검사), Server(.NET), Both 중 선택
+.\Test-Changes.ps1 -Risk Medium -Area Both -Flow foundation.spec.ts
+# 저장·복원·형식·보안 변경은 커밋 후 깨끗한 사본에서 전체 검사
+.\Test-Changes.ps1 -Risk High
+```
+
+사용자 흐름이 바뀌면 `-Flow`에 `tests/e2e` 아래 관련 파일을 쉼표로 구분해 지정하세요. 생략하면 Medium에서 브라우저 검사는 실행하지 않습니다. High는 기존 [Verify.ps1](../Verify.ps1)을 실행합니다. 출력된 전체 검사 사본은 확인 후 정리할 수 있습니다.
+
+[Prepare-Dev.ps1](../Prepare-Dev.ps1)은 개별 검사에 필요한 환경만 임시 Git 사본에 준비합니다. `.\Prepare-Dev.ps1 -Web`, `-Server`, `-Browser`로 따로 준비할 수도 있습니다. 첫 설치에는 네트워크가 필요할 수 있습니다. 검토한 새 파일만 먼저 `git add` 하세요. 추적 파일의 미커밋 변경은 `git stash create`로 작업 트리와 stash 목록을 바꾸지 않고 복사합니다. 무시된 파일과 개인 자료는 복사 대상에 넣지 마세요.
+
+검사 사본은 편집용이 아닙니다. 설치 입력과 도구 버전이 같으면 의존성을 재사용합니다. 사본에 변경이 있어 중단되면 `git rev-parse --git-path jasbyte-dev.path`가 가리키는 파일에서 위치를 확인하세요. 사본의 작업을 보존하고 이 경로 기록 파일만 다른 이름으로 바꾸면 다음 실행에서 새 사본을 만듭니다. 기존 수동 명령도 그대로 사용할 수 있습니다.
+
+### 수동 검사와 전체 검사
+
 Windows x64의 깨끗한 Git 사본에서 PowerShell 7.4 이상으로 `.\Verify.ps1`을 실행하면 [Windows 자동 검사](../.github/workflows/windows.yml)와 같은 순서로 검사합니다. .NET 10 SDK와 Node.js 26, npm 11이 필요합니다. 의존성을 잠금 파일로 다시 설치하고 Chromium을 준비하므로 네트워크가 필요할 수 있습니다. 기존 `node_modules`와 정적 빌드는 교체됩니다.
 
 `node tests/check-public.mjs`는 루트 원고, 사본, 글감, 게시 이력과 개인 문서 경로가 추적되는지 확인하고 현재 작업 파일과 정적 산출물의 일부 키·개인 경로 표식을 검사합니다. 과거 이력과 모든 민감한 내용을 탐지할 수는 없습니다. 운영 자료는 항상 저장소 밖에 두세요.
