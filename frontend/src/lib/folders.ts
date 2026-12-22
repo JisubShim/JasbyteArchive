@@ -5,7 +5,7 @@ export function mountFolders() {
   const root = byId('folders');
   const expanded = new Set<string>();
   const count = byId('active-count');
-  void api<{total:number}>('/documents?limit=1').then(result=>{
+  if (!document.querySelector('#editor[data-home]')) void api<{total:number}>('/documents?limit=1').then(result=>{
     count.textContent = result.total.toLocaleString();
   }).catch(()=>{ count.textContent = '—'; });
 

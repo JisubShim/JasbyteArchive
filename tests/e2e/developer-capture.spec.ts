@@ -1,0 +1,43 @@
+import { test, expect } from '../fixture';
+
+test('inline capture keeps the attempt through expansion and resets only after success',async({page})=>{
+  const keys:string[]=[];
+  await page.route('**/api/v1/documents',async route=>{
+    const req=route.request();
+    keys.push(req.headers()['idempotency-key']);
+    const response=await route.fetch();
+    if(keys.length===1) return route.abort();
+    await route.fulfill({response});
+  });
+  await page.goto('/?mode=archive&id=invalid');
+  const body=page.locator('#body');
+  const save=page.locator('#save');
+  await body.fill('   ');
+  await save.click();
+  await expect(page.locator('#message')).toContainText('본문을 입력');
+  expect(keys).toHaveLength(0);
+  await body.fill('OnHit 중복');
+  await save.click();
+  await expect(page.locator('#save-state')).toHaveText('저장 확인 필요');
+  await body.evaluate((n:HTMLTextAreaElement)=>n.setSelectionRange(1,4));
+  await page.locator('#open-editor').click();
+  await expect(body).toHaveValue('OnHit 중복');
+  expect(await body.evaluate((n:HTMLTextAreaElement)=>[n.selectionStart,n.selectionEnd])).toEqual([1,4]);
+  await page.locator('#home-actions a').click();
+  await expect(body).toHaveValue('OnHit 중복');
+  await body.press('Control+s');
+  await expect(page.locator('#message a')).toHaveText('기록 열기');
+  expect(keys).toEqual([keys[0],keys[0]]);
+  await expect(body).toHaveValue('');
+  await expect(page.locator('#summary')).toContainText('1개');
+  await expect(page.locator('#organize')).toContainText('1개');
+  await expect(page.locator('#recent .note-link,#inbox .note-link')).toHaveCount(1);
+  const note=await (await page.request.get('/api/v1/documents/'+keys[0])).json();
+  expect(note).toMatchObject({title:'OnHit 중복',category:'Inbox',status:'inbox',type:'knowledge',ai_policy:'local_only'});
+  await body.fill('다음 기록');
+  await body.press('Control+s');
+  await expect(page.locator('#summary')).toContainText('2개');
+  expect(keys).toHaveLength(3);
+  expect(keys[2]).not.toBe(keys[0]);
+  await expect(page.locator('.wiki-picker')).toHaveCount(1);
+});

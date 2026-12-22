@@ -1,0 +1,188 @@
+---
+import FormatBar from './FormatBar.astro';
+const {home = false} = Astro.props;
+---
+  <form id="editor" data-home={home || undefined} data-compact={home || undefined} autocomplete="off">
+    <header class="row between">
+      {home ? <h2 id="heading">지금 남길 기록</h2> : <h1 id="heading">빠른 기록</h1>}
+      <div class="row actions">
+        <span id="save-state" role="status">준비 중</span>
+        {home && <button type="button" id="open-editor" aria-controls="fields">편집기 펼치기</button>}
+        <a class="btn" id="cancel" href="/">취소</a>
+        <button type="submit" class="primary" id="save" disabled title="저장 (Ctrl+S)" aria-keyshortcuts="Control+S Meta+S">{home ? '미정리에 저장' : '저장'}</button>
+      </div>
+    </header>
+    <div id="message" aria-live="polite"></div>
+    <fieldset id="fields" class="stack" disabled>
+      <div class="title-line">
+        <input id="title" aria-label="제목" placeholder="제목을 입력하세요 (선택)" />
+        <div class="row muted" id="policy">
+          <span id="category-summary">Inbox</span>
+          <span id="ai-summary" class="badge">외부 전송 금지</span>
+          <span id="file-hint">제목을 비우면 본문 첫 비공백 줄이 제목과 파일명에 쓰입니다.</span>
+        </div>
+      </div>
+
+      <div id="workspace">
+        <div class="tools row between">
+          <FormatBar />
+          <div id="views" role="group" aria-label="편집 화면">
+            <button type="button" data-mode="write" aria-controls="source">작성</button>
+            <button type="button" data-mode="split" aria-controls="source preview">나란히</button>
+            <button type="button" data-mode="preview" aria-controls="preview">미리보기</button>
+          </div>
+        </div>
+        <div class="panes">
+          <div id="source" class="pane">
+            <label for="body">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 15 12-12 3 3L9 18l-5 2zM14 7l3 3M13 20h8" /></svg>
+              본문
+            </label>
+            <span id="paste-hint" class="muted">[[ 문서 연결 · Ctrl+V 이미지 붙여넣기 · 본문에 남긴 새 이미지만 저장합니다.</span>
+            <p id="image-status" role="status"></p>
+            <textarea id="body" aria-describedby="paste-hint" rows="12" placeholder="잊기 전에 한 줄로 기록하세요." spellcheck="false"></textarea>
+          </div>
+          <section id="preview" class="pane" aria-labelledby="preview-label">
+            <h2 id="preview-label">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" aria-hidden="true"><path d="M2 12q10-16 20 0-10 16-20 0z"/><circle cx="12" cy="12" r="3"/></svg>
+              미리보기
+            </h2>
+            <div id="render" class="markdown" tabindex="0"></div>
+          </section>
+        </div>
+      </div>
+
+      {home && <small class="capture-hint muted">첫 줄이 제목과 파일명에 쓰입니다. 민감한 내용은 지우거나 편집기에서 제목을 지정하세요.</small>}
+      <div class="row between properties-toggle">
+        <button type="button" id="expand" aria-controls="properties" aria-expanded="false">상세 설정</button>
+        <span class="muted hint">Ctrl+B 굵게　 Ctrl+I 기울임　 Ctrl+K 링크　 Ctrl+S 저장</span>
+      </div>
+      <div id="properties" class="stack panel" hidden>
+        <h2>문서 속성</h2>
+        <div class="row">
+          <label>분류<select id="category"></select></label>
+          <label>유형<select id="type"></select></label>
+          <label>상태<select id="status"></select></label>
+        </div>
+        <div class="tags">
+          <label for="tags">태그</label>
+          <div id="tag-list" class="row"></div>
+          <div class="tag-entry">
+            <textarea rows="1" id="tags" placeholder="태그 입력 후 Enter" aria-describedby="tag-error"></textarea>
+            <button type="button" id="add-tag">추가</button>
+          </div>
+          <p id="tag-error" class="error" role="alert"></p>
+        </div>
+        <div id="related" class="stack"></div>
+        <details>
+          <summary>고급 설정 · AI 정책</summary>
+          <label>AI 정책<select id="ai">
+            <option value="local_only">외부 전송 금지</option>
+            <option value="allow_external">외부 전송 허용</option>
+          </select></label>
+          <p class="muted">AI는 꺼져 있습니다. 정책을 바꿔도 전송되지 않습니다.</p>
+        </details>
+      </div>
+    </fieldset>
+  </form>
+<style>
+  :global(main:has(#editor)) { padding:clamp(18px,3vw,48px) }
+  #editor { max-width:1480px; --bar-space:86px }
+  #editor :global(:is(input, textarea, button, a, select, [tabindex], #message, .comparison, .panel)) {
+    scroll-margin-top:var(--bar-space)
+  }
+  header { position:sticky; top:0; z-index:4; padding:10px 0; background:#fcfdfc;
+    border-bottom:1px solid var(--line); margin-bottom:18px }
+  .actions { margin-left:auto; flex-wrap:nowrap }
+  #save-state { font-size:.86rem; color:var(--muted); font-weight:550; margin-right:6px }
+  #editor[data-dirty] #save-state { color:var(--teal) }
+  #editor:has(#message .error) #save-state { color:#a13421 }
+  #cancel[inert] { opacity:.55 }
+  #expand { display:inline-flex; gap:12px; align-items:center }
+  #expand::after { content:""; width:8px; height:8px; border:solid currentColor;
+    border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg) }
+  #expand[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
+  #message:not(:empty) { margin-bottom:18px }
+  fieldset { min-width:0; gap:20px }
+  header h1 { font-size:1.42rem }
+  #save { min-width:84px }
+  #title { width:100%; padding:5px 0; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent;
+    font-size:clamp(1.55rem,2.6vw,2.3rem); font-weight:700; line-height:1.4; letter-spacing:-.04em }
+  #title:focus { outline:none; border-color:var(--teal) }
+  #title::placeholder { color:#869a96 }
+  #policy { margin-top:5px }
+  #workspace { border:1px solid #cddcd8; border-radius:14px; background:white; min-width:0 }
+  .tools { padding:10px 14px; border-bottom:1px solid var(--line) }
+  #views { display:flex; border-radius:8px; padding:3px; gap:2px; background:#eff4f2; margin-left:auto }
+  #views button { font-size:.85rem; padding:5px 11px; background:transparent; border:0; color:var(--muted); border-radius:6px }
+  #views button:hover { color:var(--teal) }
+  #views [aria-pressed=true] { background:white; color:var(--teal); box-shadow:0 1px 3px #12393722 }
+  .panes { display:grid; grid-template-columns:minmax(0,1fr) }
+  #workspace[data-view=split] .panes { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #workspace[data-view=split] #preview { border-left:1px solid var(--line) }
+  #workspace[data-view=preview] :global(#formats) { display:none }
+  .pane { min-width:0; padding:16px 0 0; border-radius:0 0 14px 14px }
+  #preview { background:#f8fbfa }
+  #source label,#preview h2 { display:flex; align-items:center; gap:7px; padding:0 22px;
+    font-size:.83rem; line-height:1.5; font-weight:600; color:var(--teal); letter-spacing:-.015em }
+  svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round }
+  #source { position:relative }
+  #paste-hint { display:block; padding:4px 22px 0; font-size:.78rem }
+  #image-status:not(:empty) { padding:6px 16px; font-size:.88rem }
+  #body,#render { display:block; width:100%; height:clamp(300px,calc(100dvh - 400px),860px); padding:16px 22px 24px;
+    overflow:auto; scrollbar-color:#bdd0c9 transparent; scrollbar-width:thin }
+  #body { font:1rem/1.85 Consolas,"Malgun Gothic",monospace; resize:none; border:0; border-radius:0 0 14px 14px; background:transparent }
+  #source:focus-within { box-shadow:inset 0 0 0 2px #328878 }
+  #body:focus { outline:none }
+  #render:focus-visible { outline-offset:-3px }
+  #render :global(> :first-child) { margin-top:0 }
+  #render:empty::before { content:"작성한 내용이 여기에 표시됩니다."; font-size:.95rem; color:var(--muted) }
+  .hint { margin-left:auto; font-size:.8rem }
+  #properties label { display:grid; gap:6px; font-weight:600; font-size:.92rem; min-width:0 }
+  #properties textarea { font-weight:400; width:100%; resize:vertical; line-height:1.5 }
+  .tag-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin-top:6px; align-items:start }
+  #tag-list:not(:empty) { margin:8px 0 12px; gap:6px }
+  #tag-list :global(button) { padding:4px 10px; border-radius:16px; border:0; background:var(--tint);
+    color:var(--teal); font-size:.9rem; font-weight:600; overflow-wrap:anywhere; white-space:pre-wrap }
+  #tag-list :global(button:hover) { background:#cce8de }
+  #tag-error:empty { display:none }
+  details { border-top:1px solid var(--line); padding-top:14px }
+  summary { cursor:pointer; color:var(--muted); font-weight:600; font-size:.92rem }
+  details label { margin:10px 0; width:fit-content }
+  @media (max-width:1023px) {
+    .tools { padding:9px; gap:6px }
+    #views { order:-1; margin-inline:0; width:100% }
+    #views button { flex:1 }
+    #body,#render { padding:12px 14px; height:clamp(280px,48dvh,650px) }
+    #source label,#preview h2 { padding-inline:14px }
+    #paste-hint { position:static; display:block; padding:4px 14px 0 }
+    #title { font-size:1.45rem }
+    .hint { display:none }
+  }
+  @media (max-width:520px) {
+    #editor { --bar-space:112px }
+    header h1 { font-size:1.06rem }
+    header,.actions { gap:7px }
+    #save-state { margin:0; font-size:.8rem }
+    #save,#cancel { min-width:auto; padding:7px 12px }
+  }
+  #editor[data-home] { margin:18px 0 24px }
+  #heading { font-size:1.18rem }
+  #editor:not([data-compact]) :is(#open-editor,.capture-hint),
+  #editor[data-compact] :is(#cancel,.title-line,.tools,.properties-toggle,#preview,#paste-hint,#source label) { display:none }
+  #editor[data-compact] { display:flex; flex-direction:column; gap:10px; padding:16px 20px;
+    background:white; border:1px solid var(--line); border-radius:16px }
+  #editor[data-compact] header { position:static; padding:0; margin:0; background:none; border:0 }
+  #editor[data-compact] fieldset { gap:8px }
+  #editor[data-compact] .panes { display:block }
+  #editor[data-compact] #source { border:none; border-radius:13px }
+  #editor[data-compact] #body { height:90px; padding:12px 16px; border-radius:13px; resize:vertical }
+  .capture-hint { font-size:.82rem }
+  @media(max-width:650px) {
+    #editor[data-compact] { padding:12px }
+    #editor[data-home] .actions { flex-wrap:wrap; gap:6px }
+    #editor[data-compact] .actions { width:100%; margin:0 }
+    #editor[data-compact] .actions button { flex:1; min-width:max-content; padding:8px; font-size:.87rem }
+    #editor[data-compact] #save-state { width:100% }
+  }
+</style>

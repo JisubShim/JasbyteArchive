@@ -1,7 +1,7 @@
 import { byId } from './api';
 import { markdown, type MarkdownOptions } from './markdown';
 
-export function bindPreview(body: HTMLTextAreaElement, pendingImage?: (id: string) => string | undefined, options:MarkdownOptions = {}) {
+export function bindPreview(body: HTMLTextAreaElement, pendingImage?: (id: string) => string | undefined, options:MarkdownOptions = {}, signal?:AbortSignal) {
   const workspace = byId('workspace');
   const source = byId('source');
   const preview = byId('preview');
@@ -35,7 +35,7 @@ export function bindPreview(body: HTMLTextAreaElement, pendingImage?: (id: strin
   }
 
   function defaultView() {
-    show(narrow.matches ? 'write' : 'split');
+    show(narrow.matches || body.form?.hasAttribute('data-compact') ? 'write' : 'split');
   }
   for (const button of buttons) {
     button.onclick = () => {
@@ -43,7 +43,8 @@ export function bindPreview(body: HTMLTextAreaElement, pendingImage?: (id: strin
       if (!source.hidden) body.focus({preventScroll:true});
     };
   }
-  narrow.addEventListener('change', defaultView);
+  narrow.addEventListener('change', defaultView, {signal});
+  signal?.addEventListener('abort',()=>clearTimeout(timer));
   body.addEventListener('scroll', syncScroll);
   body.addEventListener('input', () => {
     clearTimeout(timer);

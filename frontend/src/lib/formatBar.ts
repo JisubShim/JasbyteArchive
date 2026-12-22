@@ -8,7 +8,7 @@ export function insertText(body: HTMLTextAreaElement, text: string) {
   }
 }
 
-export function bindFormatting(form: HTMLFormElement, body: HTMLTextAreaElement) {
+export function bindFormatting(form: HTMLFormElement, body: HTMLTextAreaElement, signal?:AbortSignal) {
   const bar = form.querySelector<HTMLElement>('#formats')!;
   function apply(kind: Format) {
     if (body.readOnly || body.matches(':disabled')) return;
@@ -28,6 +28,7 @@ export function bindFormatting(form: HTMLFormElement, body: HTMLTextAreaElement)
   // Disabling a focused submit button moves focus outside the form while saving.
   document.addEventListener('keydown', event => {
     if (event.isComposing || event.key === 'Process' || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    if (form.hasAttribute('data-home') && event.target instanceof Node && !form.contains(event.target)) return;
     if (!event.shiftKey && event.code === 'KeyS') {
       if (event.target !== document.body && event.target instanceof Node && !form.contains(event.target)) return;
       event.preventDefault();
@@ -35,10 +36,11 @@ export function bindFormatting(form: HTMLFormElement, body: HTMLTextAreaElement)
       return;
     }
     if (event.target !== body) return;
+    if (form.hasAttribute('data-compact')) return;
     const command = keys[(event.shiftKey ? 'Shift+' : '') + event.code];
     if (command) {
       event.preventDefault();
       if (!event.repeat) apply(command);
     }
-  });
+  },{signal});
 }

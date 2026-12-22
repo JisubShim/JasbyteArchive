@@ -1,4 +1,5 @@
 ---
+import NoteEditor from '../components/NoteEditor.astro';
 import Shell from '../layouts/Shell.astro';
 ---
 <Shell section="홈">
@@ -6,6 +7,7 @@ import Shell from '../layouts/Shell.astro';
     <div><p class="eyebrow">내 공간</p><h1>Jasbyte Archive</h1></div>
     <div id="home-actions" class="row"><a class="btn primary" href="/notes/edit/?mode=quick">＋ 빠른 기록</a></div>
   </header>
+  <NoteEditor home />
   <section class="summary panel">
     <div><h2>전체 기록</h2><div id="summary" aria-live="polite"></div></div>
     <svg width="230" viewBox="0 0 240 130" fill="none" stroke="#29675e" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
@@ -24,34 +26,54 @@ import Shell from '../layouts/Shell.astro';
 <script>
   import { api, load, byId, el, reindexLink } from '../lib/api';
   import { cards, type Page } from '../lib/list';
-  load(byId('summary'), async root => {
-    const state = await api<{count?:number; issues:unknown[]; missing_images?:unknown[]}>('/index/status');
-    if (state.count == null) { root.replaceChildren('재색인이 필요합니다. ', reindexLink()); return; }
-    const {total} = await api<Page>('/documents?limit=1');
-    root.replaceChildren(el('strong', total.toLocaleString() + '개'));
-    if (state.missing_images?.length) root.append(el('p','누락된 PNG ' + state.missing_images.length + '개', 'error'), reindexLink());
-    if (state.issues.length) root.append(el('p','색인에서 제외된 파일 ' + state.issues.length + '개', 'error'), reindexLink());
-    else if (!state.count) root.append(el('p','첫 문서를 작성해 보세요.'));
-  });
-  let recentIds = new Set<string>();
-  let inbox:Page | undefined;
-  function showInbox() {
-    if (!inbox) return;
-    const others = inbox.items.filter(item=>!recentIds.has(item.id));
-    byId('organize').textContent = inbox.total ? inbox.total.toLocaleString() + '개 정리하기 →' : '전체 보기 →';
-    cards(byId('inbox'),others.slice(0,5),inbox.total
-      ? '미정리 문서가 모두 최근 수정 목록에 있습니다.' : '정리할 문서가 없습니다.');
+  import { editor } from '../lib/editor';
+
+  // Each request group owns its nodes. Late responses can only update detached cards.
+  function fresh(id:string) {
+    const previous = byId(id);
+    const next = previous.cloneNode(false) as HTMLElement;
+    previous.replaceWith(next);
+    return next;
   }
-  load(byId('recent'), async root => {
-    const {items} = await api<Page>('/documents?limit=5&sort=updated_at');
-    recentIds = new Set(items.map(item=>item.id));
-    cards(root,items,'최근 수정한 문서가 없습니다.');
-    showInbox();
-  });
-  load(byId('inbox'), async () => {
-    inbox = await api<Page>('/documents?limit=10&sort=updated_at&status=inbox');
-    showInbox();
-  });
+  function refresh() {
+    const summary = fresh('summary');
+    const inboxRoot = fresh('inbox');
+    byId('active-count').textContent = '—';
+    byId('organize').textContent = '전체 보기 →';
+    load(summary, async root => {
+      const state = await api<{count?:number; issues:unknown[]; missing_images?:unknown[]}>('/index/status');
+      if (state.count == null) { root.replaceChildren('재색인이 필요합니다. ', reindexLink()); return; }
+      const {total} = await api<Page>('/documents?limit=1');
+      if (!root.isConnected) return;
+      byId('active-count').textContent = total.toLocaleString();
+      root.replaceChildren(el('strong', total.toLocaleString() + '개'));
+      if (state.missing_images?.length) root.append(el('p','누락된 PNG ' + state.missing_images.length + '개', 'error'), reindexLink());
+      if (state.issues.length) root.append(el('p','색인에서 제외된 파일 ' + state.issues.length + '개', 'error'), reindexLink());
+      else if (!state.count) root.append(el('p','첫 문서를 작성해 보세요.'));
+    });
+    let recentIds = new Set<string>();
+    let inbox:Page | undefined;
+    function showInbox() {
+      if (!inbox || !inboxRoot.isConnected) return;
+      const others = inbox.items.filter(item=>!recentIds.has(item.id));
+      byId('organize').textContent = inbox.total ? inbox.total.toLocaleString() + '개 정리하기 →' : '전체 보기 →';
+      cards(inboxRoot,others.slice(0,5),inbox.total
+        ? '미정리 문서가 모두 최근 수정 목록에 있습니다.' : '정리할 문서가 없습니다.');
+    }
+    load(fresh('recent'), async root => {
+      const {items} = await api<Page>('/documents?limit=5&sort=updated_at');
+      recentIds = new Set(items.map(item=>item.id));
+      cards(root,items,'최근 수정한 문서가 없습니다.');
+      showInbox();
+    });
+    load(inboxRoot, async () => {
+      inbox = await api<Page>('/documents?limit=10&sort=updated_at&status=inbox');
+      showInbox();
+    });
+  }
+  refresh();
+  editor(refresh);
+  window.addEventListener('pageshow',event=>{ if (event.persisted) refresh(); });
 </script>
 <style>
   .summary { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:28px 36px; background:#e5f2ed; border-color:#cfe4dc }

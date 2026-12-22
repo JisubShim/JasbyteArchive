@@ -54,7 +54,7 @@ function position(body:HTMLTextAreaElement, box:HTMLElement) {
   box.style.top = Math.max(top,Math.min(bottom-box.offsetHeight,flip ? y-box.offsetHeight-6 : below))+'px';
 }
 
-export function bindWikiPicker(body:HTMLTextAreaElement, current:string|null) {
+export function bindWikiPicker(body:HTMLTextAreaElement, current:string|null, signal?:AbortSignal) {
   const box = el('div','','wiki-picker');
   const message = el('div','','wiki-hint');
   message.setAttribute('role','status');
@@ -170,7 +170,7 @@ export function bindWikiPicker(body:HTMLTextAreaElement, current:string|null) {
   body.addEventListener('compositionstart',()=>{ composing = true; clear(); box.hidden = true; });
   body.addEventListener('compositionend',()=>{ composing = false; if (start>=0) update(); });
   body.addEventListener('input',event=>{
-    if (composing || !(event instanceof InputEvent) || event.isComposing) return;
+    if (body.form?.hasAttribute('data-compact') || composing || !(event instanceof InputEvent) || event.isComposing) return;
     if (!['insertText','insertCompositionText','deleteContentBackward','deleteContentForward'].includes(event.inputType))
       return close();
     const offset = body.selectionStart-2;
@@ -197,7 +197,8 @@ export function bindWikiPicker(body:HTMLTextAreaElement, current:string|null) {
   body.addEventListener('selectionchange',()=>{ if (start>=0 && !composing && !valid()) close(); });
   function realign() { if (!box.hidden) position(body,box); }
   body.addEventListener('scroll',realign);
-  window.addEventListener('scroll',realign);
-  window.visualViewport?.addEventListener('resize',realign);
+  window.addEventListener('scroll',realign,{signal});
+  window.visualViewport?.addEventListener('resize',realign,{signal});
+  signal?.addEventListener('abort',()=>{ close(); box.remove(); });
   return close;
 }

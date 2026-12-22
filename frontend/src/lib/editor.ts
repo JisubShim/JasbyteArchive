@@ -9,7 +9,9 @@ import { bindTags } from './tags';
 import { bindWikiPicker } from './wikiPicker';
 import { bindPreview } from './preview';
 
-export function editor() {
+export function editor(onHomeSave?:()=>void) {
+  const lifetime = new AbortController();
+  const {signal} = lifetime;
   const form = byId<HTMLFormElement>('editor');
   const fields = byId<HTMLFieldSetElement>('fields');
   const title = byId<HTMLInputElement>('title');
@@ -20,24 +22,26 @@ export function editor() {
   const state = byId('save-state');
   const cancel = byId<HTMLAnchorElement>('cancel');
 
-  bindFormatting(form, body);
+  const pristine = onHomeSave ? form.cloneNode(true) as HTMLFormElement : null;
+  bindFormatting(form, body, signal);
   window.addEventListener('beforeunload', event => {
     if (form.dataset.dirty || cancel.inert) event.preventDefault();
-  });
-  const params = new URLSearchParams(location.search);
+  },{signal});
+  const params = new URLSearchParams(onHomeSave ? '' : location.search);
   const id = params.get('id');
   let attempt = id ? undefined : crypto.randomUUID();
-  const quick = !id && params.get('mode') === 'quick';
+  const quick = !!onHomeSave || (!id && params.get('mode') === 'quick');
   const archiving = params.get('mode') === 'archive';
   const heading = byId('heading');
   const props = byId('properties');
   const expand = byId('expand');
   const images = bindClipboardImages(body, preparing => {
+    if (preparing && form.hasAttribute('data-compact')) openEditor();
     cancel.inert = preparing;
     refreshState();
-  });
-  const preview = bindPreview(body, images.preview);
-  const dismissPicker = bindWikiPicker(body, id);
+  }, undefined, signal);
+  const preview = bindPreview(body, images.preview, {}, signal);
+  const dismissPicker = bindWikiPicker(body, id, signal);
   const category = byId<HTMLSelectElement>('category');
   const type = byId<HTMLSelectElement>('type');
   const status = byId<HTMLSelectElement>('status');
@@ -49,6 +53,42 @@ export function editor() {
   let original: { title:string; body:string; properties:string };
   let connections: () => string[];
   let current: Awaited<ReturnType<typeof detail>> | undefined;
+
+  function openEditor() {
+    if (fields.disabled) return;
+    delete form.dataset.compact;
+    save.textContent = '저장';
+    preview.defaultView();
+    body.focus();
+  }
+
+  function restart(result?:Note) {
+    if (!pristine || !onHomeSave) return;
+    lifetime.abort();
+    form.replaceWith(pristine);
+    editor(onHomeSave);
+    if (result) {
+      const notice = byId('message');
+      notice.replaceChildren('저장했어요 · ',noteLink(result.id,'기록 열기'));
+      if (result.index_state==='dirty') notice.append(' · 검색하려면 재색인이 필요합니다. ',reindexLink());
+      onHomeSave();
+    }
+    byId('body').focus();
+  }
+
+  if (onHomeSave) {
+    const open = byId<HTMLButtonElement>('open-editor');
+    open.onclick = openEditor;
+    document.querySelector<HTMLAnchorElement>('#home-actions a')!.onclick = event=>{
+      if (!form.dataset.dirty && !cancel.inert && form.hasAttribute('data-compact')) return;
+      event.preventDefault();
+      if (!cancel.inert) openEditor();
+    };
+    cancel.onclick = event=>{
+      event.preventDefault();
+      if (!cancel.inert && (!form.dataset.dirty || confirm('입력한 내용을 버릴까요?'))) restart();
+    };
+  }
 
   function properties() {
     return {
@@ -77,6 +117,7 @@ export function editor() {
   function setSaving(saving:boolean) {
     fields.disabled = saving;
     save.disabled = saving;
+    if (onHomeSave) byId<HTMLButtonElement>('open-editor').disabled = saving;
     cancel.inert = saving;
     form.setAttribute('aria-busy', String(saving));
   }
@@ -154,7 +195,7 @@ export function editor() {
     original = { title:title.value.trim(), body:body.value, properties:JSON.stringify(initial) };
     setSaving(false);
     refreshState();
-    (quick ? body : archiving ? status : title).focus();
+    if (!onHomeSave) (quick ? body : archiving ? status : title).focus();
   }
   start();
 
@@ -223,6 +264,10 @@ export function editor() {
       state.textContent = '저장됨';
       form.setAttribute('aria-busy', 'false');
       cancel.inert = false;
+      if (onHomeSave) {
+        restart(result);
+        return;
+      }
       if (result.index_state === 'dirty') {
         message.replaceChildren(el('p','저장되었습니다. 검색하려면 재색인이 필요합니다.'),
           noteLink(result.id, '저장한 문서 열기'), reindexLink());

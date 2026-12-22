@@ -25,7 +25,7 @@ async function toPng(file: File) {
 }
 
 export function bindClipboardImages(body: HTMLTextAreaElement, onPreparing: (active:boolean) => void,
-  attach?: (id:string, png:Blob) => void) {
+  attach?: (id:string, png:Blob) => void, signal?:AbortSignal) {
   const status = byId('image-status');
   let saveRequested = false;
   // Keep removed images available for undo until this editor is closed.
@@ -77,9 +77,14 @@ export function bindClipboardImages(body: HTMLTextAreaElement, onPreparing: (act
     }
   });
 
+  function release() {
+    for (const image of pending.values()) URL.revokeObjectURL(image.url);
+    pending.clear();
+  }
+  signal?.addEventListener('abort',release);
   window.addEventListener('pagehide', event => {
-    if (!event.persisted) for (const image of pending.values()) URL.revokeObjectURL(image.url);
-  });
+    if (!event.persisted) release();
+  },{signal});
 
   return {
     deferSave() {
