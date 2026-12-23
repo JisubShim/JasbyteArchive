@@ -28,6 +28,9 @@ internal sealed partial class ArchiveEndpoints
         group.MapGet("/", handler);
         group.MapPost("/", handler);
         group.MapPost("/{id:guid}/attach", handler);
+        Func<HttpContext, Guid, Guid, Task<IResult>> document = HarnessDocumentAsync;
+        group.MapPost("/{id:guid}/documents/{key:guid}", document);
+        group.MapPut("/{id:guid}/documents/{key:guid}", document);
         group.MapPost("/{id:guid}/convention/{candidate}/{source}/{documentation}", handler);
         group.MapPost("/{id:guid}/history/{operation}/{ticket}", handler);
         group.MapPost("/{id:guid}/history/compare/{ticket}/{from:long}/{to:long}", handler);
@@ -172,7 +175,7 @@ internal sealed partial class ArchiveEndpoints
                     if (index < 0) throw missing;
                     if (configure) list[index] = current with { Choice = choice };
                     if (operation != null) return Results.Json(history, Json);
-                    return Results.Json(report, Json);
+                    return Results.Json(report with { Documents = HarnessFile.List(current.Id, report) }, Json);
                 }
             }
             finally { scans.Release(); }

@@ -19,7 +19,7 @@ internal sealed record HarnessBudget(int Files, int FileLimit, int Probes, int P
 internal sealed record HarnessReport(List<HarnessNode> Nodes, List<HarnessEdge> Edges, bool Partial,
     int Unprocessed, string[] Reasons, ConventionReport Convention, HarnessBudget Budget, HarnessComparison? Comparison,
     HistoryState? Archive = null, string? ConnectionTicket = null, Dictionary<int, HarnessCaption>? Captions = null,
-    HarnessWorkflow? Workflow = null);
+    HarnessWorkflow? Workflow = null, HarnessFile[]? Documents = null);
 
 internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken cancellation)
 {

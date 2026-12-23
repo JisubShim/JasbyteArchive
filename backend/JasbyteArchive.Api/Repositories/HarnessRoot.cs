@@ -5,7 +5,7 @@ using Microsoft.Win32.SafeHandles;
 namespace JasbyteArchive.Api.Repositories;
 
 // Only the desktop picker supplies root names. Reference text never goes directly to a file API.
-internal sealed record HarnessRoot(string PathName, (uint Volume, ulong File) Identity)
+internal sealed partial record HarnessRoot(string PathName, (uint Volume, ulong File) Identity)
 {
     internal static HarnessRoot Select(string selected, string data)
     {
