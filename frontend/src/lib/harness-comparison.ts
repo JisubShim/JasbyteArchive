@@ -1,6 +1,8 @@
 import { button, el } from './api';
 import { fields, nameOf, statusNames, types } from './harness-layout';
 import type { Report } from './harness';
+import { inspectReferences, candidateLocation } from './harness-references';
+import { reviewReason } from './harness-metrics';
 
 const labels = { matched:'양쪽 일치', declared:'선언만', discovered:'발견만', pending:'판단 보류' };
 type Difference = { declaration?:number; discovery?:number; state:keyof typeof labels; reason?:string };
@@ -42,8 +44,10 @@ export function comparisonView(root:HTMLElement, names:string[], report:Report,
       heading:edge ? edge.reason+(edge.line ? ' · '+edge.line+'행' : ' · 폴더 탐색') : '자동 분석 · 파일 경로',
       path:edge ? discovered(edge.from)+' → '+discovered(edge.to) : discovered(a),
     };
-    const text = [left?.heading,left?.path,right?.heading,right?.path,row.reason].join(' ').toLowerCase();
-    return {row,left,right,text};
+    const reason = reviewReason(report,edge,row.reason);
+    const candidates = edge?.candidates?.map(c=>c.basis+' '+candidateLocation(names,c)).join(' ');
+    const text = [left?.heading,left?.path,right?.heading,right?.path,row.reason,reason,candidates].join(' ').toLowerCase();
+    return {row,left,right,text,reason,edge};
   }
 
   const header = el('div','','row between');
@@ -57,6 +61,9 @@ export function comparisonView(root:HTMLElement, names:string[], report:Report,
   summary.setAttribute('role','status');
   const list = el('div','','hc-list');
   const controls = el('div','','row between');
+  const reasons = el('select');
+  reasons.setAttribute('aria-label','보류 사유');
+  reasons.onchange = reset;
   const nav = el('div','','row');
   function step(delta:number) {
     page += delta;
@@ -67,13 +74,14 @@ export function comparisonView(root:HTMLElement, names:string[], report:Report,
   const prev = button('이전 페이지',()=>step(-1));
   const next = button('다음 페이지',()=>step(1));
   nav.append(prev,next);
-  controls.append(summary,nav);
+  controls.append(summary,reasons,nav);
   header.append(modes,input);
   let rows = data[mode].map(details);
   for (const key of ['relations','files'] as const) {
     const tab = button((key === 'relations' ? '연결' : '파일')+' '+data[key].length,()=>{
       mode = key;
       filter = 'all';
+      reasons.value = '';
       rows = data[key].map(details);
       reset();
     });
@@ -82,7 +90,7 @@ export function comparisonView(root:HTMLElement, names:string[], report:Report,
   }
   const states = {all:'전체',...labels};
   for (const key of Object.keys(states) as (keyof typeof states)[]) {
-    const tab = button('',()=>{filter = key; reset();});
+    const tab = button('',()=>{filter = key; reasons.value = ''; reset();});
     tab.dataset.filter = key;
     filters.append(tab);
   }
@@ -101,7 +109,19 @@ export function comparisonView(root:HTMLElement, names:string[], report:Report,
       tab.setAttribute('aria-pressed',String(filter === key));
       tab.replaceChildren(el('span',states[key]),el('strong',String(count)));
     }
-    const results = filter === 'all' ? hits : hits.filter(r=>r.row.state === filter);
+    let results = filter === 'all' ? hits : hits.filter(r=>r.row.state === filter);
+    reasons.hidden = filter !== 'pending';
+    if (!reasons.hidden) {
+      const previous = reasons.value;
+      const counts = new Map<string,number>();
+      for (const {reason} of results)
+        if (reason) counts.set(reason,(counts.get(reason) ?? 0)+1);
+      if (previous && !counts.has(previous)) counts.set(previous,0);
+      reasons.replaceChildren(new Option('모든 보류 사유 · '+results.length,''));
+      for (const [reason,count] of counts)
+        reasons.add(new Option(reason+' · '+count,reason,false,reason===previous));
+      if (reasons.value) results = results.filter(r=>r.reason === reasons.value);
+    }
     const start = page*size;
     prev.disabled = page === 0;
     next.disabled = start+size >= results.length;
@@ -109,12 +129,12 @@ export function comparisonView(root:HTMLElement, names:string[], report:Report,
     summary.textContent = results.length ? (start+1)+'–'+Math.min(start+size,results.length)+' / '+results.length+'개' : '결과 0개';
     list.replaceChildren();
     if (!results.length) list.append(el('p','조건에 맞는 결과가 없어요. 검색이나 판정을 바꿔 보세요.','muted'));
-    for (const {row,left,right} of results.slice(start,start+size)) {
+    for (const {row,left,right,reason,edge} of results.slice(start,start+size)) {
       const entry = el('div','','hc-entry');
       entry.dataset.result = row.state;
       const badge = el('div');
       badge.append(el('strong',labels[row.state]));
-      if (row.reason) badge.append(el('small',row.reason));
+      if (reason) badge.append(el('small',reason));
       entry.append(badge);
       function evidence(side:typeof left, label:string, open:(id:number)=>void) {
         if (!side) return el('small',label+(row.state === 'pending' ? ' 대응 미확인' : ' 근거 없음'),'muted');
@@ -123,6 +143,8 @@ export function comparisonView(root:HTMLElement, names:string[], report:Report,
         return target;
       }
       entry.append(evidence(left,'선언',openDeclaration),evidence(right,'발견',openDiscovery));
+      const inspection = edge && inspectReferences(report,names,edge);
+      if (inspection) entry.append(inspection);
       list.append(entry);
     }
     list.scrollTop = 0;

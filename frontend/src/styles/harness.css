@@ -16,6 +16,17 @@
 .hc-entry[data-result=discovered] > div { color:#355f8a }
 .hc-entry button { height:100%; justify-content:start; white-space:normal }
 .hc-entry button strong { font-size:.8rem }
+.hc select { max-width:100%; min-width:0; font-size:.84rem }
+.hr-branch { min-width:0 }
+.hr-branch > button { width:100% }
+.hr-inspect { grid-column:1/-1; font-size:.82rem; background:#f5f8f7; border-radius:8px; overflow-wrap:anywhere; min-width:0 }
+.hr-inspect summary { padding:8px 12px; color:var(--teal); font-weight:600; cursor:pointer }
+.hr-inspect > p { padding:0 12px }
+.hr-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr)); gap:6px; padding:10px }
+.hr-options button { white-space:normal; width:100%; padding:8px; font-size:.82rem }
+.hr-options button[aria-pressed=true] { border-color:var(--teal); background:var(--tint); box-shadow:inset 3px 0 var(--teal) }
+.hr-preview:not(:empty) { padding:8px 12px; background:white; border:1px solid var(--line); border-radius:8px }
+.hr-preview code { color:var(--teal); user-select:all; white-space:normal }
 @container (max-width:640px) {
   .hc { padding:10px }
   .hc-entry { grid-template-columns:minmax(0,1fr); gap:6px }

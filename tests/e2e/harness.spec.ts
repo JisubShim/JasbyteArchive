@@ -1,5 +1,65 @@
 import { test, expect } from '../fixture';
 
+test('reviews candidates per source without rebinding roots or changing the verdict', async ({page})=>{
+  let reads = 0;
+  const nodes = [
+    {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+    {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+    {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:'found'},
+    {id:3,root:0,path:'guide.md',kind:'scope',status:'ambiguous'},
+    {id:4,root:0,path:'example.md',kind:'scope',status:'review'},
+  ];
+  const edges = [{from:0,to:2,reason:'지침',line:0},
+    {from:2,to:3,reason:'경로 표기',line:7,candidates:[
+      {root:0,path:'guide.md',present:true,basis:'문서 기준'},
+      {root:1,path:'guide.md',present:true,basis:'다른 루트'}]},
+    {from:2,to:4,reason:'경로 표기',line:8,candidates:[
+      {root:1,path:'example.md',present:false,basis:'다른 루트'}]}];
+  const convention = {status:'valid',candidates:[0],selected:0,
+    roots:[{alias:'src',role:'source',root:0},{alias:'notes',role:'documentation',root:1}],
+    items:[{index:0,kind:'rule',path:'guide.md',root:1,id:'docs',alias:'notes',line:16,status:'present'}],links:[]};
+  const comparison = {files:[],relations:[1,2].map(discovery=>({state:'pending',reason:'참조 불명확',discovery}))};
+  await page.route('**/api/v1/harness',route=>route.fulfill({json:[{id:'demo',names:['Demo','Manual']}]}));
+  await page.route('**/api/v1/harness/demo**',route=>{
+    reads++;
+    return route.fulfill({json:{nodes,edges,convention,comparison,partial:false,reasons:[],unprocessed:0}});
+  });
+  await page.goto('/harness/');
+  await page.getByRole('button',{name:'구조 비교'}).click();
+  const panel = page.getByRole('region',{name:'하네스 구조 비교'});
+  const pending = panel.getByRole('button',{name:/판단 보류/});
+  await pending.press('Enter');
+  const reasons = panel.getByRole('combobox',{name:'보류 사유'});
+  await expect(reasons).toContainText('동명 후보 · 1');
+  await reasons.selectOption('후보 없음');
+  await panel.locator('summary').press('Enter');
+  await expect(panel).toContainText('Manual / example.md');
+  await expect(panel.locator('.hr-options button')).toHaveCount(0);
+  await reasons.selectOption('동명 후보');
+  await panel.getByRole('searchbox').fill('example.md');
+  await expect(reasons).toHaveValue('동명 후보');
+  await expect(panel.locator('.hc-entry')).toHaveCount(0);
+  await panel.getByRole('searchbox').fill('Manual');
+  await expect(panel).toContainText('7행');
+  await panel.locator('summary').press('Enter');
+  const options = panel.locator('.hr-options button');
+  await options.first().press('Enter');
+  await expect(panel.locator('.hr-preview')).toContainText('src:guide.md');
+  await options.last().press('Enter');
+  await expect(options.last()).toHaveAttribute('aria-pressed','true');
+  await expect(panel.locator('.hr-preview')).toContainText('harness.yaml 16행');
+  await expect(panel.locator('.hr-preview')).toContainText('notes:guide.md');
+  await expect(pending).toContainText('2');
+  await page.setViewportSize({width:360,height:760});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await panel.getByRole('button',{name:/발견.*7행/}).press('Enter');
+  const map = page.getByRole('region',{name:'선택한 항목의 연결도'});
+  await map.getByText('동명 후보 2개 대조').click();
+  await map.getByRole('button',{name:/다른 루트.*Manual/}).click();
+  await expect(map).toContainText('notes:guide.md');
+  expect(reads).toBe(1);
+});
+
 test('dashboard switches windows, opens the indicated pair and clears stale diagnostics', async ({page})=>{
   const day = 86400000, now = Date.now();
   const times = [now-12*day,now-3*day,now-day];

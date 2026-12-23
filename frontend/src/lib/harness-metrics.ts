@@ -1,6 +1,15 @@
 import type { Report } from './harness';
 import { fields, nameOf, statusNames } from './harness-layout';
 
+export function reviewReason(report:Report, edge?:Report['edges'][number], fallback?:string) {
+  if (edge && fallback==='참조 불명확') {
+    const target = report.nodes[edge.to];
+    if (target.status==='ambiguous') return '동명 후보';
+    if (target.status==='review') return '후보 없음';
+  }
+  return fallback;
+}
+
 export type Totals = {
   missing:number;
   alignment?:{pending:number; declared:number; discovered:number; covered:number; specs:number};
@@ -77,10 +86,15 @@ export function evidence(report:Report, names:string[], metric:Metric) {
         const link = links[d];
         target = group==='files' ? entry(d) : entry(link.from)+' → '+entry(link.to)+' · '+fields[link.field];
       } else if (a!=null) {
-        const edge = report.edges[a];
-        target = group==='files' ? node(a) : node(edge.from)+' → '+node(edge.to)+' · '+edge.reason;
+        if (group==='files') target = node(a);
+        else {
+          const edge = report.edges[a], ref = report.nodes[edge.to];
+          target = node(edge.from)+' → '+(ref.kind==='scope' ? ref.path : node(edge.to))+
+            ' · '+edge.reason+(edge.line ? ' · '+edge.line+'행' : '');
+        }
       }
-      rows.push((group==='files'?'파일':'연결')+' · '+target+(row.reason?' · '+row.reason:''));
+      const reason = reviewReason(report,group==='relations' && a!=null ? report.edges[a] : undefined,row.reason);
+      rows.push((group==='files'?'파일':'연결')+' · '+target+(reason?' · '+reason:''));
     }
   }
   return rows;

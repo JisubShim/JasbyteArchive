@@ -9,7 +9,7 @@ const nodeKinds:Record<string,string> = {
 const automatic:Record<string,string> = {
   entry:'도구',found:'발견',empty:'빈 파일',unverified:'실행 미확인',missing:'누락',
   blocked:'접근 차단',unknown:'확인 불가',outside:'범위 밖',limit:'한도 초과',
-  ambiguous:'후보 여러 개',review:'경로 불명확',
+  ambiguous:'후보 여러 개',review:'경로 불명확',unbound:'폴더 미연결',
 };
 type Fact = {
   source:'선언'|'자동'; kind:string; label:string; line:number; status:string;

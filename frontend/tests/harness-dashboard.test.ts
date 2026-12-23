@@ -16,6 +16,20 @@ function sample():Report {
 }
 
 describe('diagnostics',()=>{
+  it('reports the source line and avoids assigning a root to a shared notice',()=>{
+    const report = sample();
+    const target = report.nodes[4];
+    target.kind = 'scope';
+    target.status = 'ambiguous';
+    report.comparison!.files = [];
+    report.comparison!.relations = [{state:'pending',discovery:2,reason:'참조 불명확'}];
+    expect(evidence(report,['Demo'],'pending')).toEqual([
+      '연결 · 1 · Demo/AGENTS.md → shared.md · 문서 링크 · 1행 · 동명 후보',
+    ]);
+    target.status = 'review';
+    expect(evidence(report,['Demo'],'pending')[0]).toContain('후보 없음');
+  });
+
   it('counts each reachable file once per tool and deduplicates missing paths',()=>{
     const report = sample();
     expect(tools(report)).toMatchObject([{declared:false,files:2,missing:1},{declared:true,files:3,missing:1}]);

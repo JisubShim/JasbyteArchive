@@ -7,12 +7,13 @@ import { archivePanel, syncArchive, type ArchiveState } from './harness-archive'
 import { dashboard } from './harness-dashboard';
 import { connections, type Project } from './project-connections';
 import { graph } from './harness-graph';
+import { inspectReferences, type Candidate } from './harness-references';
 
 type Item = {
   id: number; root: number; path: string; kind: string; status: string;
   incomplete: boolean; skill_location?: string;
 };
-type Edge = { from: number; to: number; reason: string; line: number };
+type Edge = { from: number; to: number; reason: string; line: number; candidates?:Candidate[] };
 export type Report = {
   nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[];
   convention?: Convention; comparison?:Comparison;
@@ -27,7 +28,7 @@ const kinds: Record<string, string> = {
 const states: Record<string, string> = {
   entry:'프로젝트 기준', found:'발견', missing:'참조 누락', empty:'빈 파일',
   limit:'한도 초과', unknown:'읽기 미확인', blocked:'접근 차단', outside:'범위 밖', unverified:'실행 미확인',
-  ambiguous:'확인 필요 · 후보 여러 개', review:'확인 필요 · 경로 불명확',
+  ambiguous:'확인 필요 · 후보 여러 개', review:'확인 필요 · 경로 불명확', unbound:'폴더 미연결',
 };
 
 function stateOf(item: Item) {
@@ -147,7 +148,12 @@ function explore(root: HTMLElement, project: Project, data: Report) {
           el('small', edge.reason + (edge.line ? ' · ' + edge.line + '행' : '')),
           el('small', stateOf(target)));
         if (target.root >= 0) card.append(el('small', relative(target)));
-        cards.append(card);
+        const inspection = inspectReferences(data,project.names,edge);
+        if (inspection) {
+          const group = el('div','','hr-branch');
+          group.append(card,inspection);
+          cards.append(group);
+        } else cards.append(card);
       }
       group.append(cards);
       map.append(group);
