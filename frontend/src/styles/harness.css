@@ -1,0 +1,36 @@
+.harness { container-type:inline-size }
+.harness #project-message,.h-scope { color:var(--muted); font-size:.9rem }
+.h-scope summary { cursor:pointer; color:var(--teal); font-weight:600 }
+.h-scope p { margin-top:6px }
+.h-intro { display:grid; gap:8px; background:linear-gradient(115deg,#edf8f4,#fff) }
+.h-tabs { background:#eef4f2; padding:4px; border-radius:10px; gap:2px }
+.h-tabs button { padding:6px 10px; border:0; background:transparent; font-size:.87rem }
+.h-tabs [aria-pressed=true] { background:white; color:var(--teal); box-shadow:0 1px 4px #12382d24 }
+.h-main { display:grid; grid-template-columns:minmax(210px,31%) minmax(0,1fr); align-items:start; gap:16px }
+.h-directory,.h-map { min-width:0; border:1px solid var(--line); border-radius:14px; background:white; padding:12px }
+.h-directory input { width:100%; margin-bottom:10px }
+.h-list { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; max-height:58vh; overflow:auto; padding:4px }
+.h-item { flex-direction:column; align-items:flex-start; text-align:left; gap:2px; padding:10px 12px; line-height:1.45; min-width:0 }
+.h-item > * { max-width:100%; overflow-wrap:anywhere; font-weight:400 }
+.h-item strong { font-weight:650 }
+.h-item small { font-size:.78rem }
+.h-list button { border-color:transparent }
+.h-list [aria-pressed=true] { background:var(--tint); border-color:#8ab7a9; box-shadow:inset 3px 0 var(--teal) }
+.h-trail { gap:7px; font-size:.88rem; color:var(--muted) }
+.h-trail:empty { display:none }
+.h-trail button { color:var(--teal); background:var(--tint); border:0; padding:4px 9px; font-size:inherit }
+.h-trail strong { color:var(--ink); max-width:100% }
+.h-map { padding:clamp(12px,2.5cqw,32px); background:radial-gradient(#dbe8e4 .8px,transparent 1px) 0 0/15px 15px,#f5f9f8 }
+.h-map h3 { color:var(--muted); font-size:.85rem; margin:0 0 9px }
+.h-branches { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,176px),1fr)); max-height:36vh; overflow:auto; padding:4px }
+.h-branches button { justify-content:start; border-color:#b4d1c9 }
+.h-before::after,.h-after::before { content:"↓"; display:block; width:fit-content; margin:0 auto; font:24px/1.5 system-ui; color:var(--teal) }
+.h-focus { border:1px solid var(--teal); border-left-width:5px; border-radius:10px; background:#e0f5ed; padding:16px }
+.h-focus code,.h-focus p { display:block; margin-top:6px; font-size:.88rem }
+.h-alert,.harness [data-state=missing],.harness [data-state=blocked] { color:#814413; background:#fff5e3; border-color:#dcaa69 }
+.h-alert { padding:8px 14px; border-radius:8px }
+@container (max-width:640px) {
+  .h-main { grid-template-columns:minmax(0,1fr) }
+  .h-list { max-height:196px }
+  .harness #project-controls button { padding:7px 9px; font-size:.82rem }
+}

@@ -1,0 +1,34 @@
+---
+import Shell from '../layouts/Shell.astro';
+import '../styles/harness.css';
+---
+<Shell section="프로젝트 하네스">
+  <header class="row between">
+    <div>
+      <h1>프로젝트 하네스</h1>
+      <p class="muted">Codex와 Claude Code의 지침부터 검증 경로까지</p>
+    </div>
+    <button id="pick-project" class="primary" disabled>＋ 프로젝트 연결</button>
+  </header>
+  <section class="harness stack" aria-label="프로젝트 분석">
+    <details class="h-scope">
+      <summary>읽기 전용 · 현재 브라우저 세션에서만 연결</summary>
+      <p>직접 선택한 로컬 폴더의 루트 지침, 스킬, Claude 규칙과 참조된 문서를 읽습니다. 검사 스크립트는 존재만 확인합니다. 개인 설정과 대화 기록은 수집하지 않습니다.</p>
+      <p>실행기 종료 시 연결을 잊습니다. 별도 문서 폴더는 ‘자료 폴더 추가’로 허용하세요. 연결 해제는 두 폴더의 접근 권한만 제거합니다.</p>
+    </details>
+    <div class="row between" id="project-controls" hidden>
+      <select id="project" aria-label="연결된 프로젝트"></select>
+      <div class="row">
+        <button id="refresh-project">다시 읽기</button>
+        <button id="attach-project">자료 폴더 추가</button>
+        <button id="remove-project">연결 해제</button>
+      </div>
+    </div>
+    <div id="project-message" role="status"></div>
+    <div id="project-report" class="stack"></div>
+  </section>
+</Shell>
+<script>
+  import { startHarness } from '../lib/harness';
+  startHarness();
+</script>

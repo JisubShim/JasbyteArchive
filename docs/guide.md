@@ -10,6 +10,16 @@
 
 이 실행 파일은 Windows x64용이며 .NET 10 Desktop 및 ASP.NET Core 런타임과 클론의 `backend/JasbyteArchive.slnx`, `frontend/dist`를 사용합니다. 파일은 `backend` 안에 두세요. 바탕화면에서 사용하려면 바로 가기를 만들 수 있습니다. 실행 파일은 Git에서 제외하므로 새 클론에서는 아래 준비와 실행 파일 생성이 한 번 필요합니다.
 
+## 프로젝트 하네스
+
+1. Windows 실행기에서 **프로젝트 하네스 → 프로젝트 연결**을 누르고 신뢰하는 로컬 프로젝트 루트 폴더를 고르세요. 별도 문서 폴더가 있으면 **자료 폴더 추가**로 직접 허용합니다. CLI와 개발 서버는 폴더 선택을 지원하지 않습니다.
+2. 프로젝트와 도구를 선택하세요. 항목에서 파일 경로, 종류, 상태를 검색하고 위아래 연결 카드를 선택하면 참조한 문서와 줄 번호를 확인할 수 있습니다. 누락은 실제 경로가 없는 경우입니다. 범위 밖·접근 차단·미확인은 누락과 구별합니다.
+3. 변경 후 **다시 읽기**를 누르세요. **연결 해제**는 추가 폴더를 포함한 프로젝트 등록만 지웁니다. 세션이 바뀌거나 실행기를 종료하면 다시 선택해야 합니다. 다른 탭에 이미 표시된 결과는 그 탭을 새로 고쳐 지우세요.
+
+선택한 각 폴더에서 Codex의 `AGENTS.override.md`, `AGENTS.md`, `.agents/skills/*/SKILL.md`와 Claude Code의 `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules`, `.claude/skills/*/SKILL.md`를 찾습니다. Markdown 링크, 인라인 코드의 단일 경로, 지침·규칙의 @문서 표기를 따라갑니다. 루트와 docs, specs, rules, skills, scripts, tests, tools, plans, verification 및 위 설정 위치의 UTF-8 Markdown과 검사 경로(ps1, sh, cmd, bat, py, js, mjs)가 대상입니다. 민감한 이름이 있는 폴더는 연결하지 마세요. 선택한 폴더 이름과 상대 경로가 화면에 표시됩니다.
+
+파일 존재만으로 도구의 실제 적용이나 검사 통과를 판정하지 않습니다. 파일 편집, 검사 실행, AI 호출과 외부 전송은 하지 않습니다. [읽기 범위와 한도](adr/022-project-harness.md)를 참고하세요.
+
 ## 준비
 
 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)와 [Node.js 26 및 npm 11](https://nodejs.org/en/download)이 필요합니다. Windows x64에서 PowerShell 7.7.0, Git 2.55.0, .NET SDK 10.0.404, Node.js 26.13.1과 npm 11.20.0으로 확인했습니다. 모든 명령은 클론 루트에서 실행하세요. [global.json](../global.json)이 설치된 안정판 .NET 10 SDK를 선택합니다.

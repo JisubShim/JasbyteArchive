@@ -1,0 +1,261 @@
+import { api, button, byId, el, failure, RequestError } from './api';
+
+type Project = { id: string; names: string[] };
+type Item = { id: number; root: number; path: string; kind: string; status: string };
+type Edge = { from: number; to: number; reason: string; line: number };
+type Report = { nodes: Item[]; edges: Edge[]; partial: boolean };
+const kinds: Record<string, string> = {
+  tool:'AI 도구', instruction:'지침', skill:'스킬', rule:'규칙', spec:'명세',
+  check:'스크립트', document:'문서', scope:'읽기 범위',
+};
+const states: Record<string, string> = {
+  entry:'프로젝트 기준', found:'발견', missing:'참조 누락', empty:'빈 파일',
+  limit:'한도 초과', unknown:'읽기 미확인', blocked:'접근 차단', outside:'범위 밖', unverified:'실행 미확인',
+};
+
+function title(item: Item) {
+  const parts = item.path.split('/');
+  return item.kind === 'skill' ? parts.at(-2) || 'SKILL.md' : parts.at(-1)!;
+}
+
+function explore(root: HTMLElement, project: Project, data: Report) {
+  const { nodes, edges } = data;
+  const bar = el('div', '', 'row between');
+  const tabs = el('div', '', 'row h-tabs');
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', '도구 선택');
+  const summary = el('p', '', 'muted');
+  bar.append(tabs, summary);
+  const main = el('div', '', 'h-main');
+  const list = el('div', '', 'h-list');
+  const map = el('section', '', 'h-map');
+  map.setAttribute('aria-label', '선택한 항목의 연결도');
+  const search = el('input');
+  search.type = 'search';
+  search.placeholder = '경로·종류·상태 찾기';
+  search.setAttribute('aria-label', '항목 찾기');
+  const directory = el('div', '', 'h-directory');
+  directory.append(search, list);
+  main.append(directory, map);
+  root.replaceChildren(bar);
+  if (data.partial) root.append(el('p', '일부 항목은 권한, 형식 또는 탐색 한도로 확인하지 못했어요.', 'h-alert'));
+  root.append(main, el('p', '선택한 폴더의 파일 기준입니다. 실제 세션 적용이나 검사 통과 여부는 확인하지 않습니다.', 'muted'));
+  let visible: Item[] = [];
+  let links: Edge[] = [];
+  const parents = new Map<number, number>();
+  const trail = el('div', '', 'row h-trail');
+  trail.setAttribute('role', 'group');
+  trail.setAttribute('aria-label', '대표 연결 경로');
+  root.insertBefore(trail, main);
+  let selected = -1;
+
+  function showList() {
+    list.replaceChildren();
+    const query = search.value.trim().toLowerCase();
+    for (const item of visible) {
+      const kind = kinds[item.kind];
+      const state = states[item.status];
+      if (query && ![kind, state, item.path].some(value => value.toLowerCase().includes(query))) continue;
+      const row = button('', () => focus(item), 'h-item');
+      row.dataset.id = String(item.id);
+      row.dataset.state = item.status;
+      row.setAttribute('aria-pressed', String(selected === item.id));
+      row.append(el('small', kind + ' · ' + state), el('strong', title(item)));
+      if (item.root >= 0) row.append(el('small', relative(item)));
+      list.append(row);
+    }
+    if (!list.childElementCount) list.append(el('p', '일치하는 항목이 없어요.', 'muted'));
+  }
+
+  function relative(item: Item) {
+    return (project.names.length > 1 ? project.names[item.root] + ' / ' : '') + item.path;
+  }
+
+  function focus(item: Item, move = true) {
+    selected = item.id;
+    const path = [selected];
+    while (parents.has(path[0])) path.unshift(parents.get(path[0])!);
+    trail.replaceChildren();
+    for (const id of path) {
+      if (trail.childElementCount) trail.append(el('span', '→'));
+      const target = nodes[id];
+      const step = id === selected ? el('strong', title(target)) : button(title(target), () => focus(target));
+      step.title = target.root < 0 ? target.path : relative(target);
+      trail.append(step);
+    }
+    for (const row of list.querySelectorAll<HTMLButtonElement>('button'))
+      row.setAttribute('aria-pressed', String(row.dataset.id === String(selected)));
+    const center = el('div', '', 'h-focus');
+    center.dataset.state = item.status;
+    const heading = el('h2', title(item));
+    heading.tabIndex = -1;
+    center.append(el('small', kinds[item.kind] + ' · ' + states[item.status]), heading);
+    if (item.root >= 0) center.append(el('code', relative(item)));
+    if (item.status === 'missing') center.append(el('p', '참조한 위치에 파일이 없어요. 이동 또는 삭제 여부를 확인하세요.'));
+    if (item.status === 'outside') center.append(el('p', '허용한 폴더나 지원하는 경로 범위를 벗어나 읽지 않았어요.'));
+    if (item.status === 'unverified') center.append(el('p', '파일의 존재만 확인했어요. 스크립트는 실행하지 않았습니다.'));
+    map.replaceChildren();
+    function branch(incoming: boolean) {
+      const related = links.filter(edge => (incoming ? edge.to : edge.from) === selected);
+      if (!related.length) return;
+      const group = el('div', '', incoming ? 'h-before' : 'h-after');
+      group.append(el('h3', (incoming ? '들어오는 연결' : '다음 연결') + ' · ' + related.length));
+      const cards = el('div', '', 'h-branches');
+      for (const edge of related) {
+        const target = nodes[incoming ? edge.from : edge.to];
+        const card = button('', () => focus(target), 'h-item');
+        card.dataset.state = target.status;
+        card.append(el('strong', (incoming ? '↑ ' : '↓ ') + title(target)),
+          el('small', edge.reason + (edge.line ? ' · ' + edge.line + '행' : '')),
+          el('small', states[target.status]));
+        if (target.root >= 0) card.append(el('small', relative(target)));
+        cards.append(card);
+      }
+      group.append(cards);
+      map.append(group);
+    }
+    branch(true);
+    map.append(center);
+    branch(false);
+    if (move) heading.focus();
+  }
+
+  function filter(tool: number) {
+    // Follow only outgoing evidence. A shared document does not imply access to the other tool's parents.
+    const included = new Set(tool < 0 ? [0, 1] : [tool]);
+    parents.clear();
+    for (const from of included)
+      for (const edge of edges) {
+        if (edge.from !== from || included.has(edge.to)) continue;
+        parents.set(edge.to, from);
+        included.add(edge.to);
+      }
+    links = edges.filter(edge => included.has(edge.from));
+    visible = nodes.filter(item => included.has(item.id) && (item.kind !== 'tool' || links.some(e => e.from === item.id)));
+    for (const tab of tabs.querySelectorAll<HTMLButtonElement>('button'))
+      tab.setAttribute('aria-pressed', String(tab.dataset.tool === String(tool)));
+    const files = visible.filter(n => n.kind !== 'tool');
+    const missing = files.filter(n => n.status === 'missing');
+    summary.textContent = '항목 ' + files.length + ' · 연결 ' + links.length + ' · 누락 ' + missing.length;
+    main.hidden = !files.length;
+    root.querySelector('.h-empty')?.remove();
+    if (main.hidden) {
+      root.insertBefore(el('p', '읽은 범위에서 지침이나 스킬을 찾지 못했어요. 프로젝트 루트와 도구 선택을 확인하세요.', 'panel h-empty'), main);
+      list.replaceChildren();
+      map.replaceChildren();
+      trail.replaceChildren();
+      return;
+    }
+    search.value = '';
+    showList();
+    list.scrollTop = 0;
+    focus(missing[0] ?? files.find(n => n.kind === 'instruction') ?? files[0], false);
+  }
+  for (const [index, text] of ['전체', 'Codex', 'Claude Code'].entries()) {
+    const tab = button(text, () => filter(index - 1));
+    tab.dataset.tool = String(index - 1);
+    tabs.append(tab);
+  }
+  search.oninput = showList;
+  filter(-1);
+}
+
+export function startHarness() {
+  const pick = byId<HTMLButtonElement>('pick-project');
+  const attach = byId<HTMLButtonElement>('attach-project');
+  const remove = byId<HTMLButtonElement>('remove-project');
+  const refresh = byId<HTMLButtonElement>('refresh-project');
+  const select = byId<HTMLSelectElement>('project');
+  const controls = byId('project-controls');
+  const message = byId('project-message');
+  const root = byId('project-report');
+  let projects: Project[] = [];
+  let generation = 0;
+  let previous: {id:string; report:Report; time:string} | undefined;
+
+  function busy(value: boolean) {
+    for (const control of [pick, attach, remove, refresh, select]) control.disabled = value;
+  }
+
+  async function read() {
+    const project = projects.find(p => p.id === select.value);
+    const run = ++generation;
+    root.replaceChildren();
+    if (!project || previous?.id !== project.id) previous = undefined;
+    if (!project) {
+      message.textContent = '먼저 프로젝트 루트 폴더를 연결하세요.';
+      const intro = el('div', '', 'panel h-intro');
+      intro.append(el('h2', '지침에서 검사 경로까지'), el('p', 'Codex · AGENTS.md와 .agents/skills'),
+        el('p', 'Claude Code · CLAUDE.md와 .claude의 규칙·스킬'),
+        el('p', '연결하면 참조된 문서와 스크립트 경로를 자동으로 분석합니다. 파일을 변경하거나 외부로 보내지 않습니다.', 'muted'));
+      root.append(intro);
+      return;
+    }
+    attach.hidden = project.names.length >= 2;
+    message.textContent = '연결 근거를 확인하는 중…';
+    try {
+      const report = await api<Report>('/harness/' + project.id);
+      if (run !== generation) return;
+      const time = new Date().toLocaleTimeString('ko-KR');
+      previous = {id:project.id, report, time};
+      message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
+      explore(root, project, report);
+    } catch (error) {
+      if (run !== generation) return;
+      if (error instanceof RequestError && ['PROJECT_UNAVAILABLE','PROJECT_BUSY'].includes(error.code) && previous) {
+        root.append(el('p', '이전 분석 · ' + previous.time + ' 기준', 'h-alert'));
+        const old = el('div', '', 'stack');
+        root.append(old);
+        explore(old, project, previous.report);
+      }
+      failure(message, error, () => load(project.id));
+    }
+  }
+
+  async function load(chosen?: string) {
+    const run = ++generation;
+    busy(true);
+    root.replaceChildren();
+    message.textContent = '프로젝트 목록을 확인하는 중…';
+    try {
+      projects = await api<Project[]>('/harness');
+      if (run !== generation) return;
+      select.replaceChildren(...projects.map(p => new Option(p.names.join(' + ') + ' · ' + p.id.slice(0, 6), p.id)));
+      if (projects.some(p => p.id === chosen)) select.value = chosen!;
+      controls.hidden = projects.length === 0;
+      busy(false);
+      await read();
+    } catch (error) {
+      if (run !== generation) return;
+      failure(message, error, () => load(chosen));
+    }
+  }
+
+  async function change(action: 'new'|'attach'|'remove') {
+    const chosen = select.value;
+    const run = ++generation;
+    busy(true);
+    root.replaceChildren();
+    message.textContent = action === 'remove' ? '연결을 해제하는 중…' : 'Windows 선택 창에서 폴더를 선택하세요.';
+    try {
+      const path = action === 'new' ? '' : '/' + chosen + (action === 'attach' ? '/attach' : '');
+      const result = await api<{id?:string}>('/harness' + path, {
+        method:action === 'remove' ? 'DELETE' : 'POST', signal:AbortSignal.timeout(180000),
+      });
+      if (run !== generation) return;
+      if (action === 'remove' || result.id) previous = undefined;
+      await load(result.id ?? chosen);
+    } catch (error) {
+      if (run !== generation) return;
+      busy(false);
+      failure(message, error, () => load(chosen));
+    }
+  }
+
+  select.onchange = read;
+  refresh.onclick = read;
+  pick.onclick = () => change('new');
+  attach.onclick = () => change('attach');
+  remove.onclick = () => change('remove');
+  void load();
+}
