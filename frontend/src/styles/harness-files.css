@@ -1,0 +1,49 @@
+.hf { display:grid; grid-template-columns:minmax(284px,35%) minmax(0,1fr); border:1px solid var(--line); border-radius:16px; background:white; overflow:hidden; min-width:0; --height:clamp(480px,67vh,860px) }
+.hf-directory,.hf-reader { min-width:0; height:var(--height); display:flex; flex-direction:column }
+.hf-directory { background:radial-gradient(#d6e6df .8px,transparent .9px) 0 0/16px 16px,#f4faf7; border-right:1px solid var(--line) }
+.hf-controls { display:grid; gap:10px; padding:16px 16px 10px }
+.hf-controls input { width:100%; min-width:0; font-size:.88rem; padding:9px 12px }
+.hf-tree { flex:1; overflow:auto; padding:0 16px 14px; scrollbar-width:thin }
+.hf-file { width:100%; justify-content:space-between; gap:6px; text-align:left; padding:10px 12px; border-radius:10px; box-shadow:0 2px 4px #10473408; overflow-wrap:anywhere; white-space:normal; line-height:1.4 }
+.hf-file strong { font:600 .92rem ui-monospace,Consolas,monospace }
+.hf-file small,.hf-header small { display:block; color:var(--muted); font-size:.75rem; font-weight:400; margin-top:3px }
+.hf-file .hf-role { align-self:center; margin:0; background:#edf6f2; color:#116759; padding:3px 7px; border-radius:5px; flex:none }
+.hf-file[aria-pressed=true] { background:var(--teal); color:white; border-color:var(--teal) }
+.hf-file[aria-pressed=true] small { color:#e4faf3 }
+.hf-file[aria-pressed=true] .hf-role { background:#ffffff21 }
+.hf-tree>.hf-branch,.hf-tree>.hf-file,.hf-tree details>* { margin-top:9px }
+.hf-branch .hf-branch { position:relative; padding:8px 0 0 17px; margin-left:7px }
+.hf-branch .hf-branch:before,.hf-branch .hf-branch:after { content:''; position:absolute; top:0; left:0; border-left:1.5px solid #80b2a4; height:100% }
+.hf-branch .hf-branch:after { width:15px; height:37px; border-bottom:1.5px solid #80b2a4; border-radius:0 0 0 7px }
+.hf-branch .hf-branch:last-child:before { display:none }
+.hf-reader { outline:none; overflow-wrap:anywhere }
+.hf-intro { margin:auto; padding:24px; max-width:460px; color:var(--muted); display:grid; gap:12px; font-size:.92rem }
+.hf-intro strong { color:var(--ink); font-size:1.14rem }
+.hf-intro button,.hf-refs button,.hf-steps button { text-align:left; justify-content:start; font-size:.83rem; white-space:normal; overflow-wrap:anywhere; color:var(--teal); min-width:0 }
+.hf-header { padding:15px 20px; border-bottom:1px solid var(--line); flex:none }
+.hf-header h2 { font:600 1.04rem ui-monospace,Consolas,monospace }
+.hf-header>div { flex:1; min-width:0 }
+.hf summary,.hf-advanced>summary { cursor:pointer; color:var(--teal); font-size:.88rem; font-weight:600; padding:8px 0 }
+.hf-advanced>summary { margin-bottom:10px }
+.hf-status:not(:empty) { font-size:.86rem; color:var(--teal); background:var(--tint); padding:9px 20px }
+.hf-content { flex:1; min-height:0; padding:12px 20px 22px; overflow:auto; scrollbar-width:thin }
+.hf-content .markdown { font-size:.94rem; margin-top:12px; overflow-wrap:anywhere }
+.hf-content .markdown li:focus { background:#fff4d8; outline:2px solid #d3ac52 }
+.hf-jump { display:inline; border:none; border-radius:4px; padding:1px 4px; min-height:0; font:inherit; color:var(--teal); background:var(--tint); text-decoration:underline; overflow-wrap:anywhere }
+.hf-outline,.hf-refs { border-bottom:1px solid var(--line); padding:4px 0 }
+.hf-steps { display:flex; gap:6px; flex-wrap:wrap; padding:6px 0 10px }
+.hf-steps button { background:var(--tint); padding:6px 9px; border-color:transparent }
+.hf-refs button { display:block; margin:4px 0; max-width:100% }
+.hf-editor { display:flex; flex-direction:column; height:100%; gap:10px }
+.hf-editor textarea,.hf-editor article { flex:1; resize:none; min-height:160px; width:100%; overflow:auto }
+.hf-editor textarea { font:14px/1.75 ui-monospace,Consolas,monospace; tab-size:4; padding:14px; white-space:pre-wrap }
+.hf-editor button { font-size:.86rem }
+@container (max-width:739px) {
+  .hf { grid-template-columns:minmax(0,1fr) }
+  .hf-directory { height:min(46vh,420px); border-right:none; border-bottom:1px solid var(--line) }
+  .hf-reader { height:clamp(540px,80dvh,820px); scroll-margin-top:16px }
+  .hf-reader:has(.hf-intro) { height:auto }
+  .hf-content,.hf-header,.hf-controls,.hf-tree { padding-inline:12px }
+  .hf-branch .hf-branch { padding-left:12px; margin-left:4px }
+  .hf-editor button { padding:7px 9px }
+}

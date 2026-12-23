@@ -1,4 +1,5 @@
 import { api, button, byId, el, failure, RequestError } from './api';
+import { fileWorkspace, type HarnessFile } from './harness-files';
 import { connection, type Convention } from './harness-connection';
 import { comparisonView, type Comparison } from './harness-comparison';
 import { record, type HistoryLog } from './harness-history';
@@ -22,6 +23,7 @@ export type Report = {
   nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[];
   convention?: Convention; comparison?:Comparison;
   workflow?:Workflow;
+  documents?:HarnessFile[];
   captions?:Record<number,Caption>;
   archive?:ArchiveState;
   connection_ticket?:string;
@@ -43,10 +45,10 @@ function stateOf(item: Item) {
 
 function title(item: Item) {
   const parts = item.path.split('/');
-  return item.kind === 'skill' ? parts.at(-2) || 'SKILL.md' : parts.at(-1)!;
+  return parts.at(-1)!;
 }
 
-function explore(root: HTMLElement, project: Project, data: Report) {
+function explore(root: HTMLElement, project: Project, data: Report, workspace?:Workspace) {
   const { nodes, edges } = data;
   const bar = el('div', '', 'row between');
   const tabs = el('div', '', 'row h-tabs');
@@ -124,6 +126,7 @@ function explore(root: HTMLElement, project: Project, data: Report) {
     heading.tabIndex = -1;
     center.append(el('small', kinds[item.kind] + ' · ' + stateOf(item)), heading);
     if (item.root >= 0) center.append(el('code', relative(item)));
+    if (workspace && ['empty','found'].includes(item.status)) center.append(button('문서 열기',()=>workspace.openPath(item.root,item.path)));
     if (item.status === 'missing') center.append(el('p', '참조한 위치에 파일이 없어요. 이동 또는 삭제 여부를 확인하세요.'));
     if (item.status === 'outside') center.append(el('p', '허용한 폴더나 지원하는 경로 범위를 벗어나 읽지 않았어요.'));
     if (item.status === 'unverified') center.append(el('p', '파일의 존재만 확인했어요. 스크립트는 실행하지 않았습니다.'));
@@ -133,7 +136,7 @@ function explore(root: HTMLElement, project: Project, data: Report) {
     if (item.skill_location) {
       if (item.skill_location === '참조 원본') {
         const locations = nodes.filter(n => n.skill_location && n.skill_location !== '참조 원본' &&
-          title(n).toLowerCase() === title(item).toLowerCase()).map(n => relative(n));
+          n.path.split('/').at(-2)?.toLowerCase() === item.path.split('/').at(-2)?.toLowerCase()).map(n => relative(n));
         center.append(el('p', locations.length ? '같은 이름의 설치 파일 · ' + locations.join(' / ')
           : '분석한 프로젝트 설치 위치에서 같은 이름의 스킬을 찾지 못했어요.'));
       }
@@ -221,7 +224,8 @@ function explore(root: HTMLElement, project: Project, data: Report) {
   };
 }
 
-function showReport(root:HTMLElement, project:Project, report:Report, apply:(path:string)=>void) {
+type Workspace = ReturnType<typeof fileWorkspace>;
+function showReport(root:HTMLElement, project:Project, report:Report, apply:(path:string)=>void, workspace?:Workspace) {
   let dispose: (()=>void) | undefined;
   const data = report.convention;
   if (data?.status === 'valid' && data.items?.length && data.links) {
@@ -231,7 +235,7 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
     const declared = graph(parts.core,parts.links,project.names,parts.groups,check=>{
       show(files.root);
       files.show({check});
-    });
+    },workspace?.openPath);
     const flow = workflow(report.workflow,parts,openEntry);
     dispose = ()=>{declared.dispose();flow.dispose();files.dispose();};
     function openEntry(id:number) {
@@ -257,7 +261,7 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
         switcher.children[index]?.setAttribute('aria-pressed',String(!panel.hidden));
       }
       if (view === declared.root) declared.center();
-      if (view === automatic && !selectAutomatic) selectAutomatic = explore(automatic,project,report);
+      if (view === automatic && !selectAutomatic) selectAutomatic = explore(automatic,project,report,workspace);
       if (view === comparison && !comparison.childElementCount) {
         comparisonView(comparison,project.names,report,
           openEntry,
@@ -276,7 +280,7 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
     root.replaceChildren(sources, ...views);
     show(report.workflow?.routes?.length ? flow.root : declared.root);
   } else {
-    explore(root, project, report);
+    explore(root, project, report,workspace);
   }
   const budget = report.budget;
   if (budget) {
@@ -298,6 +302,8 @@ export function startHarness() {
   const message = byId('project-message');
   const root = byId('project-report');
   let dispose: (()=>void) | undefined;
+  let editing=false;
+  let fileSession:{selected?:string;saved?:string}={};
   function clearReport() {
     dispose?.();
     dispose = undefined;
@@ -355,13 +361,14 @@ export function startHarness() {
   function schedule() {
     window.clearTimeout(timer);
     history.watching(watching,reading);
-    if (!watching || document.hidden || reading) return;
+    if (!watching || document.hidden || reading || editing) return;
     timer = window.setTimeout(()=>{
       if (watching && !document.hidden && !reading) void read(undefined,true);
     },60_000);
   }
 
   function leave() {
+    fileSession={};
     watching = false;
     cancelPoll();
     history.reset();
@@ -400,7 +407,7 @@ export function startHarness() {
       const intro = el('div', '', 'panel h-intro');
       intro.append(el('h2', '지침에서 검사 경로까지'), el('p', 'Codex · AGENTS.md와 .agents/skills'),
         el('p', 'Claude Code · CLAUDE.md와 .claude의 규칙·스킬'),
-        el('p', '연결하면 참조된 문서와 스크립트 경로를 자동으로 분석합니다. 파일을 변경하거나 외부로 보내지 않습니다.', 'muted'));
+        el('p', '지침에서 연결한 Markdown을 읽고 편집할 수 있어요. 분석 중에는 파일을 변경하거나 외부로 보내지 않습니다.', 'muted'));
       root.append(intro);
       return;
     }
@@ -437,7 +444,30 @@ export function startHarness() {
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
       if (!same) {
         clearReport();
-        dispose = showReport(root, project, report, next => void read(next));
+        const apply=(next:string)=>void read(next);
+        if (report.documents?.length) {
+          const advanced=el('details','','hf-advanced');
+          const panels=el('div','','stack');
+          advanced.append(el('summary','고급 분석 · 워크플로우와 연결 근거'),panels);
+          const workspace=fileWorkspace(project,report,fileSession,locked=>{
+            editing=locked;
+            if (locked) cancelPoll();
+            busy(locked);
+            const settings=root.querySelector<HTMLElement>('.h-convention');
+            if (settings) settings.inert=locked;
+            advanced.inert=archiveRoot.inert=dashboardRoot.inert=byId('project-history').inert=locked;
+            schedule();
+          },()=>void read());
+          root.append(workspace.root,advanced);
+          if (report.partial) root.prepend(el('small','일부 분석 제한 · '+report.reasons.join(' / '),'h-alert'));
+          const cleanup=showReport(panels,project,report,apply,workspace);
+          const convention=panels.querySelector('.h-convention');
+          if (convention && (report.convention?.status!=='valid' ||
+              report.convention.roots?.some(binding=>binding.root===undefined))) root.prepend(convention);
+          dispose=()=>{workspace.dispose();cleanup?.();};
+        } else {
+          dispose=showReport(root,project,report,apply);
+        }
       }
     } catch (error) {
       if (run !== generation) return;
@@ -538,6 +568,10 @@ export function startHarness() {
   window.addEventListener('pagehide',clearPage);
   window.addEventListener('pageshow',event=>{ if (event.persisted) void load(); });
   window.addEventListener('archive-instance-changed',()=>{
+    if (editing) {
+      message.textContent='서버가 바뀌었어요. 편집 중인 내용을 복사한 뒤 새로고침하세요.';
+      return;
+    }
     clearPage();
     busy(true);
     message.textContent = '서버가 바뀌었어요. 페이지를 새로고침하세요.';

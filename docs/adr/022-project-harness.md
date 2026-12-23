@@ -4,6 +4,8 @@
 
 ## 계약
 
+아래는 분석과 연결 계약이다. [선택한 Markdown의 열람과 편집](026-harness-files.md)은 별도 요청으로 처리한다.
+
 기존 세션과 동일 출처 규칙을 사용한다. GET /api/v1/harness는 현재 세션의 프로젝트 ID와 폴더명 목록, POST는 Windows 폴더 선택을 요청한다. GET /api/v1/harness/{id}는 새 분석 결과를 반환하며 POST /api/v1/harness/{id}/attach는 보조 폴더를 추가한다. DELETE /api/v1/harness/{id}는 해당 연결을 해제한다. 쓰기 요청에는 Origin과 CSRF 토큰이 필요하다. 본문과 쿼리는 받지 않는다. 취소는 cancelled 플래그를 반환한다. 권한 오류는 403, 없는 연결은 404, 실행기 필요·선택 중·접근 불가·중복·한도는 409다. 현재 세션과 등록 상태를 긴 작업 전후로 검사한다.
 
 ## 읽기와 표시

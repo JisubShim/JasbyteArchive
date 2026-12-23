@@ -54,9 +54,9 @@ function Card({data:{item,active,vertical,group,compact}}:NodeProps<FlowCard>) {
       {group && <span className="hg-group">{group}</span>}
       <span className="hg-type"><Icon kind={item.kind}/>{(active || compact) && types[item.kind]}</span>
       <span className="hg-copy">
-        <strong>{nameOf(item)}</strong>
+        <strong>{item.path?.split('/').at(-1) ?? nameOf(item)}</strong>
         <span className={warning ? 'hg-warning' : ''}>{warning ? statusNames[item.status] :
-          compact ? statusNames[item.status] : item.kind === 'agent' && !active ? 'AI 도구' : text}</span>
+          item.path?.includes('/') ? item.path.split('/').slice(0,-1).join('/') : compact ? statusNames[item.status] : item.kind === 'agent' && !active ? 'AI 도구' : text}</span>
       </span>
     </button>
     <Handle type="source" position={vertical ? (active ? Position.Left : Position.Bottom) : Position.Right}/>
@@ -65,7 +65,7 @@ function Card({data:{item,active,vertical,group,compact}}:NodeProps<FlowCard>) {
 const nodeTypes = {card:Card};
 type GraphModel = ReturnType<typeof layout>;
 type Commands = { select:(id:number)=>void; center:()=>void };
-type Props = {items:Entry[]; links:Relation[]; names:string[]; groups:Sections['groups']; related:(id:number)=>void; ref:Ref<Commands>};
+type Props = {open?:(root?:number,path?:string)=>void; items:Entry[]; links:Relation[]; names:string[]; groups:Sections['groups']; related:(id:number)=>void; ref:Ref<Commands>};
 
 function Canvas({model,selected,overview,select,width,reset}:{
   model:GraphModel; selected:number; overview:boolean; select:(id:number)=>void; width:number; reset:()=>void;
@@ -141,7 +141,7 @@ function Canvas({model,selected,overview,select,width,reset}:{
   </div>;
 }
 
-function Graph({items,links,names,groups,related,ref}:Props) {
+function Graph({items,links,names,groups,related,ref,open}:Props) {
   const initial = items.find(item=>item.kind==='skill' && links.some(link=>link.from===item.index))
     ?? items.find(item=>item.kind==='agent') ?? items[0];
   const [trail,setTrail] = useState([initial.index]);
@@ -229,7 +229,11 @@ function Graph({items,links,names,groups,related,ref}:Props) {
         <strong>{nameOf(item)}</strong><small>{describe(item)}</small>
       </button>)}
     </div>}
-    {width>0 && <Canvas key={[width,overview,revision].join('-')} {...{model,selected,overview,select,width}} reset={center}/>}
+    {width>0 && <Canvas key={[width,overview,revision].join('-')} {...{model,selected,overview,width}} select={id=>{
+      select(id);
+      const file=index.get(id);
+      if (file?.status==='present' && file.path?.toLowerCase().endsWith('.md')) open?.(file.root,file.path);
+    }} reset={center}/>}
     <div className="hg-details" data-kind={current.kind}>
       <Icon kind={current.kind}/>
       <div>
@@ -257,13 +261,13 @@ function Graph({items,links,names,groups,related,ref}:Props) {
 }
 
 // Astro owns the page. Each live report owns one React root, independent of the other panels.
-export function graph(items:Entry[], links:Relation[], names:string[], groups:Sections['groups'], related:Props['related']) {
+export function graph(items:Entry[], links:Relation[], names:string[], groups:Sections['groups'], related:Props['related'],open?:Props['open']) {
   const root = document.createElement('section');
   root.className = 'hg';
   root.setAttribute('aria-label','하네스 선언 그래프');
   const instance = createRoot(root);
   const ref = createRef<Commands>();
-  instance.render(<Graph {...{items,links,names,groups,related,ref}}/>);
+  instance.render(<Graph {...{items,links,names,groups,related,ref,open}}/>);
   return {root, center:()=>ref.current?.center(), select:(id:number)=>ref.current?.select(id),
     dispose:()=>instance.unmount()};
 }

@@ -1,5 +1,7 @@
 ---
 import Shell from '../layouts/Shell.astro';
+import FormatBar from '../components/FormatBar.astro';
+import '../styles/harness-files.css';
 import '../styles/harness.css';
 import '../styles/harness-history.css';
 import '../styles/harness-dashboard.css';
@@ -10,14 +12,16 @@ import '../styles/harness-workflow.css';
   <header class="row between">
     <div>
       <h1>프로젝트 하네스</h1>
-      <p class="muted">요청별 작업 흐름과 적용 규칙을 확인하세요.</p>
+      <p class="muted">파일을 따라가며 AI의 지침과 작업 순서를 확인하세요.</p>
     </div>
     <button id="pick-project" class="primary" disabled>＋ 프로젝트 연결</button>
   </header>
   <section class="harness stack" aria-label="프로젝트 분석">
     <details class="h-scope">
-      <summary>읽기 전용 · 저장하지 않은 연결은 세션 종료 시 해제</summary>
-      <p>직접 선택한 로컬 폴더의 최상위 harness.yaml과 그 옆의 선택 파일 harness.workflow.yaml, 지침, 스킬, Claude 규칙과 참조 문서를 읽습니다. 선언한 파일과 검사 스크립트는 존재만 확인합니다. 개인 설정과 대화 기록은 수집하지 않습니다.</p>
+      <summary>프로젝트 설정 방법과 편집 범위</summary>
+      <p>최상위 AGENTS.md 또는 CLAUDE.md에서 규칙을 상대 링크로 연결하세요. 예를 들어 [절차](rules/workflow.md)에 번호 목록으로 단계를 적으면 문서를 열 때 순서대로 볼 수 있어요.</p>
+      <p>스킬은 .agents/skills/이름/SKILL.md 또는 .claude/skills/이름/SKILL.md에 두세요. .claude/rules/ 안의 규칙도 찾습니다. 도구별 분기와 근거를 지정하는 harness.yaml과 harness.workflow.yaml은 선택 사항입니다.</p>
+      <p>분석은 읽기 전용입니다. Markdown을 선택하고 편집한 뒤 저장하면 프로젝트 원본이 변경됩니다. 검사 스크립트는 실행하지 않습니다.</p>
       <p>별도 문서 폴더는 ‘자료 폴더 추가’로 연결하세요. 다시 열 때 복원하려면 ‘프로젝트 등록’에서 자동 연결을 선택하고 저장하세요.</p>
     </details>
     <div class="row between" id="project-controls" hidden>
@@ -35,6 +39,19 @@ import '../styles/harness-workflow.css';
     <section id="project-history" class="hh" aria-label="하네스 변경 이력" hidden></section>
     <details id="project-archive" class="hh ha" hidden></details>
   </section>
+  <template id="harness-editor">
+    <form class="hf-editor" data-home>
+      <FormatBar />
+      <textarea aria-label="Markdown 원문" spellcheck="false" autocomplete="off"></textarea>
+      <div class="row between">
+        <button type="button" data-preview>미리보기</button>
+        <div class="row">
+          <button type="button" data-cancel>취소</button>
+          <button type="submit" class="primary" title="Ctrl+S">원본 저장</button>
+        </div>
+      </div>
+    </form>
+  </template>
 </Shell>
 <script>
   import { startHarness } from '../lib/harness';
