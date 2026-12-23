@@ -4,6 +4,7 @@
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../docs/harness/*.yaml" LogicalName="Harness.%(Filename).yaml" />
     <ProjectReference Include="../JasbyteArchive.Api/JasbyteArchive.Api.csproj" />
     <PackageReference Include="xunit.v3.mtp-v2" Version="3.2.2" />
   </ItemGroup>

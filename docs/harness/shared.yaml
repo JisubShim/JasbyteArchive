@@ -1,0 +1,26 @@
+version: 1
+project: {id: demo, name: 문서 도구}
+agents:
+  codex:
+    instructions: AGENTS.md
+    skills: [review]
+  claude-code:
+    instructions: .claude/CLAUDE.md
+    skills: [review]
+rules:
+  - id: quality
+    path: rules/quality.md
+skills:
+  - id: review
+    path: skills/review/SKILL.md
+    requires: [quality]
+    checks: [verify]
+specifications:
+  - id: search
+    spec: specs/search/spec.md
+    plan: specs/search/plan.md
+    tasks: specs/search/tasks.md
+    checks: [verify]
+checks:
+  - id: verify
+    path: scripts/verify.ps1

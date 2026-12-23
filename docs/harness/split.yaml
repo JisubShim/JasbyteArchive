@@ -1,0 +1,26 @@
+version: 1
+project: {id: sample, name: 두 폴더 예시}
+roots:
+  src: {role: source}
+  docs: {role: documentation}
+agents:
+  codex:
+    instructions: src:AGENTS.md
+    skills: [review]
+rules:
+  - id: quality
+    path: docs:rules/quality.md
+skills:
+  - id: review
+    path: docs:skills/review/SKILL.md
+    requires: [quality]
+    checks: [verify]
+specifications:
+  - id: search
+    spec: docs:specs/search/spec.md
+    plan: docs:specs/search/plan.md
+    tasks: docs:specs/search/tasks.md
+    checks: [verify]
+checks:
+  - id: verify
+    path: src:scripts/verify.sh

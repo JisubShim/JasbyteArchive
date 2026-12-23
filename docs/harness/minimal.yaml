@@ -1,0 +1,5 @@
+version: 1
+project: {id: demo, name: 문서 도구}
+agents:
+  codex:
+    instructions: AGENTS.md
