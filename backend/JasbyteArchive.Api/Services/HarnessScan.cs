@@ -18,7 +18,8 @@ internal sealed record HarnessEdge(int From, int To, string Reason, int Line, Ha
 internal sealed record HarnessBudget(int Files, int FileLimit, int Probes, int ProbeLimit, int SkippedReferences);
 internal sealed record HarnessReport(List<HarnessNode> Nodes, List<HarnessEdge> Edges, bool Partial,
     int Unprocessed, string[] Reasons, ConventionReport Convention, HarnessBudget Budget, HarnessComparison? Comparison,
-    HistoryState? Archive = null, string? ConnectionTicket = null, Dictionary<int, HarnessCaption>? Captions = null);
+    HistoryState? Archive = null, string? ConnectionTicket = null, Dictionary<int, HarnessCaption>? Captions = null,
+    HarnessWorkflow? Workflow = null);
 
 internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken cancellation)
 {
@@ -111,13 +112,14 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
             }
             catch (ArgumentException) { source.Incomplete = true; reasons.Add("문서 형식"); }
         }
+        var workflow = ReadWorkflow(convention);
         foreach (var work in pending.UnorderedItems) work.Element.Source.Incomplete = true;
         foreach (var root in roots) root.Check();
         cancellation.ThrowIfCancellationRequested();
         var partial = reasons.Count != 0;
         var comparison = HarnessComparison.Create(convention, nodes, edges, partial);
         return new(nodes, edges, partial, pending.Count, reasons.ToArray(), convention,
-            new(FileCount, FileLimit, probes, ProbeLimit, skippedReferences), comparison, Captions: Captions(convention));
+            new(FileCount, FileLimit, probes, ProbeLimit, skippedReferences), comparison, Captions: Captions(convention), Workflow: workflow);
     }
 
     private void Discover(int root, string directory, int tool, bool rules = false, int depth = 0)

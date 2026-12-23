@@ -12,7 +12,7 @@ internal sealed record HarnessCaption(string Title, string Description, string S
         return Safe(title, 60) && Safe(description, 200) ? new(title, description, source) : null;
     }
 
-    private static bool Safe(string value, int limit) =>
+    internal static bool Safe(string value, int limit) =>
         value.Length > 0 && value.Length <= limit && value.All(c =>
             char.IsLetterOrDigit(c) || " .,!?'()-_·“”‘’".Contains(c));
 

@@ -216,4 +216,27 @@ public sealed class HarnessConventionTests
         Assert.Equal(513, Valid(Minimal + refs).Relations.Length);
         Invalid(Minimal + refs + "  - {id: extra, path: s.md, requires: [a0]}", "limit");
     }
+
+    [Fact]
+    public void WorkflowExampleResolvesEachAgentsInstructionAndDoesNotAddGraphEdges()
+    {
+        var model = Valid(Example("shared"));
+        var entries = model.Entries.Values.ToArray();
+        int Index(HarnessKey key) => Array.FindIndex(entries, e => e.Key == key);
+        var items = entries.Select((e, i) => new ConventionItem(i, e.Key.Kind.ToString().ToLowerInvariant(),
+            e.Key.Id, null, e.Path?.Relative, 0, "present", e.Line)).ToList();
+        var links = model.Relations.Select(e => new ConventionLink(Index(e.From), Index(e.To), e.Field, e.Line)).ToArray();
+        var declaration = new ConventionReport("valid", [0], 0, ProjectId: model.ProjectId, Items: items, Links: links);
+        var parsed = HarnessConvention.ParseWorkflow(Encoding.UTF8.GetBytes(Example("shared.workflow")), declaration);
+        Assert.Equal("valid", parsed.Status);
+        var routes = parsed.Routes!;
+        Assert.Equal(["codex", "claude-code"], routes.Select(r => r.Agent));
+        Assert.Equal("AGENTS.md", items[routes[0].Steps[0].Refs[0].Index].Path);
+        Assert.Equal(1, routes[0].Steps[0].Refs[0].Line);
+        Assert.Equal(".claude/CLAUDE.md", items[routes[1].Steps[0].Refs[0].Index].Path);
+        Assert.Equal("change", routes[0].Steps[1].Branch!.Resume);
+        Assert.Null(routes[1].Steps[0].Branch!.Resume);
+        Assert.Equal("verify", items[Assert.Single(routes[0].Steps[1].Options).Check].Id);
+        Assert.Equal(9, declaration.Links!.Length);
+    }
 }

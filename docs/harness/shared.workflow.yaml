@@ -1,0 +1,37 @@
+version: 1
+project: demo
+routes:
+  - id: edit
+    agent: codex
+    title: 구현
+    focus: test
+    steps:
+      - id: change
+        title: 변경 범위 확인
+        summary: 지침과 규칙 대조
+        description: 승인된 조건에 따라 구현해요.
+        refs: [instruction@1, rule:quality]
+      - id: test
+        title: 변경 검증
+        summary: 검사 선택
+        description: 필수 검사가 모두 통과해야 해요.
+        refs: [skill:review, check:verify]
+        branch: {when: 실패, title: 원인 수정, description: 변경을 수정한 뒤 다시 확인해요., resume: change}
+        options:
+          - {label: 높음, description: 전체 검사와 수동 조건을 확인해요., check: verify}
+        next: 통과
+      - id: finish
+        title: 보고
+        summary: 결과 전달
+        description: 남은 위험을 함께 기록해요.
+        refs: [instruction]
+  - id: audit
+    agent: claude-code
+    title: 검토
+    steps:
+      - id: review
+        title: 변경 검토
+        summary: 대상과 근거 대조
+        description: 검토 결과를 보고해요.
+        refs: [instruction, skill:review]
+        branch: {when: 실패, title: 실패 보고, description: 원인을 보고하고 멈춰요.}

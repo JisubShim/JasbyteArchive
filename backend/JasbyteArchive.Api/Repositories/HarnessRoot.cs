@@ -62,6 +62,9 @@ internal sealed record HarnessRoot(string PathName, (uint Volume, ulong File) Id
     internal byte[] ReadConvention(int remaining) =>
         ReadBytes("harness.yaml", false, Math.Min(remaining, 64 * 1024));
 
+    internal byte[] ReadWorkflow(int remaining) =>
+        ReadBytes("harness.workflow.yaml", false, Math.Min(remaining, 64 * 1024));
+
     private byte[] ReadBytes(string relative, bool script, int maximum)
     {
         using var chain = new Chain();

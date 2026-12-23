@@ -16,7 +16,7 @@ internal sealed record HarnessDeclaration(int Version, string ProjectId, string 
     ImmutableDictionary<string, string> Roots, ImmutableDictionary<HarnessKey, HarnessEntry> Entries,
     ImmutableArray<HarnessRelation> Relations);
 
-internal sealed class HarnessConvention
+internal sealed partial class HarnessConvention
 {
     private static readonly Regex IdPattern = new(@"\A[a-z][a-z0-9-]{0,63}\z", RegexOptions.NonBacktracking);
     private static readonly Regex Segment = new(@"\A[\p{L}\p{N}_-][\p{L}\p{N}_. -]{0,119}\z", RegexOptions.NonBacktracking);
