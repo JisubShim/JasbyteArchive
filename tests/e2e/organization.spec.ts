@@ -143,8 +143,15 @@ test('lost response is reconciled without a second toggle and a new session drop
   await query.fill('복귀 검사');
   await query.press('Enter');
   await expect(results.locator('.note-link')).toHaveText('응답 유실');
+  // The input is restored before the old session's search finishes. Observe the next session only.
+  const restored = page.waitForResponse(response=>{
+    const url = new URL(response.url());
+    return url.pathname==='/api/v1/search' && url.searchParams.get('q')==='복귀 검사';
+  });
   await page.reload();
   await expect(query).toHaveValue('복귀 검사');
+  expect((await restored).ok()).toBeTruthy();
+  await expect(results.locator('.note-link')).toHaveText('응답 유실');
   const seen:string[]=[];
   await page.route('**/api/v1/search?*',async route=>{seen.push('search');await route.abort();});
   await page.route('**/api/v1/session',async route=>{
