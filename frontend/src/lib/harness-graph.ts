@@ -239,5 +239,5 @@ export function graph(items:Entry[], links:Relation[], names:string[]) {
     else center();
   });
   observer.observe(view);
-  return {root, center};
+  return {root, center, select};
 }

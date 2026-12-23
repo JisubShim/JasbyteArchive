@@ -1,5 +1,6 @@
 import { api, button, byId, el, failure, RequestError } from './api';
 import { connection, type Convention } from './harness-connection';
+import { comparisonView, type Comparison } from './harness-comparison';
 import { graph } from './harness-graph';
 
 type Project = { id: string; names: string[] };
@@ -8,7 +9,11 @@ type Item = {
   incomplete: boolean; skill_location?: string;
 };
 type Edge = { from: number; to: number; reason: string; line: number };
-type Report = { nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[]; convention?: Convention };
+export type Report = {
+  nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[];
+  convention?: Convention; comparison?:Comparison;
+  budget?:{files:number; file_limit:number; probes:number; probe_limit:number; skipped_references:number};
+};
 const kinds: Record<string, string> = {
   tool:'AI 도구', instruction:'지침', skill:'스킬', rule:'규칙', spec:'명세',
   check:'스크립트', document:'문서', scope:'읽기 범위',
@@ -191,6 +196,11 @@ function explore(root: HTMLElement, project: Project, data: Report) {
   }
   search.oninput = showList;
   filter(-1);
+  return (id:number) => {
+    filter(-1);
+    focus(nodes[id]);
+    list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+  };
 }
 
 function showReport(root:HTMLElement, project:Project, report:Report, apply:(path:string)=>void) {
@@ -201,24 +211,38 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
     const switcher = el('div', '', 'row h-tabs hg-switch');
     switcher.setAttribute('role','group');
     switcher.setAttribute('aria-label','연결 근거 선택');
-    const byFile = button('선언 그래프', () => show(true));
-    const byScan = button('자동 분석', () => show(false));
-    function show(useDeclaration:boolean) {
-      byFile.setAttribute('aria-pressed', String(useDeclaration));
-      byScan.setAttribute('aria-pressed', String(!useDeclaration));
-      declared.root.hidden = !useDeclaration;
-      automatic.hidden = useDeclaration;
-      if (useDeclaration) declared.center();
-      else if (!automatic.childElementCount) explore(automatic, project, report);
+    const comparison = el('section','','hc');
+    comparison.setAttribute('aria-label','하네스 구조 비교');
+    let selectAutomatic:ReturnType<typeof explore>;
+    const views = [declared.root, automatic, comparison];
+    function show(view:HTMLElement) {
+      for (const [index, panel] of views.entries()) {
+        panel.hidden = panel !== view;
+        switcher.children[index]?.setAttribute('aria-pressed',String(!panel.hidden));
+      }
+      if (view === declared.root) declared.center();
+      if (view === automatic && !selectAutomatic) selectAutomatic = explore(automatic,project,report);
+      if (view === comparison && !comparison.childElementCount) {
+        comparisonView(comparison,project.names,report,
+          id=>{show(declared.root); declared.select(id);},
+          id=>{show(automatic); selectAutomatic(id);});
+      }
     }
-    switcher.append(byFile, byScan);
+    switcher.append(button('선언 그래프',()=>show(declared.root)),button('자동 분석',()=>show(automatic)));
+    if (report.comparison) switcher.append(button('구조 비교',()=>show(comparison)));
     const sources = el('div', '', 'row between');
     sources.append(switcher);
     if (report.partial) sources.append(el('small', '자동 분석 일부 미확인 · ' + report.reasons.join(' / '), 'h-alert'));
-    root.replaceChildren(sources, declared.root, automatic);
-    show(true);
+    root.replaceChildren(sources, ...views);
+    show(declared.root);
   } else {
     explore(root, project, report);
+  }
+  const budget = report.budget;
+  if (budget) {
+    const usage = el('small','파일 항목 '+budget.files+'/'+budget.file_limit+' · 파일 확인 '+budget.probes+'/'+budget.probe_limit+
+      '회 · 건너뛴 참조 '+budget.skipped_references+'회 · 대기 문서 '+report.unprocessed+'개','muted');
+    root.prepend(usage);
   }
   if (data) connection(root, project.names, data, apply);
 }

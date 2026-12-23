@@ -1,4 +1,28 @@
 .harness { container-type:inline-size }
+.hc { background:white; border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0 }
+.hc > * + * { margin-top:12px }
+.hc input { min-width:0; max-width:100% }
+.hc button,.hc input { font-size:.86rem; padding:6px 10px }
+.hc-filters { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px }
+.hc-filters button { justify-content:space-between; color:var(--muted); font-weight:500 }
+.hc-filters strong { color:var(--ink); font-size:1rem; font-variant-numeric:tabular-nums }
+.hc-filters [aria-pressed=true] { background:var(--tint); border-color:var(--teal); color:var(--teal) }
+.hc-list { max-height:58vh; overflow:auto; padding:4px }
+.hc-entry { display:grid; grid-template-columns:110px repeat(2,minmax(0,1fr)); align-items:center; gap:10px; padding:11px 0; border-top:1px solid var(--line) }
+.hc-entry > div { font-size:.84rem; color:var(--teal) }
+.hc-entry small { display:block; font-size:.79rem }
+.hc-entry[data-result=pending] > div { color:#8d5217 }
+.hc-entry[data-result=declared] > div { color:#524687 }
+.hc-entry[data-result=discovered] > div { color:#355f8a }
+.hc-entry button { height:100%; justify-content:start; white-space:normal }
+.hc-entry button strong { font-size:.8rem }
+@container (max-width:640px) {
+  .hc { padding:10px }
+  .hc-entry { grid-template-columns:minmax(0,1fr); gap:6px }
+  .hc-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px }
+  .hc-filters button:first-child { grid-column:1/-1 }
+  .hc input { width:100% }
+}
 .harness #project-message,.h-scope { color:var(--muted); font-size:.9rem }
 .h-scope summary { cursor:pointer; color:var(--teal); font-weight:600 }
 .h-scope p { margin-top:6px }

@@ -1,5 +1,65 @@
 import { test, expect } from '../fixture';
 
+test('compares files separately from relations and navigates both sources locally', async ({page}) => {
+  let reads = 0;
+  const nodes = [
+    {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+    {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+    {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:'found'},
+    ...Array.from({length:22},(_,i)=>({id:i+3,root:0,path:'docs/doc'+i+'.md',kind:'document',status:'found'})),
+  ];
+  const edges = [{from:0,to:2,line:0,reason:'지침 후보'},
+    ...nodes.slice(3).map(n=>({from:2,to:n.id,line:n.id,reason:'문서 링크'}))];
+  const convention = {status:'valid',candidates:[0],selected:0,items:[
+    {index:0,kind:'agent',id:'codex',line:3,status:'declared'},
+    {index:1,kind:'instruction',path:'AGENTS.md',root:0,line:4,status:'present'},
+    {index:2,kind:'skill',id:'lint',line:9,status:'blocked'},
+  ],links:[{from:0,to:1,field:'instructions',line:4},{from:0,to:2,field:'skills',line:5}]};
+  const comparison = {
+    relations:[{state:'matched',declaration:0,discovery:0},{state:'pending',declaration:1,reason:'접근 차단'},
+      ...edges.slice(1).map((_,i)=>({state:'discovered',discovery:i+1}))],
+    files:[{state:'matched',declaration:1,discovery:2},{state:'pending',declaration:2,reason:'접근 차단'},
+      ...nodes.slice(3).map(n=>({state:'discovered',discovery:n.id}))],
+  };
+  await page.route('**/api/v1/harness', route=>route.fulfill({json:[{id:'demo',names:['Demo']}]}));
+  await page.route('**/api/v1/harness/demo',route=>route.fulfill({json:{
+    nodes,edges,partial:false,unprocessed:0,budget:{files:23,file_limit:256,probes:34,probe_limit:512,skipped_references:0},
+    ...(++reads === 1 ? {comparison,convention} : {}),
+  }}));
+  await page.goto('/harness/');
+  const compare = page.getByRole('button',{name:'구조 비교'});
+  await compare.press('Enter');
+  const panel = page.getByRole('region',{name:'하네스 구조 비교'});
+  const query = panel.getByRole('searchbox');
+  await expect(page.locator('#project-report')).toContainText('파일 항목 23/256');
+  await expect(panel.locator('.hc-entry')).toHaveCount(20);
+  await panel.getByText('다음 페이지').click();
+  await expect(panel.locator('.hc-entry')).toHaveCount(4);
+  await panel.getByText('판단 보류',{exact:true}).first().click();
+  await expect(panel).toContainText('접근 차단');
+  await query.fill('nothing');
+  await expect(panel).toContainText('조건에 맞는 결과가 없어요');
+  await query.clear();
+  await panel.getByText('양쪽 일치',{exact:true}).first().click();
+  await expect(panel).toContainText('폴더 탐색');
+  await panel.getByRole('button',{name:/선언.*4행/}).press('Enter');
+  await expect(page.getByRole('heading',{name:'Codex'})).toBeFocused();
+  await compare.click();
+  await panel.getByText('발견만',{exact:true}).first().click();
+  await query.fill('doc21.md');
+  await panel.getByRole('button',{name:/문서 링크.*24행/}).click();
+  await expect(page.getByRole('heading',{name:'AGENTS.md'})).toBeFocused();
+  await compare.click();
+  await panel.getByText('파일 24').click();
+  await expect(panel).toContainText('자동 분석 · 파일 경로');
+  await page.setViewportSize({width:360,height:760});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(reads).toBe(1);
+  await page.getByRole('button',{name:'다시 읽기'}).click();
+  await expect(compare).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'선택한 항목의 연결도'})).toBeVisible();
+});
+
 test('chooses one declaration and maps distinct session folders explicitly', async ({ page }) => {
   const requests: string[] = [];
   const project = {id:'example', names:['App', 'Docs']};
