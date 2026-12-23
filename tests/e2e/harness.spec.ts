@@ -1,5 +1,72 @@
 import { test, expect } from '../fixture';
 
+test('opts in, syncs, compares saved points and separately confirms clearing', async ({page})=>{
+  const first = Date.now()-60000, second = first+30000;
+  let times:number[] = [], enabled = false, changed = false, failed = false;
+  const actions:string[] = [];
+  const report = (missing:boolean)=>({
+    nodes:[
+      {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+      {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+      {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:missing?'missing':'found'},
+    ],edges:[{from:0,to:2,reason:'지침',line:0}],partial:false,reasons:[],unprocessed:0,
+  });
+  const state = ()=>({status:'ready',enabled,days:90,times,ticket:'revision',due:enabled && changed && times.length===1});
+  await page.route('**/api/v1/harness**',route=>{
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/harness')) return route.fulfill({json:[{id:'demo',names:['Demo']}]});
+    if (path.endsWith('/demo')) return route.fulfill({json:{...report(changed),archive:state()}});
+    const [action,ticket,a,b] = path.split('/history/')[1].split('/');
+    expect(route.request().method()).toBe('POST');
+    expect(ticket).toBe('revision');
+    actions.push(action);
+    if (failed) return route.fulfill({status:409,json:{error:{code:'HISTORY_CHANGED',message:'보관 내역 변경'}}});
+    if (action==='90') { enabled=true; times=[first]; }
+    if (action==='sync') times.push(second);
+    if (action==='off') enabled=false;
+    if (action==='clear') times=[];
+    if (action==='compare') {
+      expect([Number(a),Number(b)]).toEqual(times);
+      return route.fulfill({json:{state:state(),pair:[{time:first,report:report(false)},{time:second,report:report(true)}]}});
+    }
+    return route.fulfill({json:{state:state()}});
+  });
+  await page.setViewportSize({width:360,height:760});
+  await page.goto('/harness/');
+  const panel = page.locator('#project-archive');
+  const button = (name:string)=>panel.getByRole('button',{name,exact:true});
+  await panel.locator('summary').press('Enter');
+  await expect(panel).toContainText('꺼짐');
+  expect(actions).toEqual([]);
+  await button('보관 켜기').press('Enter');
+  await expect(panel).toContainText('90일 보관 중 · 1시점');
+  changed=failed=true;
+  const refresh = page.getByRole('button',{name:'다시 읽기'});
+  await refresh.click();
+  await expect(panel.getByRole('status')).toContainText('다시 읽기');
+  await expect(page.locator('#project-report')).toContainText('AGENTS.md');
+  failed=false;
+  await refresh.click();
+  await expect(panel).toContainText('2시점');
+  await page.reload();
+  await panel.locator('summary').press('Enter');
+  await panel.getByLabel('이후 시점').selectOption(String(first));
+  await expect(button('시점 비교')).toBeDisabled();
+  await panel.getByLabel('이후 시점').selectOption(String(second));
+  await button('시점 비교').press('Enter');
+  await button('새 누락 1').click();
+  await expect(panel.locator('li')).toContainText('현재 · 누락');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await button('보관 중지').click();
+  await expect(panel).toContainText('보관 중지 · 2시점');
+  page.once('dialog',d=>d.dismiss());
+  await button('보관 기록 삭제').click();
+  expect(actions).toEqual(['90','sync','sync','compare','off']);
+  page.once('dialog',d=>d.accept());
+  await button('보관 기록 삭제').click();
+  await expect(panel).toContainText('꺼짐 · 0시점');
+});
+
 test('isolates structural history, holds partial results and forgets a removed project', async ({page})=>{
   let status = 'found', partial = false, denied = false;
   const projects = [{id:'alpha',names:['Demo']},{id:'beta',names:['Demo']}];

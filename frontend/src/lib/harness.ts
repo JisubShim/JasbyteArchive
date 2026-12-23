@@ -3,6 +3,7 @@ import { connection, type Convention } from './harness-connection';
 import { comparisonView, type Comparison } from './harness-comparison';
 import { record, type HistoryLog } from './harness-history';
 import { historyPanel } from './harness-monitor';
+import { archivePanel, syncArchive, type ArchiveState } from './harness-archive';
 import { graph } from './harness-graph';
 
 type Project = { id: string; names: string[] };
@@ -14,6 +15,7 @@ type Edge = { from: number; to: number; reason: string; line: number };
 export type Report = {
   nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[];
   convention?: Convention; comparison?:Comparison;
+  archive?:ArchiveState;
   budget?:{files:number; file_limit:number; probes:number; probe_limit:number; skipped_references:number};
 };
 const kinds: Record<string, string> = {
@@ -267,6 +269,17 @@ export function startHarness() {
   let reading = false;
   let timer:number | undefined;
   let poll:AbortController | undefined;
+  const archiveRoot = byId<HTMLDetailsElement>('project-archive');
+  const archive = archivePanel(archiveRoot,locked=>{
+    busy(locked);
+    root.inert = locked;
+    reading = locked;
+    schedule();
+  },error=>{
+    forget(error,select.value);
+    if (error instanceof RequestError && [403,404].includes(error.status))
+      failure(message,error,()=>load(select.value));
+  });
   const history = historyPanel(byId('project-history'),()=>{
     watching = !watching;
     if (!watching) cancelPoll();
@@ -279,6 +292,7 @@ export function startHarness() {
       generation++;
       poll.abort();
       poll = undefined;
+      archiveRoot.inert = false;
       reading = false;
     }
   }
@@ -296,6 +310,7 @@ export function startHarness() {
     watching = false;
     cancelPoll();
     history.reset();
+    archive.reset();
     previous = undefined;
   }
 
@@ -332,14 +347,18 @@ export function startHarness() {
     }
     attach.hidden = project.names.length >= 2;
     reading = true;
+    archiveRoot.inert = true;
     history.watching(watching,true);
     if (!automatic) message.textContent = '연결 근거를 확인하는 중…';
     try {
       const path = '/harness/' + project.id;
       if (choice) busy(true);
       if (automatic) poll = new AbortController();
+      const signal = poll && AbortSignal.any([poll.signal,AbortSignal.timeout(30000)]);
       const report = choice ? await api<Report>(path + '/convention/' + choice, {method:'POST'}) :
-        await api<Report>(path,poll ? {signal:AbortSignal.any([poll.signal,AbortSignal.timeout(30000)])} : undefined);
+        await api<Report>(path,signal ? {signal} : undefined);
+      if (run !== generation) return;
+      const archiveError = await syncArchive(project.id,report,signal);
       if (run !== generation) return;
       const now = Date.now();
       const time = new Date(now).toLocaleTimeString('ko-KR');
@@ -347,12 +366,14 @@ export function startHarness() {
       const log = record(logs.get(project.id),report,project.names,now);
       logs.set(project.id,log);
       history.update(log);
+      if (!same || archiveError) archive.show(project.id,project.names,report.archive,archiveError);
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
       if (!same) showReport(root, project, report, next => void read(next));
     } catch (error) {
       if (run !== generation) return;
       forget(error,project.id);
+      archive.reset();
       root.replaceChildren();
       const log = logs.get(project.id);
       if (log) history.update({...log,message:'읽기 실패 · 자동 확인 중지',held:true});
@@ -367,6 +388,7 @@ export function startHarness() {
     } finally {
       if (run === generation) {
         poll = undefined;
+        archiveRoot.inert = false;
         reading = false;
         if (choice) busy(false);
         schedule();

@@ -21,6 +21,17 @@
 .hh-batch [data-action] { font-size:.78rem; padding:2px 8px; background:#eeebfb; color:#574a89; border-radius:6px }
 .hh-batch [data-action=추가] { color:#106352; background:var(--tint) }
 .hh-batch [data-action=제외] { color:#9d3c2f; background:#ffede8 }
+.ha { padding:0 14px; overflow-wrap:anywhere }
+.ha summary { padding:10px 0; cursor:pointer; font-weight:600; color:var(--teal) }
+.ha summary .badge { margin-left:10px; color:var(--teal); background:var(--tint) }
+.ha[open] { padding-bottom:14px }
+.ha > p { margin:4px 0 }
+.ha-controls { display:grid; min-width:0; margin:12px 0 0; padding:0; gap:10px; border:none }
+.ha-controls .row { align-items:end }
+.ha-controls label { display:grid; gap:4px; min-width:0 }
+.ha-controls select { font-size:.85rem; padding:6px 8px; width:auto; max-width:100% }
+.ha-controls .ha-delete { color:#9d3c2f }
+.ha-result:not(:empty) { margin-top:14px; padding-top:12px; border-top:1px solid var(--line) }
 @container (max-width:640px) {
   .hh-entries { grid-template-columns:minmax(0,1fr); gap:10px }
   .hh-timeline { flex-direction:row }

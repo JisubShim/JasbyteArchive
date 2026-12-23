@@ -23,7 +23,7 @@ function detail(change:Change) {
   return row;
 }
 
-function batchView(batch:Batch) {
+export function batchView(batch:Batch) {
   const pane = el('div','','hh-batch');
   const filters = el('div','','row h-tabs');
   const rows = el('ul');
@@ -77,7 +77,7 @@ export function historyPanel(root:HTMLElement, toggle:()=>void) {
   bar.append(info,actions);
   const body = el('div','','hh-body');
   const entries = el('div','','hh-entries');
-  body.append(el('small','이 화면에서만 최근 변경 20회를 기억해요. 선언과 자동 근거를 따로 셉니다. 제외는 분석에서 더 이상 보이지 않는다는 뜻이에요.'),entries);
+  body.append(el('small','페이지 이력은 최근 변경 20회를 기억해요. 선언과 자동 근거를 따로 셉니다. 제외는 분석에서 더 이상 보이지 않는다는 뜻이에요.'),entries);
   root.append(bar,body);
   let shown:Batch[] | undefined;
   function reset() {
