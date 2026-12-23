@@ -48,6 +48,15 @@
 #zoom img { max-width:none; min-width:min(55vw,400px) }
 .post-text { white-space:pre-wrap; overflow-wrap:anywhere; max-height:24rem; overflow:auto; padding:14px; background:var(--tint); border-radius:10px }
 #review-result textarea { width:100%; resize:vertical }
+.velog-mapping { padding-block:18px; border-block:1px solid var(--line); gap:12px }
+.velog-mapping textarea { font-family:Consolas,"Malgun Gothic",monospace }
+.velog-mapping .mapping-info { flex:1; min-width:min(240px,100%) }
+.velog-mapping code { display:block; font-size:.86rem; color:var(--teal); margin-top:4px }
+.velog-mapping .asset-row > .stack { width:100%; border-top:1px solid var(--line); padding-top:10px; gap:8px }
+.velog-mapping label { font-size:.9rem; gap:6px }
+.velog-mapping input[type=text] { width:6.5em; padding:6px 9px }
+.velog-mapping input[type=checkbox] { accent-color:var(--teal); width:17px; height:17px }
+.velog-mapping p:empty { display:none }
 #history, #publication, #velog-import { overflow-wrap:anywhere; min-width:0 }
 #publication { scroll-margin-top:96px }
 #publication .comparison > * { min-width:0 }

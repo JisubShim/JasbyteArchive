@@ -1,7 +1,7 @@
 export interface Layout { center:boolean; width:string }
 export interface HtmlPicture extends Layout { src:string; alt:string }
 
-function widthOf(value:string) {
+export function widthOf(value:string) {
   const m=/^([1-9]\d{0,3})(px|%)?$/i.exec(value);
   if (!m || Number(m[1])>(m[2]==='%'?100:8192)) return;
   return m[1]+(m[2]==='%'?'%':'px');

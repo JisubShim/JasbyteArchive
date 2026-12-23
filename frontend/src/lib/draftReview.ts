@@ -3,11 +3,13 @@ import { match, type Draft } from './blog';
 import { markdown } from './markdown';
 
 import { approveExport } from './velogExport';
+import type { Placement } from './velogMapping';
 
 export interface Output {
   title:string; body:string; tags:string[];
   links:{host:string;url:string}[];
   images:{number:number;alt:string;uses:string[]}[];
+  placements:Placement[];
 }
 interface Preview {
   public?:Output; issues:{location:string;reason:string}[];
@@ -55,12 +57,14 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
     });
     article.append(body);
     result.append(article);
+    const thumbnails:HTMLImageElement[] = [];
     if (output.images.length) result.append(el('h3','선택한 이미지'));
     for (const item of output.images) {
       const row = el('div','','asset-row');
       const img = el('img');
       img.src = image(item.number)!;
       img.alt = item.alt;
+      thumbnails.push(img);
       row.append(img,el('strong','이미지 ' + item.number),el('span',item.alt),
         el('small',item.uses.join(' · ')),button('이미지 확대',()=>zoom(img)));
       result.append(row);
@@ -71,6 +75,7 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
       line.append(el('strong',link.host), el('p',link.url));
       result.append(line);
     }
+    return thumbnails;
   }
 
   function consent(label:string) {
@@ -103,7 +108,7 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
         for (const issue of response.issues) result.append(el('p',issue.location + ' · ' + issue.reason,'error'));
         return;
       }
-      render(response,response.public);
+      const thumbnails = render(response,response.public);
       if (exporting) {
         result.append(el('h3','옮길 Markdown'),el('pre',response.public.body,'post-text'));
       }
@@ -114,7 +119,7 @@ export function bindReview(path:string, current:()=>Draft, blocked:()=>boolean) 
         if (blocked() || ticket !== generation) return;
         finish.disabled = rights.disabled = sensitive.disabled = true;
         if (exporting) {
-          await approveExport(result,path,draft.revision,response.prepare_id!,
+          await approveExport(result,path,draft.revision,response.prepare_id!,thumbnails,
             ()=>ticket === generation && !blocked(),()=>preview(true));
           if (ticket === generation) panel.scrollIntoView();
           return;
