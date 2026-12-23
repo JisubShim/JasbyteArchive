@@ -17,7 +17,7 @@ type Fact = {
 };
 type Snapshot = { scope:string; facts:Map<string, Fact>; time:number };
 export type Change = {
-  action:'추가'|'제외'|'변경'; before?:Fact; after?:Fact; missing:boolean; pending:boolean;
+  action:'추가'|'제외'|'변경'; before?:Fact; after?:Fact; missing:boolean; pending:boolean; resolved:boolean;
 };
 export type Batch = {
   time:number; from:number; rows:Change[]; counts:Record<Change['action'],number>;
@@ -103,10 +103,13 @@ function changes(previous:Snapshot, current:Snapshot):Batch {
     const action = !before ? '추가' : !after ? '제외' : '변경';
     const lost = after?.status === '누락' && before?.status !== '누락';
     const held = after?.verdict === verdicts.pending && before?.verdict !== verdicts.pending;
+    const resolved = !!before && !!after && before.path?.toLowerCase()===after.path?.toLowerCase() && (
+      (before.status==='누락' && ['발견','빈 파일','실행 미확인','파일 확인'].includes(after.status)) ||
+      (!!before.verdict && before.verdict!==verdicts.matched && after.verdict===verdicts.matched));
     counts[action]++;
     if (lost) missing++;
     if (held) pending++;
-    rows.push({action,before,after,missing:lost,pending:held});
+    rows.push({action,before,after,missing:lost,pending:held,resolved});
   }
   const rank = (r:Change) => r.missing ? 0 : r.pending ? 1 : (r.after ?? r.before)!.source === '선언' ? 2 : 3;
   rows.sort((a,b)=>rank(a)-rank(b));

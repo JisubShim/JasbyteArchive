@@ -1,5 +1,52 @@
 import { test, expect } from '../fixture';
 
+test('dashboard switches windows, opens the indicated pair and clears stale diagnostics', async ({page})=>{
+  const day = 86400000, now = Date.now();
+  const times = [now-12*day,now-3*day,now-day];
+  const trend = times.map((time,i)=>({time,totals:{missing:i===0?1:0},recovered:i===1?1:0}));
+  const projects = [{id:'first',names:['Demo']},{id:'second',names:['Other']}];
+  const report = (missing:boolean)=>({
+    nodes:[
+      {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+      {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+      {id:2,root:0,path:'sample.md',kind:'document',status:missing?'missing':'found'},
+    ],edges:[{from:0,to:2,reason:'문서 링크',line:1}],partial:false,reasons:[],unprocessed:0,
+  });
+  let status = 'held';
+  await page.route('**/api/v1/harness**',route=>{
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/harness')) return route.fulfill({json:projects});
+    if (path.endsWith('/second')) return route.fulfill({json:{...report(false),partial:status==='held',
+      archive:{status,enabled:false,current:{missing:0}}}});
+    const state = {status:'ready',enabled:false,days:30,ticket:'v',times,trend,current:{missing:1}};
+    if (path.endsWith('/first')) return route.fulfill({json:{...report(true),archive:state}});
+    expect(path).toBe('/api/v1/harness/first/history/compare/v/'+times[0]+'/'+times[1]);
+    return route.fulfill({json:{state,pair:[{time:times[0],report:report(true)},{time:times[1],report:report(false)}]}});
+  });
+  await page.goto('/harness/');
+  const panel = page.locator('#project-dashboard');
+  await panel.locator('summary').press('Enter');
+  await panel.locator('[data-metric=missing]').press('Enter');
+  await expect(panel.locator('li')).toContainText('Demo/sample.md');
+  await expect(panel).toContainText('누락 복구 0건');
+  await panel.getByText('최근 30일').press('Enter');
+  await expect(panel).toContainText('누락 복구 1건');
+  await expect(panel.locator('.hd-delta')).toHaveText('-1');
+  await page.setViewportSize({width:360,height:800});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await panel.getByRole('button',{name:/변화 상세/}).first().press('Enter');
+  await expect(page.locator('.ha-result')).toBeFocused();
+  await page.locator('.ha-result').getByRole('button',{name:'해결 근거 1'}).click();
+  await expect(page.locator('.ha-result li')).toContainText('sample.md');
+  await page.locator('#project').selectOption('second');
+  await expect(panel).toContainText('진단 보류');
+  await expect(panel.locator('.hd-point')).toHaveCount(0);
+  await expect(panel).not.toContainText('sample.md');
+  status='unavailable';
+  await page.getByRole('button',{name:'다시 읽기'}).click();
+  await expect(panel).toContainText('보관 상태를 확인');
+});
+
 test('opts in, syncs, compares saved points and separately confirms clearing', async ({page})=>{
   const first = Date.now()-60000, second = first+30000;
   let times:number[] = [], enabled = false, changed = false, failed = false;
@@ -11,7 +58,8 @@ test('opts in, syncs, compares saved points and separately confirms clearing', a
       {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:missing?'missing':'found'},
     ],edges:[{from:0,to:2,reason:'지침',line:0}],partial:false,reasons:[],unprocessed:0,
   });
-  const state = ()=>({status:'ready',enabled,days:90,times,ticket:'revision',due:enabled && changed && times.length===1});
+  const state = ()=>({status:'ready',enabled,days:90,times,ticket:'revision',due:enabled && changed && times.length===1,
+    current:{missing:changed?1:0},trend:times.map(time=>({time,totals:{missing:time===first?0:1}}))});
   await page.route('**/api/v1/harness**',route=>{
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/harness')) return route.fulfill({json:[{id:'demo',names:['Demo']}]});
@@ -40,6 +88,7 @@ test('opts in, syncs, compares saved points and separately confirms clearing', a
   expect(actions).toEqual([]);
   await button('보관 켜기').press('Enter');
   await expect(panel).toContainText('90일 보관 중 · 1시점');
+  await expect(page.locator('#project-dashboard')).toContainText('변화 확인에는 두 시점');
   changed=failed=true;
   const refresh = page.getByRole('button',{name:'다시 읽기'});
   await refresh.click();
@@ -65,6 +114,7 @@ test('opts in, syncs, compares saved points and separately confirms clearing', a
   page.once('dialog',d=>d.accept());
   await button('보관 기록 삭제').click();
   await expect(panel).toContainText('꺼짐 · 0시점');
+  await expect(page.locator('#project-dashboard .hd-point')).toHaveCount(0);
 });
 
 test('isolates structural history, holds partial results and forgets a removed project', async ({page})=>{

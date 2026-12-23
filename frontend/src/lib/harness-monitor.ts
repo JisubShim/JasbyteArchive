@@ -13,6 +13,7 @@ function detail(change:Change) {
   title.append(el('b',item.source+' · '+item.kind));
   if (change.missing) title.append(el('span','새 누락','badge'));
   if (change.pending) title.append(el('span','새 보류','badge'));
+  if (change.resolved) title.append(el('span','해결 근거','hh-resolved'));
   content.append(title,el('p',item.label));
   for (const [label, fact] of [['이전',change.before],['현재',change.after]] as const) {
     if (!fact) continue;
@@ -35,7 +36,7 @@ export function batchView(batch:Batch) {
   const tests:Record<string,(r:Change)=>boolean> = {
     전체:()=>true, 선언:r=>(r.after ?? r.before)!.source === '선언',
     자동:r=>(r.after ?? r.before)!.source === '자동',
-    '새 누락':r=>r.missing, '새 보류':r=>r.pending,
+    '새 누락':r=>r.missing, '새 보류':r=>r.pending, '해결 근거':r=>r.resolved,
   };
   function filter(name:string) {
     for (const tab of filters.querySelectorAll('button'))

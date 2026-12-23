@@ -2,10 +2,12 @@ import { api, button, el, RequestError } from './api';
 import type { Report } from './harness';
 import { record } from './harness-history';
 import { batchView } from './harness-monitor';
+import type { Totals, Point } from './harness-metrics';
 
 export type ArchiveState = {
   status:'ready'|'held'|'unavailable'; enabled:boolean; days:number; times?:number[];
   ticket?:string; due:boolean;
+  current?:Totals; trend?:Point[];
 };
 type Saved = {state:ArchiveState; pair?:{time:number;report:Report}[]};
 const date = (value:number)=>new Date(value).toLocaleString('ko-KR',{hour12:false});
@@ -31,12 +33,15 @@ function problem(error:unknown) {
   return (error instanceof RequestError ? error.message : '이력 보관 요청의 결과를 확인할 수 없어요.')+' 다시 읽기로 확인하세요.';
 }
 
-export function archivePanel(root:HTMLDetailsElement, lock:(value:boolean)=>void, failed:(error:unknown)=>void) {
+export function archivePanel(root:HTMLDetailsElement, lock:(value:boolean)=>void, failed:(error:unknown)=>void,
+  changed:(state:ArchiveState)=>void) {
+  let openPair:((a:number,b:number)=>void) | undefined;
   let generation = 0;
   let active = false;
   const notice = el('p','','h-alert');
   notice.setAttribute('role','status');
   function reset() {
+    openPair = undefined;
     generation++;
     if (active) lock(false);
     active = false;
@@ -47,6 +52,7 @@ export function archivePanel(root:HTMLDetailsElement, lock:(value:boolean)=>void
   function show(id:string, names:string[], state?:ArchiveState, error = '') {
     if (!state) { reset(); return; }
     const run = ++generation;
+    openPair = undefined;
     root.hidden = false;
     const times = state.times ?? [];
     const summary = el('summary','이력 보관');
@@ -89,6 +95,7 @@ export function archivePanel(root:HTMLDetailsElement, lock:(value:boolean)=>void
           else output.append(el('p',log.held || initial.held ? '이 시점은 비교할 수 없어요.' : '두 시점의 구조가 같아요.'));
         } else {
           show(id,names,result.state);
+          changed(result.state);
           root.querySelector('summary')?.focus();
         }
       } catch (e) {
@@ -144,6 +151,20 @@ export function archivePanel(root:HTMLDetailsElement, lock:(value:boolean)=>void
         compare.disabled = Number(from.value) >= Number(to.value);
         warning.hidden = !compare.disabled;
       };
+      openPair = async (a,b)=>{
+        if (active || root.inert || !times.includes(a) || !times.includes(b) || a>=b) return;
+        root.open = true;
+        from.value = String(a);
+        to.value = String(b);
+        compare.disabled = false;
+        warning.hidden = true;
+        await act('compare','/'+a+'/'+b);
+        if (run!==generation) return;
+        const destination = notice.hidden ? output : notice;
+        destination.tabIndex = -1;
+        destination.focus();
+        destination.scrollIntoView({block:'center'});
+      };
       row.append(compare,warning);
       controls.append(el('b','보관 시점 비교'),row);
     } else if (state.enabled) {
@@ -153,5 +174,5 @@ export function archivePanel(root:HTMLDetailsElement, lock:(value:boolean)=>void
       el('p','연결 해제와 보관 중지는 기록을 남겨요. 같은 폴더를 같은 순서로 다시 연결하고 동일하게 대응하세요.','muted'),
       controls,notice,output);
   }
-  return {reset,show};
+  return {reset,show,compare:(a:number,b:number)=>openPair?.(a,b)};
 }

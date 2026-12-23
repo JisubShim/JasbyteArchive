@@ -4,6 +4,7 @@ import { comparisonView, type Comparison } from './harness-comparison';
 import { record, type HistoryLog } from './harness-history';
 import { historyPanel } from './harness-monitor';
 import { archivePanel, syncArchive, type ArchiveState } from './harness-archive';
+import { dashboard } from './harness-dashboard';
 import { graph } from './harness-graph';
 
 type Project = { id: string; names: string[] };
@@ -270,16 +271,24 @@ export function startHarness() {
   let timer:number | undefined;
   let poll:AbortController | undefined;
   const archiveRoot = byId<HTMLDetailsElement>('project-archive');
+  const dashboardRoot = byId<HTMLDetailsElement>('project-dashboard');
   const archive = archivePanel(archiveRoot,locked=>{
     busy(locked);
     root.inert = locked;
+    dashboardRoot.inert = locked;
     reading = locked;
     schedule();
   },error=>{
     forget(error,select.value);
     if (error instanceof RequestError && [403,404].includes(error.status))
       failure(message,error,()=>load(select.value));
+  },state=>{
+    const project = projects.find(p=>p.id===select.value);
+    if (!project || previous?.id!==project.id) return;
+    previous.report.archive = state;
+    diagnosis.show(previous.report,project.names);
   });
+  const diagnosis = dashboard(dashboardRoot,archive.compare);
   const history = historyPanel(byId('project-history'),()=>{
     watching = !watching;
     if (!watching) cancelPoll();
@@ -293,6 +302,7 @@ export function startHarness() {
       poll.abort();
       poll = undefined;
       archiveRoot.inert = false;
+      dashboardRoot.inert = false;
       reading = false;
     }
   }
@@ -311,6 +321,7 @@ export function startHarness() {
     cancelPoll();
     history.reset();
     archive.reset();
+    diagnosis.reset();
     previous = undefined;
   }
 
@@ -348,6 +359,7 @@ export function startHarness() {
     attach.hidden = project.names.length >= 2;
     reading = true;
     archiveRoot.inert = true;
+    dashboardRoot.inert = true;
     history.watching(watching,true);
     if (!automatic) message.textContent = '연결 근거를 확인하는 중…';
     try {
@@ -366,7 +378,10 @@ export function startHarness() {
       const log = record(logs.get(project.id),report,project.names,now);
       logs.set(project.id,log);
       history.update(log);
-      if (!same || archiveError) archive.show(project.id,project.names,report.archive,archiveError);
+      if (!same || archiveError) {
+        archive.show(project.id,project.names,report.archive,archiveError);
+        diagnosis.show(report,project.names,archiveError);
+      } else diagnosis.refresh();
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
       if (!same) showReport(root, project, report, next => void read(next));
@@ -374,6 +389,7 @@ export function startHarness() {
       if (run !== generation) return;
       forget(error,project.id);
       archive.reset();
+      diagnosis.reset();
       root.replaceChildren();
       const log = logs.get(project.id);
       if (log) history.update({...log,message:'읽기 실패 · 자동 확인 중지',held:true});
@@ -389,6 +405,7 @@ export function startHarness() {
       if (run === generation) {
         poll = undefined;
         archiveRoot.inert = false;
+        dashboardRoot.inert = false;
         reading = false;
         if (choice) busy(false);
         schedule();
