@@ -43,6 +43,14 @@ internal sealed record HarnessRoot(string PathName, (uint Volume, ulong File) Id
             yield return Path.GetFileName(entry);
     }
 
+    // Check possible roots without reading or parsing candidate contents.
+    internal bool ContainsFile(string relative)
+    {
+        using var chain = new Chain();
+        try { chain.Open(Resolve(relative), false, out _, this); return true; }
+        catch (FileNotFoundException) { return false; }
+    }
+
     internal string Read(string relative, bool script, int remaining)
     {
         using var chain = new Chain();

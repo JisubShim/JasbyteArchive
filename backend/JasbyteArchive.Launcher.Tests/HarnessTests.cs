@@ -55,6 +55,81 @@ public sealed class HarnessTests : IDisposable
     }
 
     [Fact]
+    public void HintsResolveAcrossRootsButLinksStayRelativeAndArgumentsRemainPrivate()
+    {
+        var code = Folder("app");
+        var manual = Folder("handbook");
+        File.WriteAllText(Path.Join(code, "AGENTS.md"), "`../handbook/AGENTS.md`");
+        File.WriteAllText(Path.Join(manual, "AGENTS.md"), "[instructions](docs/work.md)");
+        File.WriteAllText(Path.Join(Folder("handbook/docs"), "work.md"), """
+            `check.ps1` [broken](check.ps1) `shared.md` `example.md`
+            `node --test tests/run.mjs private-source-marker` `git ls-files -- AGENTS.md`
+            `pwsh -File check.ps1 -Arg private-source-marker` `npm.cmd ci`
+            `node ../private-source-marker/run.js` [outside](../../private-source-marker/details.md)
+            """);
+        File.WriteAllText(Path.Join(code, "check.ps1"), "throw 'should not run'");
+        File.WriteAllText(Path.Join(Folder("app/tests"), "run.mjs"), "throw 'should not run'");
+        foreach (var folder in new[] { code, manual })
+            File.WriteAllText(Path.Join(folder, "shared.md"), "[not selected](exposed.md)");
+        var report = new HarnessScan([Select(code), Select(manual)], default).Read();
+        Assert.False(report.Partial);
+        var actual = Assert.Single(report.Nodes, n => n.Status == "unverified" && n.Path == "check.ps1");
+        Assert.Equal(0, actual.Root);
+        Assert.Equal("docs/check.ps1", Assert.Single(report.Nodes, n => n.Status == "missing").Path);
+        Assert.Contains(report.Edges, e => e.To == actual.Id && e.Reason.Contains("다른 루트") && e.Line == 1);
+        Assert.Contains(report.Edges, e => e.To == actual.Id && e.Reason.Contains("명령 대상") && e.Line == 3);
+        Assert.Contains(report.Nodes, n => n.Status == "ambiguous" && n.Path == "shared.md");
+        Assert.Contains(report.Nodes, n => n.Status == "review" && n.Path == "example.md");
+        Assert.Contains(report.Nodes, n => n.Status == "unverified" && n.Path == "tests/run.mjs");
+        Assert.DoesNotContain(report.Nodes, n => n.Path.Contains("exposed") || n.Path.StartsWith("git ") ||
+            n.Path.StartsWith("node ") || n.Path.StartsWith("pwsh ") || n.Path == "npm.cmd");
+        Assert.DoesNotContain("private-source-marker", JsonSerializer.Serialize(report));
+        Assert.Contains(report.Nodes, n => n.Status == "outside");
+    }
+
+    [Fact]
+    public void PrioritizesSkillEvidenceAndStillLinksKnownTargetsAfterFileLimit()
+    {
+        var folder = Folder("large");
+        File.WriteAllText(Path.Join(folder, "AGENTS.md"), "[history](docs/log.md) [skill](skills/check/SKILL.md)");
+        File.WriteAllText(Path.Join(Folder("large/skills/check"), "SKILL.md"), "`verify.ps1`");
+        File.WriteAllText(Path.Join(folder, "verify.ps1"), "exit 1");
+        File.WriteAllText(Path.Join(Folder("large/.agents/skills/check"), "SKILL.md"), "local");
+        File.WriteAllText(Path.Join(Folder("large/.claude/skills/test"), "SKILL.md"), "local");
+        File.WriteAllText(Path.Join(Folder("large/docs"), "log.md"),
+            string.Join("\n", Enumerable.Range(0, 170).Select(i => $"[entry](note{i}.md)")) + "\n[again](../verify.ps1)");
+        var report = new HarnessScan([Select(folder)], default).Read();
+        Assert.True(report.Partial);
+        Assert.Contains(report.Reasons, reason => reason.Contains("파일 항목"));
+        Assert.Equal(0, report.Unprocessed);
+        var source = Assert.Single(report.Nodes, n => n.SkillLocation == "참조 원본");
+        Assert.Contains(report.Nodes, n => n.SkillLocation == "Codex 설치 위치");
+        Assert.Contains(report.Nodes, n => n.SkillLocation == "Claude Code 설치 위치");
+        var script = Assert.Single(report.Nodes, n => n.Path == "verify.ps1");
+        var history = Assert.Single(report.Nodes, n => n.Path == "docs/log.md");
+        Assert.True(history.Incomplete);
+        Assert.False(source.Incomplete);
+        Assert.Contains(report.Edges, e => e.From == source.Id && e.To == script.Id);
+        Assert.Contains(report.Edges, e => e.From == history.Id && e.To == script.Id);
+    }
+
+    [Fact]
+    public void ReportsUnprocessedDocumentsWhenConnectionLimitIsReached()
+    {
+        var folder = Folder("dense");
+        var docs = Folder("dense/docs");
+        var references = string.Join("\n", Enumerable.Range(0, 50).Select(i => $"[item](page{i}.md)"));
+        File.WriteAllText(Path.Join(folder, "AGENTS.md"), "[start](docs/page0.md)");
+        for (int i = 0; i < 50; i++) File.WriteAllText(Path.Join(docs, $"page{i}.md"), references);
+        var report = new HarnessScan([Select(folder)], default).Read();
+        Assert.True(report.Partial);
+        Assert.Equal(1600, report.Edges.Count);
+        Assert.True(report.Unprocessed > 0);
+        Assert.Contains(report.Reasons, reason => reason.Contains("연결"));
+        Assert.True(report.Nodes.Count(n => n.Incomplete) >= report.Unprocessed);
+    }
+
+    [Fact]
     public void RejectsHardLinksPrivateFilesOversizeAndReplacedFolders()
     {
         var path = Folder("source");
