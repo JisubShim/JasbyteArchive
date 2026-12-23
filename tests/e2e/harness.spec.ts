@@ -484,17 +484,23 @@ test('follows shared declarations, keeps evidence directional and clears stale g
   await graph.getByRole('button',{name:/review.*스킬 사용.*3행/}).click();
   await nodes.getByRole('button',{name:/검사.*lint/}).click();
   await expect(graph).toContainText('검사를 실행하지 않았습니다');
-  await graph.getByRole('button',{name:/find.*검사 지정.*10행/}).click();
-  await expect(heading).toHaveText('find');
-  await expect(graph).toContainText('harness.yaml · 7행');
-  await nodes.getByRole('button',{name:/계획.*누락/}).click();
+  await graph.getByRole('button',{name:/연결된 명세 1개/}).click();
+  const files = page.getByRole('region',{name:'하네스 산출물'});
+  await expect(files.locator('summary')).toBeFocused();
+  await expect(files.locator('summary')).toContainText('find');
+  await expect(files).toContainText('harness.yaml · 7행');
+  await expect(files.locator('[data-file="6"]')).toContainText('누락');
+  await expect(files.locator('[data-file="7"]')).toContainText('확인 불가');
+  for (const edge of links.slice(5))
+    await expect(files.locator('[data-file="'+edge.to+'"]')).toContainText('harness.yaml · '+edge.line+'행');
+  await files.getByRole('button',{name:/lint.*검사 지정.*10행/}).click();
+  await expect(heading).toHaveText('lint');
   await graph.getByRole('button',{name:'← 이전'}).click();
-  await expect(heading).toHaveText('find');
-  await nodes.getByRole('button',{name:/작업.*확인 불가/}).click();
+  await expect(heading).toHaveText('review');
   await graph.getByRole('button',{name:'전체 구조'}).click();
-  await expect(nodes.getByRole('button')).toHaveCount(9);
-  await expect(nodes.locator('.react-flow__edge')).toHaveCount(7);
-  for (const edge of links)
+  await expect(nodes.getByRole('button')).toHaveCount(6);
+  await expect(nodes.locator('.react-flow__edge')).toHaveCount(4);
+  for (const edge of links.slice(0,4))
     await expect(nodes.locator('.react-flow__edge[data-id="'+edge.from+'-'+edge.field+'-'+edge.to+'"] path.react-flow__edge-path')).toHaveAttribute('marker-end',/url/);
   await graph.getByRole('button',{name:'그래프 확대'}).click();
   await expect(graph).toContainText('115%');
@@ -541,7 +547,7 @@ test('follows shared declarations, keeps evidence directional and clears stale g
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.getByRole('button',{name:'자동 분석',exact:true}).click();
   await expect(graph).toBeHidden();
-  await page.getByRole('button',{name:'선언 그래프',exact:true}).click();
+  await page.getByRole('button',{name:'구성 요소 6',exact:true}).click();
   await expect(heading).toHaveText('독립 규칙');
   await graph.getByText('상세 보기',{exact:true}).click();
   await expect(graph.getByText('rules/orphan.md',{exact:true})).toBeVisible();
@@ -670,4 +676,67 @@ test('reports incomplete work, uncertain references and project skill locations 
   await expect(page.getByRole('searchbox',{name:'항목 찾기'})).toHaveValue('확인 필요');
   await page.getByRole('button',{name:/경로 불명확.*example/}).click();
   await expect(map).toContainText('예시나 설치 예정 경로');
+});
+
+test('walks declared conditions without executing anything and separates outputs on every entry path',async({page})=>{
+  const items = [
+    {kind:'agent',id:'codex'},{kind:'instruction',path:'AGENTS.md'},
+    {kind:'agent',id:'claude-code'},{kind:'check',id:'review',path:'test.ps1'},
+    {kind:'specification',id:'demo',path:'docs/spec.md'},{kind:'plan',path:'docs/plan.md'},
+  ].map((item,index)=>({...item,index,line:index+1,status:index===5?'missing':'present'}));
+  const links = [{from:0,to:1,field:'instructions',line:2},{from:4,to:5,field:'plan',line:6},
+    {from:4,to:3,field:'checks',line:7}];
+  const step = {id:'start',title:'시작',summary:'승인 확인',description:'범위를 확인해요.',line:4,
+    refs:[{index:1,line:12}],options:[]};
+  const testStep = {...step,id:'check',title:'변경 검사',branch:{when:'실패',title:'수정',description:'수정 후 재검사',resume:'start'},
+    options:[{label:'낮음',description:'선택 검사',check:3},{label:'높음',description:'전체 검사',check:3}]};
+  const routes = [{id:'app',agent:'codex',title:'구현',focus:'check',steps:[step,testStep]},
+    {id:'audit',agent:'claude-code',title:'검토',focus:'check',steps:[{...testStep,
+      branch:{when:'실패',title:'오류 보고',description:'수정 없이 종료'}}]}];
+  let reads=0;
+  await page.route('**/api/v1/harness', r=>r.fulfill({json:[{id:'demo',names:['App']}]}));
+  await page.route('**/api/v1/harness/demo',r=>{
+    expect(r.request().method()).toBe('GET');
+    return r.fulfill({json:{partial:false,nodes:[],edges:[],unprocessed:0,
+      convention:{status:'valid',selected:0,candidates:[0],items,links},
+      comparison:{files:[{state:'declared',declaration:5}],relations:[{state:'declared',declaration:1}]},
+      workflow:++reads===1?{status:'valid',routes}:{status:'invalid',error:{message:'잘못된 참조',line:13}}}});
+  });
+  await page.goto('/harness/');
+  const flow=page.getByRole('region',{name:'하네스 워크플로우'});
+  const graph=page.getByRole('region',{name:'하네스 선언 그래프'});
+  const files=page.getByRole('region',{name:'하네스 산출물'});
+  await expect(flow.locator('h2')).toHaveText('변경 검사');
+  await expect(graph).toBeHidden();
+  await flow.getByRole('button',{name:'높음'}).press('Enter');
+  await expect(flow).toContainText('전체 검사');
+  await flow.locator('summary').click();
+  await expect(flow).toContainText('지정한 12행');
+  await flow.getByRole('button',{name:/실패.*수정/}).click();
+  await flow.getByRole('button',{name:/복귀.*시작/}).click();
+  await expect(flow.locator('h2')).toHaveText('시작');
+  await flow.getByLabel('요청 유형').selectOption('audit');
+  await flow.getByRole('button',{name:/실패.*오류 보고/}).click();
+  await expect(flow).toContainText('수정 없이 종료');
+  await expect(flow.getByRole('button',{name:/복귀/})).toHaveCount(0);
+  await page.setViewportSize({width:360,height:740});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await flow.getByRole('button',{name:/변경 검사/}).click();
+  await flow.getByRole('button',{name:'검사 파일 보기 →'}).click();
+  await expect(graph.locator('h2')).toHaveText('review');
+  await page.getByRole('button',{name:'구조 비교'}).click();
+  await page.getByRole('button',{name:'파일 1'}).click();
+  await page.getByRole('button',{name:/선언.*계획.*6행/}).click();
+  await expect(files.locator('summary')).toBeFocused();
+  await expect(files.locator('[data-file="5"]')).toContainText('누락');
+  await files.getByLabel('산출물 검색').fill('missing');
+  await expect(files.locator('summary')).toHaveCount(1);
+  await files.getByLabel('산출물 검색').fill('nothing');
+  await expect(files).toContainText('일치하는 산출물이 없습니다');
+  expect(reads).toBe(1);
+  await page.getByRole('button',{name:'다시 읽기'}).click();
+  await expect(graph).toBeVisible();
+  await page.getByRole('button',{name:/워크플로우.*확인 필요/}).click();
+  await expect(flow).toContainText('잘못된 참조');
+  await expect(flow.getByLabel('요청 유형')).toHaveCount(0);
 });

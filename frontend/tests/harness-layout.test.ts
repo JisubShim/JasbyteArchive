@@ -1,3 +1,4 @@
+import { sections } from '../src/lib/harness-sections';
 import { describe, expect, it } from 'vitest';
 import { layout, matches, nameOf, type Entry, type Relation } from '../src/lib/harness-layout';
 
@@ -47,6 +48,17 @@ describe('declaration layout', () => {
       expect(card.left+card.width).toBeLessThan(300);
       if (i) expect(card.top).toBeGreaterThan(cards[i-1].top+cards[i-1].height);
     });
+  });
+  it('preserves every original index and every edge when separating shared outputs', () => {
+    const second:Entry = {index:14,kind:'specification',id:'other',status:'present',line:13};
+    const more:Relation[] = [...links,{from:14,to:10,field:'tasks',line:15}];
+    const split = sections([...items,second],more);
+    expect(split.core.map(e=>e.index)).toEqual([6,2,4,7,3]);
+    expect(split.ids.size).toBe(3);
+    expect(split.groups.map(g=>g.documents[0].entry.index)).toEqual([10,10]);
+    expect(split.groups[0].checks[0].entry.index).toBe(3);
+    const docs = split.groups.flatMap(g=>[...g.documents,...g.checks].map(d=>d.edge));
+    expect([...split.links,...docs].sort((a,b)=>a.line-b.line)).toEqual(more);
   });
   it('supports state, type, ID, alias and relative path searches', () => {
     for (const [query,index] of [['차단',6],['미연결',9],['누락',3],['확인 불가',10],['스킬',7],

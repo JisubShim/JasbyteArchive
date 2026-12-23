@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Handle, MarkerType, Position, ReactFlow, type Node, type NodeProps,
   type ReactFlowInstance } from '@xyflow/react';
 import '@xyflow/react/style.css';
+import type { Sections } from './harness-sections';
 import { fields, layout, matches, nameOf, statusNames, types, type Entry, type Relation } from './harness-layout';
 
 const symbols = {
@@ -64,7 +65,7 @@ function Card({data:{item,active,vertical,group,compact}}:NodeProps<FlowCard>) {
 const nodeTypes = {card:Card};
 type GraphModel = ReturnType<typeof layout>;
 type Commands = { select:(id:number)=>void; center:()=>void };
-type Props = {items:Entry[]; links:Relation[]; names:string[]; ref:Ref<Commands>};
+type Props = {items:Entry[]; links:Relation[]; names:string[]; groups:Sections['groups']; related:(id:number)=>void; ref:Ref<Commands>};
 
 function Canvas({model,selected,overview,select,width,reset}:{
   model:GraphModel; selected:number; overview:boolean; select:(id:number)=>void; width:number; reset:()=>void;
@@ -140,7 +141,7 @@ function Canvas({model,selected,overview,select,width,reset}:{
   </div>;
 }
 
-function Graph({items,links,names,ref}:Props) {
+function Graph({items,links,names,groups,related,ref}:Props) {
   const initial = items.find(item=>item.kind==='skill' && links.some(link=>link.from===item.index))
     ?? items.find(item=>item.kind==='agent') ?? items[0];
   const [trail,setTrail] = useState([initial.index]);
@@ -155,6 +156,7 @@ function Graph({items,links,names,ref}:Props) {
   const index = new Map(items.map(item=>[item.index,item]));
   const selected = trail[cursor];
   const current = index.get(selected)!;
+  const count = groups.filter(group=>group.checks.some(check=>check.entry.index===selected)).length;
   const model = layout(items,links,selected,overview,width);
   const results = query.trim() ? items.filter(item=>matches(item,query)) : [];
   const path = current.alias && current.path ? current.alias+':'+current.path : current.path;
@@ -246,21 +248,22 @@ function Graph({items,links,names,ref}:Props) {
           '파일만 확인했으며 검사를 실행하지 않았습니다.' : notes[current.status]}</p>
       </details>
     </div>
+    {count>0 && <button className="hw-related" onClick={()=>related(selected)}>연결된 명세 {count}개 · 산출물 보기 →</button>}
     <div className="hg-evidence">
       {branch(model.incoming,true)}{branch(model.outgoing,false)}
-      {!model.incoming.length && !model.outgoing.length && <small>이 항목에 선언된 연결이 없습니다.</small>}
+      {!model.incoming.length && !model.outgoing.length && !count && <small>이 항목에 선언된 연결이 없습니다.</small>}
     </div>
   </div>;
 }
 
 // Astro owns the page. Each live report owns one React root, independent of the other panels.
-export function graph(items:Entry[], links:Relation[], names:string[]) {
+export function graph(items:Entry[], links:Relation[], names:string[], groups:Sections['groups'], related:Props['related']) {
   const root = document.createElement('section');
   root.className = 'hg';
   root.setAttribute('aria-label','하네스 선언 그래프');
   const instance = createRoot(root);
   const ref = createRef<Commands>();
-  instance.render(<Graph {...{items,links,names,ref}}/>);
+  instance.render(<Graph {...{items,links,names,groups,related,ref}}/>);
   return {root, center:()=>ref.current?.center(), select:(id:number)=>ref.current?.select(id),
     dispose:()=>instance.unmount()};
 }

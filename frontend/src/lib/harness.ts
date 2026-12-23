@@ -7,6 +7,9 @@ import { archivePanel, syncArchive, type ArchiveState } from './harness-archive'
 import { dashboard } from './harness-dashboard';
 import { connections, type Project } from './project-connections';
 import type { Caption } from './harness-layout';
+import { sections, type Workflow } from './harness-sections';
+import { workflow } from './harness-workflow';
+import { artifacts } from './harness-artifacts';
 import { graph } from './harness-graph';
 import { inspectReferences, type Candidate } from './harness-references';
 
@@ -18,6 +21,7 @@ type Edge = { from: number; to: number; reason: string; line: number; candidates
 export type Report = {
   nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[];
   convention?: Convention; comparison?:Comparison;
+  workflow?:Workflow;
   captions?:Record<number,Caption>;
   archive?:ArchiveState;
   connection_ticket?:string;
@@ -222,8 +226,23 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
   const data = report.convention;
   if (data?.status === 'valid' && data.items?.length && data.links) {
     const entries = data.items.map(item=>({...item, caption:report.captions?.[item.index]}));
-    const declared = graph(entries, data.links, project.names);
-    dispose = declared.dispose;
+    const parts = sections(entries,data.links);
+    const files = artifacts(parts,openEntry);
+    const declared = graph(parts.core,parts.links,project.names,parts.groups,check=>{
+      show(files.root);
+      files.show({check});
+    });
+    const flow = workflow(report.workflow,parts,openEntry);
+    dispose = ()=>{declared.dispose();flow.dispose();files.dispose();};
+    function openEntry(id:number) {
+      if (parts.ids.has(id)) {
+        show(files.root);
+        files.show({file:id});
+      } else {
+        show(declared.root);
+        declared.select(id);
+      }
+    }
     const automatic = el('div', '', 'stack');
     const switcher = el('div', '', 'row h-tabs hg-switch');
     switcher.setAttribute('role','group');
@@ -231,7 +250,7 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
     const comparison = el('section','','hc');
     comparison.setAttribute('aria-label','하네스 구조 비교');
     let selectAutomatic:ReturnType<typeof explore>;
-    const views = [declared.root, automatic, comparison];
+    const views = [flow.root, declared.root, files.root, automatic, comparison];
     function show(view:HTMLElement) {
       for (const [index, panel] of views.entries()) {
         panel.hidden = panel !== view;
@@ -241,17 +260,21 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
       if (view === automatic && !selectAutomatic) selectAutomatic = explore(automatic,project,report);
       if (view === comparison && !comparison.childElementCount) {
         comparisonView(comparison,project.names,report,
-          id=>{show(declared.root); declared.select(id);},
+          openEntry,
           id=>{show(automatic); selectAutomatic(id);});
       }
     }
-    switcher.append(button('선언 그래프',()=>show(declared.root)),button('자동 분석',()=>show(automatic)));
+    switcher.append(
+      button(report.workflow && report.workflow.status!=='valid'?'워크플로우 · 확인 필요':'워크플로우',()=>show(flow.root)),
+      button('구성 요소 '+parts.core.length,()=>show(declared.root)),
+      button('산출물 '+parts.ids.size,()=>show(files.root)),
+      button('자동 분석',()=>show(automatic)));
     if (report.comparison) switcher.append(button('구조 비교',()=>show(comparison)));
     const sources = el('div', '', 'row between');
     sources.append(switcher);
     if (report.partial) sources.append(el('small', '자동 분석 일부 미확인 · ' + report.reasons.join(' / '), 'h-alert'));
     root.replaceChildren(sources, ...views);
-    show(declared.root);
+    show(report.workflow?.routes?.length ? flow.root : declared.root);
   } else {
     explore(root, project, report);
   }
@@ -259,7 +282,7 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
   if (budget) {
     const usage = el('small','파일 항목 '+budget.files+'/'+budget.file_limit+' · 파일 확인 '+budget.probes+'/'+budget.probe_limit+
       '회 · 건너뛴 참조 '+budget.skipped_references+'회 · 대기 문서 '+report.unprocessed+'개','muted');
-    root.prepend(usage);
+    root.append(usage);
   }
   if (data) connection(root, project.names, data, apply);
   return dispose;

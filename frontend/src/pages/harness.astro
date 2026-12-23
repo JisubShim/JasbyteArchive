@@ -4,19 +4,20 @@ import '../styles/harness.css';
 import '../styles/harness-history.css';
 import '../styles/harness-dashboard.css';
 import '../styles/harness-graph.css';
+import '../styles/harness-workflow.css';
 ---
 <Shell section="프로젝트 하네스">
   <header class="row between">
     <div>
       <h1>프로젝트 하네스</h1>
-      <p class="muted">Codex와 Claude Code의 지침부터 검증 경로까지</p>
+      <p class="muted">요청별 작업 흐름과 적용 규칙을 확인하세요.</p>
     </div>
     <button id="pick-project" class="primary" disabled>＋ 프로젝트 연결</button>
   </header>
   <section class="harness stack" aria-label="프로젝트 분석">
     <details class="h-scope">
       <summary>읽기 전용 · 저장하지 않은 연결은 세션 종료 시 해제</summary>
-      <p>직접 선택한 로컬 폴더의 최상위 harness.yaml, 지침, 스킬, Claude 규칙과 참조 문서를 읽습니다. 선언한 파일과 검사 스크립트는 존재만 확인합니다. 개인 설정과 대화 기록은 수집하지 않습니다.</p>
+      <p>직접 선택한 로컬 폴더의 최상위 harness.yaml과 그 옆의 선택 파일 harness.workflow.yaml, 지침, 스킬, Claude 규칙과 참조 문서를 읽습니다. 선언한 파일과 검사 스크립트는 존재만 확인합니다. 개인 설정과 대화 기록은 수집하지 않습니다.</p>
       <p>별도 문서 폴더는 ‘자료 폴더 추가’로 연결하세요. 다시 열 때 복원하려면 ‘프로젝트 등록’에서 자동 연결을 선택하고 저장하세요.</p>
     </details>
     <div class="row between" id="project-controls" hidden>
@@ -29,10 +30,10 @@ import '../styles/harness-graph.css';
     </div>
     <details id="project-registrations" class="hp" hidden></details>
     <div id="project-message" role="status"></div>
+    <div id="project-report" class="stack"></div>
     <details id="project-dashboard" class="hd" hidden></details>
     <section id="project-history" class="hh" aria-label="하네스 변경 이력" hidden></section>
     <details id="project-archive" class="hh ha" hidden></details>
-    <div id="project-report" class="stack"></div>
   </section>
 </Shell>
 <script>
