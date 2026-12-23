@@ -4,6 +4,6 @@ import astro from 'eslint-plugin-astro';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { files: ['**/*.ts'], extends: [js.configs.recommended, tseslint.configs.recommended] },
+  { files: ['**/*.ts', '**/*.tsx'], extends: [js.configs.recommended, tseslint.configs.recommended] },
   ...astro.configs.recommended,
 );

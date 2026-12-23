@@ -453,7 +453,7 @@ test('follows shared declarations, keeps evidence directional and clears stale g
     const convention = valid && url.pathname.endsWith('alpha')
       ? {status:'valid',selected:0,candidates:[0],links,items,roots:[]}
       : {status:'syntax',selected:0,candidates:[0],error:{message:'입력을 확인하세요.',line:14}};
-    return route.fulfill({json:{partial:false,convention,nodes:[
+    return route.fulfill({json:{partial:false,convention,captions:{8:{title:'독립 규칙',description:'검색 대상의 범위를 정해요.',source:'yaml'}},nodes:[
       {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
       {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
       {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:'found'},
@@ -465,6 +465,19 @@ test('follows shared declarations, keeps evidence directional and clears stale g
   const heading = graph.getByRole('heading',{level:2});
   await expect(heading).toHaveText('review');
   await expect(nodes.getByRole('button')).toHaveCount(5);
+  const card = nodes.getByRole('button',{name:/Claude Code/});
+  await card.scrollIntoViewIfNeeded();
+  const x = ()=>card.evaluate(el=>el.getBoundingClientRect().left);
+  const start = await x();
+  const pos = (await card.boundingBox())!;
+  await page.mouse.move(pos.x+20,pos.y+24);
+  await page.mouse.down();
+  await page.mouse.move(pos.x+74,pos.y+52,{steps:10});
+  await page.mouse.up();
+  await expect.poll(x).toBeGreaterThan(start+30);
+  await expect(heading).toHaveText('review');
+  await graph.getByRole('button',{name:'다시 정렬'}).click();
+  await expect.poll(x).toBeCloseTo(start,0);
   await nodes.getByRole('button',{name:/Claude Code/}).press('Enter');
   await expect(heading).toBeFocused();
   await expect(heading).toHaveText('Claude Code');
@@ -480,7 +493,9 @@ test('follows shared declarations, keeps evidence directional and clears stale g
   await nodes.getByRole('button',{name:/작업.*확인 불가/}).click();
   await graph.getByRole('button',{name:'전체 구조'}).click();
   await expect(nodes.getByRole('button')).toHaveCount(9);
-  await expect(nodes.locator('svg > g')).toHaveCount(7);
+  await expect(nodes.locator('.react-flow__edge')).toHaveCount(7);
+  for (const edge of links)
+    await expect(nodes.locator('.react-flow__edge[data-id="'+edge.from+'-'+edge.field+'-'+edge.to+'"] path.react-flow__edge-path')).toHaveAttribute('marker-end',/url/);
   await graph.getByRole('button',{name:'그래프 확대'}).click();
   await expect(graph).toContainText('115%');
   await graph.getByRole('button',{name:'그래프 축소'}).click();
@@ -497,6 +512,29 @@ test('follows shared declarations, keeps evidence directional and clears stale g
   await query.press('Enter');
   await expect(heading).toHaveText('safe');
   await graph.getByRole('button',{name:'주변 연결'}).click();
+  await expect.poll(()=>nodes.evaluate(el=>{
+    const view=el.getBoundingClientRect();
+    return [...el.querySelectorAll('.hg-node')].every(card=>{
+      const box=card.getBoundingClientRect();
+      return box.left>=view.left && box.right<=view.right;
+    });
+  })).toBe(true);
+  const active = nodes.locator('button[aria-pressed=true]');
+  await active.scrollIntoViewIfNeeded();
+  const bounds = (await active.boundingBox())!;
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  const fingers = (d:number)=>[-1,1].map((v,i)=>({
+    x:bounds.x+bounds.width/2+v*d, y:bounds.y+45, id:i+1,
+  }));
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:fingers(28)});
+  for (const d of [34,42,50]) await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:fingers(d)});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await expect.poll(()=>active.evaluate(card=>card.getBoundingClientRect().width)).toBeGreaterThan(bounds.width*1.2);
+  await touch.detach();
+  await graph.getByRole('button',{name:'다시 정렬'}).click();
+  await query.fill('대상의 범위');
+  await expect(graph.locator('.hg-results')).toContainText('독립 규칙');
   await query.fill('orphan');
   await query.press('Enter');
   await expect(graph).toContainText('이 항목에 선언된 연결이 없습니다.');
@@ -504,7 +542,10 @@ test('follows shared declarations, keeps evidence directional and clears stale g
   await page.getByRole('button',{name:'자동 분석',exact:true}).click();
   await expect(graph).toBeHidden();
   await page.getByRole('button',{name:'선언 그래프',exact:true}).click();
-  await expect(heading).toHaveText('orphan');
+  await expect(heading).toHaveText('독립 규칙');
+  await graph.getByText('상세 보기',{exact:true}).click();
+  await expect(graph.getByText('rules/orphan.md',{exact:true})).toBeVisible();
+  await expect(graph.getByText(/설명 출처 · 선언 주석/)).toBeVisible();
   expect(requests).toHaveLength(2);
   await page.getByLabel('연결된 프로젝트').selectOption('beta');
   await expect(page.getByText(/입력을 확인하세요.*14행/)).toBeVisible();

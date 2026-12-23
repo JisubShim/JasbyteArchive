@@ -32,10 +32,21 @@ describe('declaration layout', () => {
     expect(all.points.size).toBe(items.length);
     expect(all.edges).toHaveLength(links.length);
     for (const edge of all.edges)
-      expect(all.points.get(edge.from)!.left+all.width).toBeLessThan(all.points.get(edge.to)!.left);
+      expect(all.points.get(edge.from)!.left+all.points.get(edge.from)!.width).toBeLessThan(all.points.get(edge.to)!.left);
     const orphan = layout(items,links,6,false);
     expect(orphan.points.size).toBe(1);
     expect(orphan.edges).toEqual([]);
+  });
+  it('stacks narrow cards without overlap and finds their role as well as the original ID', () => {
+    const caption = {title:'검사 선택',description:'필요한 검사를 골라요.',source:'yaml' as const};
+    const skill = {...items[3],caption};
+    for (const term of ['검사 선택','골라요','check']) expect(matches(skill,term)).toBe(true);
+    const small = layout(items,links,7,false,300);
+    const cards = [...small.points.values()];
+    cards.forEach((card,i) => {
+      expect(card.left+card.width).toBeLessThan(300);
+      if (i) expect(card.top).toBeGreaterThan(cards[i-1].top+cards[i-1].height);
+    });
   });
   it('supports state, type, ID, alias and relative path searches', () => {
     for (const [query,index] of [['차단',6],['미연결',9],['누락',3],['확인 불가',10],['스킬',7],

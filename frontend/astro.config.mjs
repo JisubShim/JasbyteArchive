@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
+import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 
 const host = '127.0.0.1';
@@ -8,6 +9,7 @@ const authority = `${host}:${port}`;
 
 export default defineConfig({
   output: 'static',
+  integrations: [react()],
   devToolbar: { enabled: false },
   server: { host, port },
   vite: {

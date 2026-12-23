@@ -6,6 +6,7 @@ import { historyPanel } from './harness-monitor';
 import { archivePanel, syncArchive, type ArchiveState } from './harness-archive';
 import { dashboard } from './harness-dashboard';
 import { connections, type Project } from './project-connections';
+import type { Caption } from './harness-layout';
 import { graph } from './harness-graph';
 import { inspectReferences, type Candidate } from './harness-references';
 
@@ -17,6 +18,7 @@ type Edge = { from: number; to: number; reason: string; line: number; candidates
 export type Report = {
   nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[];
   convention?: Convention; comparison?:Comparison;
+  captions?:Record<number,Caption>;
   archive?:ArchiveState;
   connection_ticket?:string;
   budget?:{files:number; file_limit:number; probes:number; probe_limit:number; skipped_references:number};
@@ -216,9 +218,12 @@ function explore(root: HTMLElement, project: Project, data: Report) {
 }
 
 function showReport(root:HTMLElement, project:Project, report:Report, apply:(path:string)=>void) {
+  let dispose: (()=>void) | undefined;
   const data = report.convention;
   if (data?.status === 'valid' && data.items?.length && data.links) {
-    const declared = graph(data.items, data.links, project.names);
+    const entries = data.items.map(item=>({...item, caption:report.captions?.[item.index]}));
+    const declared = graph(entries, data.links, project.names);
+    dispose = declared.dispose;
     const automatic = el('div', '', 'stack');
     const switcher = el('div', '', 'row h-tabs hg-switch');
     switcher.setAttribute('role','group');
@@ -257,6 +262,7 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
     root.prepend(usage);
   }
   if (data) connection(root, project.names, data, apply);
+  return dispose;
 }
 
 export function startHarness() {
@@ -268,6 +274,12 @@ export function startHarness() {
   const controls = byId('project-controls');
   const message = byId('project-message');
   const root = byId('project-report');
+  let dispose: (()=>void) | undefined;
+  function clearReport() {
+    dispose?.();
+    dispose = undefined;
+    root.replaceChildren();
+  }
   const registrations = byId<HTMLDetailsElement>('project-registrations');
   const registry = connections(registrations,(action,id)=>void load(id,action));
   let projects: Project[] = [];
@@ -343,7 +355,7 @@ export function startHarness() {
     else return;
     leave();
     registry.reset();
-    root.replaceChildren();
+    clearReport();
   }
 
   function busy(value: boolean) {
@@ -356,7 +368,7 @@ export function startHarness() {
     if (choice) watching = false;
     const project = projects.find(p => p.id === select.value);
     const run = ++generation;
-    if (!automatic) root.replaceChildren();
+    if (!automatic) clearReport();
     if (!project || previous?.id !== project.id) previous = undefined;
     if (!project) {
       leave();
@@ -400,7 +412,10 @@ export function startHarness() {
         registry.show(project,report.connection_ticket);
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
-      if (!same) showReport(root, project, report, next => void read(next));
+      if (!same) {
+        clearReport();
+        dispose = showReport(root, project, report, next => void read(next));
+      }
     } catch (error) {
       if (run !== generation) return;
       forget(error,project.id);
@@ -408,7 +423,7 @@ export function startHarness() {
       else registry.show(project);
       archive.reset();
       diagnosis.reset();
-      root.replaceChildren();
+      clearReport();
       const log = logs.get(project.id);
       if (log) history.update({...log,message:'읽기 실패 · 자동 확인 중지',held:true});
       if (error instanceof RequestError && ['PROJECT_UNAVAILABLE','PROJECT_BUSY'].includes(error.code) && previous) {
@@ -436,7 +451,7 @@ export function startHarness() {
     leave();
     const run = ++generation;
     busy(true);
-    root.replaceChildren();
+    clearReport();
     message.textContent = '프로젝트 목록을 확인하는 중…';
     try {
       const result = await registry.fetchList(action);
@@ -464,7 +479,7 @@ export function startHarness() {
     const chosen = select.value;
     const run = ++generation;
     busy(true);
-    root.replaceChildren();
+    clearReport();
     message.textContent = action === 'remove' ? '연결을 해제하는 중…' : 'Windows 선택 창에서 폴더를 선택하세요.';
     try {
       const path = action === 'new' ? '' : '/' + chosen + (action === 'attach' ? '/attach' : '');
@@ -494,7 +509,7 @@ export function startHarness() {
     projects = [];
     controls.hidden = true;
     select.replaceChildren();
-    root.replaceChildren();
+    clearReport();
     message.replaceChildren();
   }
   window.addEventListener('pagehide',clearPage);
