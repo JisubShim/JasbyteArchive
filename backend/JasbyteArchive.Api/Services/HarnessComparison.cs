@@ -87,8 +87,19 @@ internal sealed record HarnessComparison(List<HarnessDifference> Files, List<Har
 
         var byRelation = edges.Select((edge, index) => (edge, index)).ToLookup(x =>
             (x.edge.From, x.edge.To, Field(nodes[x.edge.From], nodes[x.edge.To], x.edge)));
-        var uncertainSources = edges.Where(e => nodes[e.To].Status is "ambiguous" or "review")
-            .Select(e => e.From).ToHashSet();
+        // Inline hints can resolve at either root or beside the referring document.
+        // A different unresolved example in that document says nothing about this relation.
+        var uncertain = edges.Where(e => nodes[e.To].Status is "ambiguous" or "review")
+            .ToLookup(e => e.From, e => nodes[e.To].Path);
+        bool CouldReferTo(int from, ConventionItem target)
+        {
+            if (target.Path == null) return false;
+            var source = nodes[from];
+            var slash = source.Path.LastIndexOf('/');
+            return uncertain[from].Any(hint => target.Path.Equals(hint, StringComparison.OrdinalIgnoreCase) ||
+                (target.Root == source.Root && slash >= 0 &&
+                 target.Path.Equals(source.Path[..(slash + 1)] + hint, StringComparison.OrdinalIgnoreCase)));
+        }
         var paired = new HashSet<int>();
         var ambiguous = new HashSet<int>();
         for (int index = 0; index < links.Length; index++)
@@ -109,8 +120,9 @@ internal sealed record HarnessComparison(List<HarnessDifference> Files, List<Har
                     issue = "여러 자동 근거";
                     foreach (var candidate in candidates) ambiguous.Add(candidate.index);
                 }
-                else if (uncertainSources.Contains(from)) issue = "출발 문서에 불명확한 참조";
             }
+            if (match == null && issue == null && mapping[link.From] is int source &&
+                CouldReferTo(source, items[link.To])) issue = "대상 경로 불명확";
             relations.Add(Decide(index, match, issue));
         }
         string? Issue(HarnessNode node) => Problem(node) ?? Ambiguity(node) ??

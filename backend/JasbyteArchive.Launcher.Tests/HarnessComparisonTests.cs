@@ -72,6 +72,26 @@ public sealed partial class HarnessTests
     }
 
     [Fact]
+    public void AnAmbiguousCommandDoesNotInvalidateOtherDeclarationsFromTheSameSkill()
+    {
+        var src = Folder("src");
+        var docs = Folder("docs");
+        File.WriteAllText(Path.Join(src, "AGENTS.md"), "[review](skills/demo/SKILL.md)");
+        File.WriteAllText(Path.Join(Folder("src/skills/demo"), "SKILL.md"), "`pwsh -File check.ps1`");
+        foreach (var root in new[] { src, docs })
+            File.WriteAllText(Path.Join(root, "check.ps1"), "");
+        File.WriteAllText(Path.Join(src, "other.ps1"), "");
+        File.WriteAllText(Path.Join(src, "harness.yaml"), SingleRoot + """
+            skills: [{id: demo, path: skills/demo/SKILL.md, checks: [check, other]}]
+            checks: [{id: check, path: check.ps1}, {id: other, path: other.ps1}]
+            """);
+        var report = new HarnessScan([Select(src), Select(docs)], default).Read();
+        var rows = report.Comparison!.Relations;
+        Assert.Contains(rows, r => r.Declaration == 1 && r.State == "pending" && r.Reason == "대상 경로 불명확");
+        Assert.Contains(rows, r => r.Declaration == 2 && r.State == "declared");
+    }
+
+    [Fact]
     public void ReusesDeclaredSlotsAndRetainsPositiveEvidenceWhenTruncated()
     {
         var dir = Folder("wide");
