@@ -29,6 +29,8 @@
 .h-focus code,.h-focus p { display:block; margin-top:6px; font-size:.88rem }
 .h-alert,.harness [data-state=missing],.harness [data-state=blocked] { color:#814413; background:#fff5e3; border-color:#dcaa69 }
 .h-alert { padding:8px 14px; border-radius:8px }
+.h-review { margin-left:8px; padding:4px 9px; font-size:.84rem }
+.h-review,.harness [data-state=review],.harness [data-state=ambiguous] { color:#4c3883; background:#f6f4fd; border-color:#c6bde1 }
 @container (max-width:640px) {
   .h-main { grid-template-columns:minmax(0,1fr) }
   .h-list { max-height:196px }

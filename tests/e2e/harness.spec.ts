@@ -82,3 +82,33 @@ test('switch, isolate stale responses, follow evidence and remove without extern
   await expect(map.getByRole('heading',{name:'check.ps1'})).toBeVisible();
   expect(external).toEqual([]);
 });
+
+test('reports incomplete work, uncertain references and project skill locations separately', async ({page}) => {
+  const nodes = [
+    {path:'Codex',kind:'tool',status:'entry'},
+    {path:'Claude Code',kind:'tool',status:'entry'},
+    {path:'skills/check/SKILL.md',kind:'skill',status:'found',skill_location:'참조 원본'},
+    {path:'.agents/skills/check/SKILL.md',kind:'skill',status:'found',skill_location:'Codex 설치 위치'},
+    {path:'rules.md',kind:'scope',status:'ambiguous'},
+    {path:'example.md',kind:'scope',status:'review'},
+    {path:'docs/log.md',kind:'document',status:'found',incomplete:true},
+  ].map((item,id) => ({id,root:id < 2 ? -1 : 0,...item}));
+  const edges = nodes.slice(2).map(n => ({from:0,to:n.id,reason:'경로 표기',line:n.id}));
+  await page.route('**/api/v1/harness', route => route.fulfill({json:[{id:'example',names:['Demo']}]}));
+  await page.route('**/api/v1/harness/example', route => route.fulfill({
+    json:{nodes,edges,partial:true,unprocessed:1,reasons:['연결 1,600개']},
+  }));
+  await page.goto('/harness/');
+  const report = page.locator('#project-report');
+  await expect(report).toContainText('연결 1,600개 · 연결 분석 미완료 1개 (대기 문서 1개 포함)');
+  await expect(report).toContainText('누락 0');
+  const map = page.getByRole('region',{name:'선택한 항목의 연결도'});
+  await expect(map).toContainText('참조 원본');
+  await expect(map).toContainText('같은 이름의 설치 파일 · .agents/skills/check/SKILL.md');
+  await expect(map).toContainText('세션 적용 미확인');
+  await page.getByRole('button',{name:'확인 필요 2'}).click();
+  await expect(map).toContainText('후보 여러 개');
+  await expect(page.getByRole('searchbox',{name:'항목 찾기'})).toHaveValue('확인 필요');
+  await page.getByRole('button',{name:/경로 불명확.*example/}).click();
+  await expect(map).toContainText('예시나 설치 예정 경로');
+});

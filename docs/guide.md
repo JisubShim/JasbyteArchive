@@ -18,7 +18,9 @@
 
 선택한 각 폴더에서 Codex의 `AGENTS.override.md`, `AGENTS.md`, `.agents/skills/*/SKILL.md`와 Claude Code의 `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules`, `.claude/skills/*/SKILL.md`를 찾습니다. Markdown 링크, 인라인 코드의 단일 경로, 지침·규칙의 @문서 표기를 따라갑니다. 루트와 docs, specs, rules, skills, scripts, tests, tools, plans, verification 및 위 설정 위치의 UTF-8 Markdown과 검사 경로(ps1, sh, cmd, bat, py, js, mjs)가 대상입니다. 민감한 이름이 있는 폴더는 연결하지 마세요. 선택한 폴더 이름과 상대 경로가 화면에 표시됩니다.
 
-파일 존재만으로 도구의 실제 적용이나 검사 통과를 판정하지 않습니다. 파일 편집, 검사 실행, AI 호출과 외부 전송은 하지 않습니다. [읽기 범위와 한도](adr/022-project-harness.md)를 참고하세요.
+**확인 필요**를 누르면 경로를 특정할 수 없는 표기만 모아 볼 수 있습니다. Markdown 링크는 해당 문서의 위치를 기준으로 확인합니다. 인라인 경로는 문서와 연결된 각 루트를 대조하고 하나의 후보만 확인될 때 연결합니다. 예시 파일명이나 동명 후보는 참조 누락과 구분합니다. 간단한 node, pwsh, Python, 셸 실행문은 스크립트 경로만 추출하며 복잡한 명령을 해석하지 않습니다.
+
+스킬을 선택하면 참조 원본과 도구별 설치 위치를 구분할 수 있습니다. 실제 세션 적용과 검사 통과 여부는 미확인입니다. 부분 분석 표시가 있으면 제한 사유와 분석 대기 문서 수를 확인하세요. ‘미완료’로 검색하면 일부 연결을 확인하지 못한 항목을 찾을 수 있습니다. 파일 편집, 검사 실행, AI 호출과 외부 전송은 하지 않습니다. [읽기 범위와 한도](adr/022-project-harness.md)를 참고하세요.
 
 ## 준비
 

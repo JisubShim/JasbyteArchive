@@ -1,9 +1,12 @@
 import { api, button, byId, el, failure, RequestError } from './api';
 
 type Project = { id: string; names: string[] };
-type Item = { id: number; root: number; path: string; kind: string; status: string };
+type Item = {
+  id: number; root: number; path: string; kind: string; status: string;
+  incomplete: boolean; skill_location?: string;
+};
 type Edge = { from: number; to: number; reason: string; line: number };
-type Report = { nodes: Item[]; edges: Edge[]; partial: boolean };
+type Report = { nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[] };
 const kinds: Record<string, string> = {
   tool:'AI 도구', instruction:'지침', skill:'스킬', rule:'규칙', spec:'명세',
   check:'스크립트', document:'문서', scope:'읽기 범위',
@@ -11,7 +14,12 @@ const kinds: Record<string, string> = {
 const states: Record<string, string> = {
   entry:'프로젝트 기준', found:'발견', missing:'참조 누락', empty:'빈 파일',
   limit:'한도 초과', unknown:'읽기 미확인', blocked:'접근 차단', outside:'범위 밖', unverified:'실행 미확인',
+  ambiguous:'확인 필요 · 후보 여러 개', review:'확인 필요 · 경로 불명확',
 };
+
+function stateOf(item: Item) {
+  return [item.skill_location, states[item.status], item.incomplete ? '연결 분석 미완료' : ''].filter(Boolean).join(' · ');
+}
 
 function title(item: Item) {
   const parts = item.path.split('/');
@@ -38,7 +46,11 @@ function explore(root: HTMLElement, project: Project, data: Report) {
   directory.append(search, list);
   main.append(directory, map);
   root.replaceChildren(bar);
-  if (data.partial) root.append(el('p', '일부 항목은 권한, 형식 또는 탐색 한도로 확인하지 못했어요.', 'h-alert'));
+  if (data.partial) {
+    const affected = nodes.filter(n => n.incomplete).length;
+    root.append(el('p', '프로젝트 전체 부분 분석 · ' + data.reasons.join(' / ') +
+      ' · 연결 분석 미완료 ' + affected + '개 (대기 문서 ' + data.unprocessed + '개 포함)', 'h-alert'));
+  }
   root.append(main, el('p', '선택한 폴더의 파일 기준입니다. 실제 세션 적용이나 검사 통과 여부는 확인하지 않습니다.', 'muted'));
   let visible: Item[] = [];
   let links: Edge[] = [];
@@ -54,7 +66,7 @@ function explore(root: HTMLElement, project: Project, data: Report) {
     const query = search.value.trim().toLowerCase();
     for (const item of visible) {
       const kind = kinds[item.kind];
-      const state = states[item.status];
+      const state = stateOf(item);
       if (query && ![kind, state, item.path].some(value => value.toLowerCase().includes(query))) continue;
       const row = button('', () => focus(item), 'h-item');
       row.dataset.id = String(item.id);
@@ -68,6 +80,7 @@ function explore(root: HTMLElement, project: Project, data: Report) {
   }
 
   function relative(item: Item) {
+    if (item.status === 'review' || item.status === 'ambiguous') return '원문 표기 · ' + item.path;
     return (project.names.length > 1 ? project.names[item.root] + ' / ' : '') + item.path;
   }
 
@@ -89,11 +102,23 @@ function explore(root: HTMLElement, project: Project, data: Report) {
     center.dataset.state = item.status;
     const heading = el('h2', title(item));
     heading.tabIndex = -1;
-    center.append(el('small', kinds[item.kind] + ' · ' + states[item.status]), heading);
+    center.append(el('small', kinds[item.kind] + ' · ' + stateOf(item)), heading);
     if (item.root >= 0) center.append(el('code', relative(item)));
     if (item.status === 'missing') center.append(el('p', '참조한 위치에 파일이 없어요. 이동 또는 삭제 여부를 확인하세요.'));
     if (item.status === 'outside') center.append(el('p', '허용한 폴더나 지원하는 경로 범위를 벗어나 읽지 않았어요.'));
     if (item.status === 'unverified') center.append(el('p', '파일의 존재만 확인했어요. 스크립트는 실행하지 않았습니다.'));
+    if (item.status === 'ambiguous') center.append(el('p', '여러 위치에 같은 경로가 있어요. 참조한 문서의 행과 기준 폴더를 확인하세요.'));
+    if (item.status === 'review') center.append(el('p', '코드 표기만으로 대상 파일을 특정할 수 없어요. 예시나 설치 예정 경로인지 확인하세요.'));
+    if (item.incomplete) center.append(el('p', '분석 제한으로 일부 연결이 표시되지 않을 수 있어요.'));
+    if (item.skill_location) {
+      if (item.skill_location === '참조 원본') {
+        const locations = nodes.filter(n => n.skill_location && n.skill_location !== '참조 원본' &&
+          title(n).toLowerCase() === title(item).toLowerCase()).map(n => relative(n));
+        center.append(el('p', locations.length ? '같은 이름의 설치 파일 · ' + locations.join(' / ')
+          : '분석한 프로젝트 설치 위치에서 같은 이름의 스킬을 찾지 못했어요.'));
+      }
+      center.append(el('p', '세션 적용 미확인 · 전역 설정과 실제 호출 기록은 읽지 않습니다.'));
+    }
     map.replaceChildren();
     function branch(incoming: boolean) {
       const related = links.filter(edge => (incoming ? edge.to : edge.from) === selected);
@@ -107,7 +132,7 @@ function explore(root: HTMLElement, project: Project, data: Report) {
         card.dataset.state = target.status;
         card.append(el('strong', (incoming ? '↑ ' : '↓ ') + title(target)),
           el('small', edge.reason + (edge.line ? ' · ' + edge.line + '행' : '')),
-          el('small', states[target.status]));
+          el('small', stateOf(target)));
         if (target.root >= 0) card.append(el('small', relative(target)));
         cards.append(card);
       }
@@ -136,7 +161,13 @@ function explore(root: HTMLElement, project: Project, data: Report) {
       tab.setAttribute('aria-pressed', String(tab.dataset.tool === String(tool)));
     const files = visible.filter(n => n.kind !== 'tool');
     const missing = files.filter(n => n.status === 'missing');
+    const review = files.filter(n => n.status === 'review' || n.status === 'ambiguous');
     summary.textContent = '항목 ' + files.length + ' · 연결 ' + links.length + ' · 누락 ' + missing.length;
+    if (review.length) summary.append(button('확인 필요 ' + review.length, () => {
+      search.value = '확인 필요';
+      showList();
+      focus(review[0]);
+    }, 'h-review'));
     main.hidden = !files.length;
     root.querySelector('.h-empty')?.remove();
     if (main.hidden) {
