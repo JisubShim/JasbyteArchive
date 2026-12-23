@@ -18,7 +18,7 @@ internal sealed record HarnessEdge(int From, int To, string Reason, int Line, Ha
 internal sealed record HarnessBudget(int Files, int FileLimit, int Probes, int ProbeLimit, int SkippedReferences);
 internal sealed record HarnessReport(List<HarnessNode> Nodes, List<HarnessEdge> Edges, bool Partial,
     int Unprocessed, string[] Reasons, ConventionReport Convention, HarnessBudget Budget, HarnessComparison? Comparison,
-    HistoryState? Archive = null, string? ConnectionTicket = null);
+    HistoryState? Archive = null, string? ConnectionTicket = null, Dictionary<int, HarnessCaption>? Captions = null);
 
 internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken cancellation)
 {
@@ -117,7 +117,7 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
         var partial = reasons.Count != 0;
         var comparison = HarnessComparison.Create(convention, nodes, edges, partial);
         return new(nodes, edges, partial, pending.Count, reasons.ToArray(), convention,
-            new(FileCount, FileLimit, probes, ProbeLimit, skippedReferences), comparison);
+            new(FileCount, FileLimit, probes, ProbeLimit, skippedReferences), comparison, Captions: Captions(convention));
     }
 
     private void Discover(int root, string directory, int tool, bool rules = false, int depth = 0)
@@ -355,6 +355,7 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
         known.Add(key, node.Id);
         if (status == "found")
         {
+            if (HarnessCaption.Markdown(body!) is { } role) documentCaptions[key] = role;
             if (kind == "skill") node.SkillLocation = path.Split('/') switch
             {
                 [".agents", "skills", _, _] => "Codex 설치 위치",

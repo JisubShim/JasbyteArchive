@@ -17,6 +17,16 @@ internal sealed partial class HarnessScan
 {
     private readonly HashSet<string> declaredOnly = new(StringComparer.OrdinalIgnoreCase);
     private int declaredEdges;
+    private readonly Dictionary<int, HarnessCaption> captions = [];
+    private readonly Dictionary<string, HarnessCaption> documentCaptions = new(StringComparer.OrdinalIgnoreCase);
+
+    private Dictionary<int, HarnessCaption>? Captions(ConventionReport convention)
+    {
+        foreach (var item in convention.Items ?? [])
+            if (item.Status == "present" && documentCaptions.TryGetValue(item.Root + ":" + item.Path, out var role))
+                captions.TryAdd(item.Index, role);
+        return captions.Count == 0 ? null : captions;
+    }
 
     internal ConventionReport ReadConvention(HarnessChoice? choice)
     {
@@ -87,6 +97,7 @@ internal sealed partial class HarnessScan
             if (status == "unknown") unprocessed++;
             // File-only keys contain paths. Use local indexes for links, never serialize those keys.
             var id = key.Kind is HarnessKind.Instruction or HarnessKind.Plan or HarnessKind.Tasks ? null : key.Id;
+            if (status != "blocked" && entry.Caption != null) captions.Add(items.Count, entry.Caption);
             items.Add(new(items.Count, key.Kind.ToString().ToLowerInvariant(), id, path?.Alias,
                 path != null && Allowed(path.Relative) && status != "blocked" ? path.Relative : null,
                 root, status, entry.Line));

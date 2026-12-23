@@ -8,6 +8,7 @@ namespace JasbyteArchive.Api.Services;
 internal sealed record HarnessValue(Mark At)
 {
     internal string? Text { get; init; }
+    internal HarnessCaption? Caption { get; init; }
     internal bool Plain { get; init; }
     internal Dictionary<string, HarnessValue>? Fields { get; init; }
     internal List<HarnessValue>? Items { get; init; }
@@ -32,7 +33,12 @@ internal sealed class HarnessYaml
 {
     private readonly Parser parser;
     private int scalarCount;
-    private HarnessYaml(string source) => parser = new Parser(new StringReader(source));
+    private readonly string source;
+    private HarnessYaml(string source)
+    {
+        this.source = source;
+        parser = new Parser(new StringReader(source));
+    }
 
     internal static HarnessValue Read(ReadOnlySpan<byte> bytes)
     {
@@ -83,7 +89,11 @@ internal sealed class HarnessYaml
                 (plain && (scalar.Value == "~" || scalar.Value.Equals("null", StringComparison.OrdinalIgnoreCase))))
                 throw new HarnessInputError("syntax", at);
             parser.MoveNext();
-            return new(at) { Text = scalar.Value, Plain = plain };
+            return new(at)
+            {
+                Text = scalar.Value, Plain = plain,
+                Caption = HarnessCaption.Yaml(source.AsSpan((int)scalar.End.Index))
+            };
         }
         if (depth >= 8) throw new HarnessInputError("limit", at);
         if (parser.TryConsume<MappingStart>(out _))

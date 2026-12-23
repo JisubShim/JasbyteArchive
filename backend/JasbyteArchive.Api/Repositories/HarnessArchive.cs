@@ -133,7 +133,7 @@ internal sealed class HarnessArchive(string data, IHarnessProtection protection)
                     // Candidate locations describe a live probe, not historical graph edges.
                     book.Frames.Add(new(time, stamp, report with
                     {
-                        Archive = null,
+                        Archive = null, Captions = null,
                         Edges = report.Edges.Select(e => e.Candidates == null ? e : e with { Candidates = null }).ToList()
                     }));
                 }

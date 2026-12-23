@@ -10,7 +10,7 @@ internal sealed record HarnessParseResult(HarnessDeclaration? Declaration, Harne
 internal sealed record HarnessPath(string? Alias, string Relative);
 internal enum HarnessKind { Agent, Instruction, Skill, Rule, Specification, Plan, Tasks, Check }
 internal readonly record struct HarnessKey(HarnessKind Kind, string Id);
-internal sealed record HarnessEntry(HarnessKey Key, HarnessPath? Path, long Line);
+internal sealed record HarnessEntry(HarnessKey Key, HarnessPath? Path, long Line, HarnessCaption? Caption = null);
 internal sealed record HarnessRelation(HarnessKey From, HarnessKey To, string Field, long Line);
 internal sealed record HarnessDeclaration(int Version, string ProjectId, string Name,
     ImmutableDictionary<string, string> Roots, ImmutableDictionary<HarnessKey, HarnessEntry> Entries,
@@ -104,7 +104,7 @@ internal sealed class HarnessConvention
             var pathField = kind == HarnessKind.Specification ? "spec" : "path";
             var value = Required(item, pathField);
             var path = ParsePath(value, pathField, kind == HarnessKind.Check);
-            if (!entries.TryAdd(key, new(key, path, value.At.Line)))
+            if (!entries.TryAdd(key, new(key, path, value.At.Line, value.Caption)))
                 throw new HarnessInputError("duplicate", id.At, "id");
             if (kind == HarnessKind.Skill) References(key, item, "requires", HarnessKind.Rule);
             if (kind is HarnessKind.Skill or HarnessKind.Specification)
@@ -133,7 +133,7 @@ internal sealed class HarnessConvention
     {
         var path = ParsePath(value, field, false);
         var to = new HarnessKey(kind, value.Text!);
-        entries.TryAdd(to, new(to, path, value.At.Line));
+        entries.TryAdd(to, new(to, path, value.At.Line, value.Caption));
         relations.Add(new(from, to, field, value.At.Line));
     }
 
