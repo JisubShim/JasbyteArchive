@@ -3,6 +3,10 @@
 .h-scope summary { cursor:pointer; color:var(--teal); font-weight:600 }
 .h-scope p { margin-top:6px }
 .h-intro { display:grid; gap:8px; background:linear-gradient(115deg,#edf8f4,#fff) }
+.h-convention { display:grid; gap:10px; min-width:0; overflow-wrap:anywhere; border-left:4px solid var(--teal) }
+.h-convention .row { align-items:end }
+.h-convention label { display:grid; gap:4px; min-width:0; font-size:.85rem; font-weight:600 }
+.h-convention select,.h-convention button { max-width:100%; min-width:0; white-space:normal }
 .h-tabs { background:#eef4f2; padding:4px; border-radius:10px; gap:2px }
 .h-tabs button { padding:6px 10px; border:0; background:transparent; font-size:.87rem }
 .h-tabs [aria-pressed=true] { background:white; color:var(--teal); box-shadow:0 1px 4px #12382d24 }

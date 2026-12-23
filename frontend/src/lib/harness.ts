@@ -1,4 +1,5 @@
 import { api, button, byId, el, failure, RequestError } from './api';
+import { connection, type Convention } from './harness-connection';
 
 type Project = { id: string; names: string[] };
 type Item = {
@@ -6,7 +7,7 @@ type Item = {
   incomplete: boolean; skill_location?: string;
 };
 type Edge = { from: number; to: number; reason: string; line: number };
-type Report = { nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[] };
+type Report = { nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[]; convention?: Convention };
 const kinds: Record<string, string> = {
   tool:'AI 도구', instruction:'지침', skill:'스킬', rule:'규칙', spec:'명세',
   check:'스크립트', document:'문서', scope:'읽기 범위',
@@ -208,7 +209,7 @@ export function startHarness() {
     for (const control of [pick, attach, remove, refresh, select]) control.disabled = value;
   }
 
-  async function read() {
+  async function read(choice?: string) {
     const project = projects.find(p => p.id === select.value);
     const run = ++generation;
     root.replaceChildren();
@@ -225,12 +226,15 @@ export function startHarness() {
     attach.hidden = project.names.length >= 2;
     message.textContent = '연결 근거를 확인하는 중…';
     try {
-      const report = await api<Report>('/harness/' + project.id);
+      const path = '/harness/' + project.id;
+      if (choice) busy(true);
+      const report = choice ? await api<Report>(path + '/convention/' + choice, {method:'POST'}) : await api<Report>(path);
       if (run !== generation) return;
       const time = new Date().toLocaleTimeString('ko-KR');
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
       explore(root, project, report);
+      if (report.convention) connection(root, project.names, report.convention, next => void read(next));
     } catch (error) {
       if (run !== generation) return;
       if (error instanceof RequestError && ['PROJECT_UNAVAILABLE','PROJECT_BUSY'].includes(error.code) && previous) {
@@ -240,6 +244,8 @@ export function startHarness() {
         explore(old, project, previous.report);
       }
       failure(message, error, () => load(project.id));
+    } finally {
+      if (choice && run === generation) busy(false);
     }
   }
 
@@ -283,8 +289,8 @@ export function startHarness() {
     }
   }
 
-  select.onchange = read;
-  refresh.onclick = read;
+  select.onchange = () => void read();
+  refresh.onclick = () => void read();
   pick.onclick = () => change('new');
   attach.onclick = () => change('attach');
   remove.onclick = () => change('remove');

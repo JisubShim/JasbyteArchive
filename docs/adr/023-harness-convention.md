@@ -1,6 +1,6 @@
 # ADR 023 — 하네스 선언의 입력 검증과 파일 접근 분리
 
-채택. Jasbyte Harness Convention v1은 프로젝트 작성자가 도구와 지침, 스킬, 규칙, 명세, 검사의 관계를 기술하는 형식이다. 현재 [파서](../../backend/JasbyteArchive.Api/Services/HarnessConvention.cs)는 메모리의 바이트만 처리한다. [프로젝트 연결](022-project-harness.md)은 아직 이 형식의 파일을 탐색하거나 읽지 않는다.
+채택. Jasbyte Harness Convention v1은 프로젝트 작성자가 도구와 지침, 스킬, 규칙, 명세, 검사의 관계를 기술하는 형식이다. [파서](../../backend/JasbyteArchive.Api/Services/HarnessConvention.cs)는 메모리의 바이트만 처리한다. [프로젝트 연결](022-project-harness.md)이 읽을 수 있는 후보와 대상 파일을 결정한다.
 
 ## 작성 예시
 

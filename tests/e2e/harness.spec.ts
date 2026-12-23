@@ -1,5 +1,50 @@
 import { test, expect } from '../fixture';
 
+test('chooses one declaration and maps distinct session folders explicitly', async ({ page }) => {
+  const requests: string[] = [];
+  const project = {id:'example', names:['App', 'Docs']};
+  const base = '/api/v1/harness';
+  await page.route('**/api/v1/harness**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === base) return route.fulfill({json:[project]});
+    if (request.method() === 'POST') {
+      expect(request.postData()).toBeNull();
+      expect(request.headers()['x-csrf-token']).toBeTruthy();
+      requests.push(path);
+    }
+    const bound = requests.length > 1;
+    const convention = requests.length === 0 ? {status:'conflict', candidates:[0,1]} : {
+      status:'valid', candidates:[0,1], selected:1, project_id:'notes',
+      roots:[{alias:'app',role:'source',root:bound ? 0 : undefined},
+        {alias:'internal',role:'documentation',root:bound ? 1 : undefined}],
+      links:[{},{}], items:bound ? [{status:'present'},{status:'missing'}] : [{status:'unbound'},{status:'unbound'}],
+    };
+    return route.fulfill({json:{partial:false, nodes:[
+      {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+      {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+      {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:'found'},
+    ],edges:[{from:0,to:2,line:0,reason:'지침'}],convention}});
+  });
+  await page.goto('/harness/');
+  const panel = page.getByRole('region',{name:'하네스 선언 연결'});
+  await panel.getByRole('button',{name:'2 · Docs 선언 선택'}).click();
+  await expect(panel).toContainText('미연결 2개');
+  await panel.getByLabel('app · 소스').selectOption('0');
+  await panel.getByLabel('internal · 문서').selectOption('0');
+  const apply = panel.getByRole('button',{name:'폴더 대응 적용'});
+  await expect(apply).toBeDisabled();
+  await panel.getByLabel('internal · 문서').selectOption('1');
+  await apply.click();
+  await expect(panel).toContainText('선언 연결 2개 · 파일 확인 1개 · 누락 1개');
+  expect(requests).toEqual([base + '/example/convention/1/-/-', base + '/example/convention/1/0/1']);
+  await page.getByRole('button',{name:'다시 읽기'}).click();
+  await expect(panel.getByLabel('app · 소스')).toHaveValue('0');
+  await expect(page.getByRole('region',{name:'선택한 항목의 연결도'})).toContainText('AGENTS.md');
+  await page.setViewportSize({width:360,height:760});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
 test('standalone host explains that a Windows picker is required', async ({ page }) => {
   await page.goto('/harness/');
   await expect(page.getByRole('status').filter({hasText:'Windows용'})).toBeVisible();
