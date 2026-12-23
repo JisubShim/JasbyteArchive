@@ -9,8 +9,10 @@ internal static class Program
     internal const string Home = "http://127.0.0.1:8000/";
 
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args is ["--mcp"]) return McpServerHost.RunAsync().GetAwaiter().GetResult();
+        if (args.Length != 0) return 1;
         ApplicationConfiguration.Initialize();
         try
         {

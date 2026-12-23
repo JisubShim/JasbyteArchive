@@ -2,7 +2,8 @@
 import Shell from '../layouts/Shell.astro';
 ---
 <Shell section="설정">
-  <header class="row between"><h1>설정</h1><span class="badge">AI 꺼짐</span></header>
+  <header class="row between"><h1>설정</h1><span class="badge">내장 AI 꺼짐</span></header>
+  <p class="muted">외부 AI의 읽기 권한은 <a href="/harness/">프로젝트 하네스</a>에서 MCP 조회로 관리합니다.</p>
   <section id="index" class="stack panel">
     <h2>검색 색인</h2>
     <div id="state" aria-live="polite" class="stack"></div>

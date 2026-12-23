@@ -20,6 +20,26 @@ internal sealed class SqliteIndex(ArchiveSettings settings)
         }
     }
 
+    // The index may disqualify a source. Never use its cached body to authorize or answer an export.
+    internal IEnumerable<Entry> Exportable(Inventory inventory)
+    {
+        if (Dirty || !LinksReady()) throw ArchiveError.Dirty();
+        using var db = Open(readOnly: true);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT d.id,d.filename,d.revision FROM documents d
+            WHERE d.ai_policy='allow_external' AND d.status IN ('inbox','draft','reviewed')
+            AND EXISTS (SELECT 1 FROM index_state i WHERE i.doc_id=d.id AND i.state='ready'
+                AND i.indexed_revision=d.revision AND i.filename=d.filename)
+            """;
+        using var rows = cmd.ExecuteReader();
+        while (rows.Read())
+            if (inventory.Entries.TryGetValue(rows.GetGuid(0), out var entry) && !entry.InTrash &&
+                entry.Note.Fields is { AiPolicy: "allow_external", Status: "inbox" or "draft" or "reviewed" } &&
+                entry.Filename == rows.GetString(1) && entry.Revision == rows.GetString(2))
+                yield return entry;
+    }
+
     public void MarkDirty()
     {
         if (!Dirty) CreateFile(Marker, [1]);

@@ -14,6 +14,34 @@
 
 ## 프로젝트 하네스
 
+### Codex와 Claude Code에서 조회하기
+
+Windows 실행기를 사용하는 경우에만 지원합니다. PowerShell에서 이 저장소의 루트로 이동해 원하는 클라이언트의 등록 명령을 한 번 실행하고 해당 클라이언트를 다시 여세요. 같은 이름의 기존 등록은 먼저 확인하세요. [Codex MCP 설정](https://developers.openai.com/codex/mcp/)과 [Claude Code MCP 설정](https://code.claude.com/docs/en/mcp)을 참고하세요.
+
+```powershell
+$app = (Resolve-Path .\backend\JasbyteArchive.exe).Path
+codex mcp add jasbyte -- $app --mcp
+claude mcp add --scope user --transport stdio jasbyte -- $app --mcp
+```
+
+1. 앱에서 **프로젝트 하네스 → 프로젝트 연결**로 폴더를 선택하세요. **Codex · Claude Code → 이 프로젝트로 30분 켜기**를 누르세요. 등록만으로는 조회할 수 없습니다. 앱에서 다른 프로젝트를 둘러보는 동안 조회 대상은 그대로입니다. 바꾸려면 **이 프로젝트로 변경**을 누르세요.
+2. 개인 기록을 포함하려면 편집기의 **고급 설정 · AI 정책**에서 해당 글만 **외부 전송 허용**으로 저장하세요. 프로젝트를 지정해도 검색 범위는 보관함 전체의 허용된 활성 기록입니다. 기본 설정인 외부 전송 금지, 보관·삭제·정책 오류·색인 불일치 기록은 제외합니다. 앱이 외부 모델을 호출하지 않으므로 `AI_ENABLED`는 변경하지 마세요.
+3. 예를 들어 기본 폴더가 Example이면 “Jasbyte에서 Example의 작업 절차와 캐시 관련 개인 기록을 찾아서 파일명과 기록 ID를 알려줘”라고 요청하세요. Windows 확인 창에서 도구 입력과 전달할 결과를 읽고 **이번 한 번 허용**을 누르세요. 한 번에 한 요청씩 약 50초 안에 확인합니다. 원본이나 권한이 바뀌면 다시 요청하세요.
+4. 질문은 입력한 AI로, 승인한 결과는 해당 클라이언트의 외부 서비스로 전송될 수 있습니다. 앱에서 거절해도 이미 입력한 질문과 전송을 마친 결과는 회수할 수 없습니다. 클라이언트의 처리 정책과 요금은 사용 전 직접 확인하세요. 예상하지 않은 요청과 민감한 정보가 보이는 요청은 거절하세요.
+5. **조회 끄기**, 연결 해제, 앱 종료, 기간 만료로 중단합니다. 창을 숨겨도 앱은 계속 실행됩니다. 갱신 전에 클라이언트도 종료해 실행 파일을 사용하는 프로세스를 정리하세요. 등록 해제는 `codex mcp remove jasbyte` 또는 `claude mcp remove --scope user jasbyte`입니다.
+
+모든 도구에 기본 폴더명 `project`를 지정합니다. 경로는 입력할 수 없습니다. [권한과 설계](adr/028-mcp-context.md)를 참고하세요.
+
+| 도구 | 추가 입력과 결과 |
+|---|---|
+| `get_project_context` | 지침·규칙·스킬의 ID와 상대 경로를 25개씩 확인합니다. root 0은 기본 폴더, 1은 추가 자료 폴더입니다. |
+| `read_project_document` | 목록의 `id`로 Markdown 원문과 revision을 확인합니다. |
+| `search_documents` | `query`로 허용한 기록의 제목·본문을 부분 검색해 ID, 제목, 발췌와 revision을 받습니다. |
+| `read_document` | 개인 기록 `id`로 본문과 revision을 받습니다. |
+| `get_related_documents` | 기록 `id`의 관련 문서와 본문 링크 중 허용된 대상 목록을 받습니다. |
+
+목록과 본문에 `next_offset`이 있으면 다음 요청의 `offset`으로 전달하세요. 본문은 6,000자씩 제공합니다. 검색과 관련 기록의 `limit`은 기본 5, 최대 10입니다. Windows 앱에서만 `GET /api/v1/mcp`로 상태를 확인하고 `POST /api/v1/mcp/{id}`와 `DELETE /api/v1/mcp`로 조회를 켜고 끕니다. 기존 세션·출처·CSRF 검사를 적용합니다. HTTP에 MCP 도구 호출 경로는 없습니다.
+
 ### 다른 프로젝트에서 시작하기
 
 1. Windows 실행기에서 **프로젝트 연결**을 누르고 프로젝트 최상위 폴더를 선택하세요. 신뢰하는 로컬 폴더만 연결하세요. 기존 지침이 있으면 별도 설정이 필요 없습니다.

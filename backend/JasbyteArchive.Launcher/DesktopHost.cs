@@ -36,8 +36,10 @@ internal static class DesktopHost
         LocalServer.ValidateSettings(Environment.GetEnvironmentVariable);
         var data = PrepareData(Environment.GetEnvironmentVariable("ARCHIVE_DATA_DIR"),
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        return LocalServer.Create(ServerMode.Built, AppContext.BaseDirectory, dataDirectory: data,
+        var app = LocalServer.Create(ServerMode.Built, AppContext.BaseDirectory, dataDirectory: data,
             pickProject: PickProjectAsync, protection: new WindowsHarnessProtection());
+        McpPipe.Attach(app, McpConsent.ReviewAsync);
+        return app;
     }
 
     private static Task<string?> PickProjectAsync()

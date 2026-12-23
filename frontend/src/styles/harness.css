@@ -37,6 +37,10 @@
 .harness #project-message,.h-scope { color:var(--muted); font-size:.9rem }
 .h-scope summary { cursor:pointer; color:var(--teal); font-weight:600 }
 .h-scope p { margin-top:6px }
+#mcp-panel { min-width:0; overflow-wrap:anywhere }
+#mcp-panel pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--tint); padding:10px; border-radius:8px }
+#mcp-panel .row { margin:10px 0 }
+#mcp-panel .badge { max-width:100%; white-space:normal }
 .h-intro { display:grid; gap:8px; background:linear-gradient(115deg,#edf8f4,#fff) }
 .h-convention { display:grid; gap:10px; min-width:0; overflow-wrap:anywhere; border-left:4px solid var(--teal) }
 .h-convention .row { align-items:end }

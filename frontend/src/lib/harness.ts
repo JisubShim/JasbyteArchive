@@ -7,6 +7,7 @@ import { historyPanel } from './harness-monitor';
 import { archivePanel, syncArchive, type ArchiveState } from './harness-archive';
 import { dashboard } from './harness-dashboard';
 import { connections, type Project } from './project-connections';
+import { mcpPanel } from './mcp-panel';
 import type { Caption } from './harness-layout';
 import { sections, type Workflow } from './harness-sections';
 import { workflow } from './harness-workflow';
@@ -299,6 +300,7 @@ export function startHarness() {
   const refresh = byId<HTMLButtonElement>('refresh-project');
   const select = byId<HTMLSelectElement>('project');
   const controls = byId('project-controls');
+  const mcp = mcpPanel(select);
   const message = byId('project-message');
   const root = byId('project-report');
   let dispose: (()=>void) | undefined;
@@ -516,6 +518,7 @@ export function startHarness() {
       select.replaceChildren(...projects.map(p => new Option(p.names.join(' + ') + ' · ' + p.id.slice(0, 6), p.id)));
       if (projects.some(p => p.id === preferred)) select.value = preferred!;
       controls.hidden = projects.length === 0;
+      mcp.sync(projects);
       watching = registry.watch(projects.find(p=>p.id===select.value));
       busy(false);
       await read();
@@ -561,6 +564,7 @@ export function startHarness() {
     logs.clear();
     projects = [];
     controls.hidden = true;
+    mcp.sync([]);
     select.replaceChildren();
     clearReport();
     message.replaceChildren();
@@ -578,6 +582,7 @@ export function startHarness() {
   });
   select.onchange = () => {
     leave();
+    mcp.sync(projects);
     const project = projects.find(p=>p.id===select.value);
     const action = project && registry.select(project);
     if (action) void load(select.value,action);

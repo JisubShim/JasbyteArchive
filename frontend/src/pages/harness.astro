@@ -33,6 +33,22 @@ import '../styles/harness-workflow.css';
       </div>
     </div>
     <details id="project-registrations" class="hp" hidden></details>
+    <details class="h-scope" id="mcp-panel" hidden>
+      <summary>Codex · Claude Code <span class="badge" id="mcp-state">MCP 조회 꺼짐</span></summary>
+      <p>선택한 프로젝트의 지침·규칙·스킬과 보관함 전체에서 ‘외부 전송 허용’으로 저장한 기록을 조회할 수 있어요. 요청마다 Windows 창에서 결과를 직접 확인하고 한 번씩 허용하세요.</p>
+      <p>질문과 결과는 외부 AI로 전송될 수 있으며 보낸 내용은 회수할 수 없어요. 화면에서 다른 프로젝트를 선택해도 조회 대상은 유지됩니다.</p>
+      <p id="mcp-status" role="status"></p>
+      <div class="row">
+        <button id="mcp-enable">이 프로젝트로 30분 켜기</button>
+        <button id="mcp-disable" hidden>조회 끄기</button>
+      </div>
+      <details>
+        <summary>처음 연결하기</summary>
+        <p>Windows PowerShell에서 이 앱의 backend 폴더로 이동해 사용할 도구만 한 번 등록하고 해당 도구를 다시 여세요. 갱신 전에는 두 도구의 MCP 연결을 종료하세요.</p>
+        <pre>codex mcp add jasbyte -- (Resolve-Path .\JasbyteArchive.exe).Path --mcp</pre>
+        <pre>claude mcp add --scope user --transport stdio jasbyte -- (Resolve-Path .\JasbyteArchive.exe).Path --mcp</pre>
+      </details>
+    </details>
     <div id="project-message" role="status"></div>
     <div id="project-report" class="stack"></div>
     <details id="project-dashboard" class="hd" hidden></details>
