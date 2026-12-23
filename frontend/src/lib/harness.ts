@@ -1,5 +1,6 @@
 import { api, button, byId, el, failure, RequestError } from './api';
 import { connection, type Convention } from './harness-connection';
+import { graph } from './harness-graph';
 
 type Project = { id: string; names: string[] };
 type Item = {
@@ -192,6 +193,36 @@ function explore(root: HTMLElement, project: Project, data: Report) {
   filter(-1);
 }
 
+function showReport(root:HTMLElement, project:Project, report:Report, apply:(path:string)=>void) {
+  const data = report.convention;
+  if (data?.status === 'valid' && data.items?.length && data.links) {
+    const declared = graph(data.items, data.links, project.names);
+    const automatic = el('div', '', 'stack');
+    const switcher = el('div', '', 'row h-tabs hg-switch');
+    switcher.setAttribute('role','group');
+    switcher.setAttribute('aria-label','연결 근거 선택');
+    const byFile = button('선언 그래프', () => show(true));
+    const byScan = button('자동 분석', () => show(false));
+    function show(useDeclaration:boolean) {
+      byFile.setAttribute('aria-pressed', String(useDeclaration));
+      byScan.setAttribute('aria-pressed', String(!useDeclaration));
+      declared.root.hidden = !useDeclaration;
+      automatic.hidden = useDeclaration;
+      if (useDeclaration) declared.center();
+      else if (!automatic.childElementCount) explore(automatic, project, report);
+    }
+    switcher.append(byFile, byScan);
+    const sources = el('div', '', 'row between');
+    sources.append(switcher);
+    if (report.partial) sources.append(el('small', '자동 분석 일부 미확인 · ' + report.reasons.join(' / '), 'h-alert'));
+    root.replaceChildren(sources, declared.root, automatic);
+    show(true);
+  } else {
+    explore(root, project, report);
+  }
+  if (data) connection(root, project.names, data, apply);
+}
+
 export function startHarness() {
   const pick = byId<HTMLButtonElement>('pick-project');
   const attach = byId<HTMLButtonElement>('attach-project');
@@ -233,8 +264,7 @@ export function startHarness() {
       const time = new Date().toLocaleTimeString('ko-KR');
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
-      explore(root, project, report);
-      if (report.convention) connection(root, project.names, report.convention, next => void read(next));
+      showReport(root, project, report, next => void read(next));
     } catch (error) {
       if (run !== generation) return;
       if (error instanceof RequestError && ['PROJECT_UNAVAILABLE','PROJECT_BUSY'].includes(error.code) && previous) {

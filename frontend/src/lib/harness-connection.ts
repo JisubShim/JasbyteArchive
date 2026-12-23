@@ -1,9 +1,10 @@
 import { button, el } from './api';
+import type { Entry, Relation } from './harness-layout';
 
 type Binding = { alias:string; role:'source'|'documentation'; root?:number };
 export type Convention = {
   status:string; candidates:number[]; selected?:number; project_id?:string;
-  roots?:Binding[]; links?:unknown[]; items?:{status:string}[];
+  roots?:Binding[]; links?:Relation[]; items?:Entry[];
   error?:{message:string; line?:number; column?:number};
 };
 
@@ -25,7 +26,7 @@ export function connection(root:HTMLElement, names:string[], data:Convention, ap
       const count = data.items!.filter(item => item.status === status).length;
       if (count) summary.push(label + ' ' + count + '개');
     }
-    panel.append(el('p', summary.join(' · ')));
+    header.append(el('p', summary.join(' · ')));
     if (data.roots?.length === 2) {
       const row = el('div', '', 'row');
       const selects = new Map<string, HTMLSelectElement>();
@@ -50,10 +51,12 @@ export function connection(root:HTMLElement, names:string[], data:Convention, ap
         warning.hidden = !save.disabled;
       };
       row.append(save);
-      panel.append(row, warning);
+      const settings = el('details');
+      settings.open = data.roots.some(binding => binding.root === undefined);
+      settings.append(el('summary','폴더 대응 설정'),row, warning);
+      panel.append(settings);
       if (names.length === 1) panel.append(el('small', '다른 폴더는 자료 폴더 추가로 연결하세요.', 'muted'));
     }
-    panel.append(el('small', '아래 연결도는 문서에서 자동으로 발견한 관계입니다.', 'muted'));
   } else {
     const error = data.error;
     const location = error?.line ? ' · ' + error.line + '행' + (error.column ? ' ' + error.column + '열' : '') : '';

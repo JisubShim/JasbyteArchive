@@ -18,7 +18,12 @@ test('chooses one declaration and maps distinct session folders explicitly', asy
       status:'valid', candidates:[0,1], selected:1, project_id:'notes',
       roots:[{alias:'app',role:'source',root:bound ? 0 : undefined},
         {alias:'internal',role:'documentation',root:bound ? 1 : undefined}],
-      links:[{},{}], items:bound ? [{status:'present'},{status:'missing'}] : [{status:'unbound'},{status:'unbound'}],
+      links:[{from:0,to:1,field:'instructions',line:3},{from:0,to:2,field:'skills',line:4}],
+      items:[
+        {index:0,kind:'agent',id:'codex',line:3,status:'declared'},
+        {index:1,kind:'instruction',path:'AGENTS.md',alias:'app',line:3,status:bound?'present':'unbound'},
+        {index:2,kind:'skill',id:'review',path:'skills/review.md',alias:'internal',line:7,status:bound?'missing':'unbound'},
+      ],
     };
     return route.fulfill({json:{partial:false, nodes:[
       {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
@@ -30,6 +35,7 @@ test('chooses one declaration and maps distinct session folders explicitly', asy
   const panel = page.getByRole('region',{name:'하네스 선언 연결'});
   await panel.getByRole('button',{name:'2 · Docs 선언 선택'}).click();
   await expect(panel).toContainText('미연결 2개');
+  await expect(page.getByRole('region',{name:'하네스 선언 그래프'})).toContainText('미연결');
   await panel.getByLabel('app · 소스').selectOption('0');
   await panel.getByLabel('internal · 문서').selectOption('0');
   const apply = panel.getByRole('button',{name:'폴더 대응 적용'});
@@ -37,12 +43,103 @@ test('chooses one declaration and maps distinct session folders explicitly', asy
   await panel.getByLabel('internal · 문서').selectOption('1');
   await apply.click();
   await expect(panel).toContainText('선언 연결 2개 · 파일 확인 1개 · 누락 1개');
+  await expect(page.getByRole('region',{name:'하네스 선언 그래프'})).toContainText('누락');
   expect(requests).toEqual([base + '/example/convention/1/-/-', base + '/example/convention/1/0/1']);
   await page.getByRole('button',{name:'다시 읽기'}).click();
+  await panel.getByText('폴더 대응 설정').click();
   await expect(panel.getByLabel('app · 소스')).toHaveValue('0');
+  await page.getByRole('button',{name:'자동 분석',exact:true}).click();
   await expect(page.getByRole('region',{name:'선택한 항목의 연결도'})).toContainText('AGENTS.md');
   await page.setViewportSize({width:360,height:760});
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('follows shared declarations, keeps evidence directional and clears stale graph state', async ({page,baseURL}) => {
+  let valid = true;
+  const requests:string[] = [];
+  const external:string[] = [];
+  const items = [
+    ['agent','codex','declared'], ['agent','claude-code','declared'], ['skill','review','present','skills/review.md'],
+    ['rule','safe','blocked'], ['check','lint','present','tools/lint.ps1'], ['specification','find','present','specs/find/spec.md'],
+    ['plan',undefined,'missing','specs/find/plan.md'], ['tasks',undefined,'unknown','specs/find/tasks.md'],
+    ['rule','orphan','present','rules/orphan.md'],
+  ].map(([kind,id,status,path],index)=>({kind,id,status,path,line:index+2,index}));
+  const links = [
+    [0,2,'skills',2],[1,2,'skills',3],[2,3,'requires',5],[2,4,'checks',5],
+    [5,4,'checks',10],[5,6,'plan',8],[5,7,'tasks',9],
+  ].map(([from,to,field,line])=>({from,to,field,line}));
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(baseURL!).origin) { external.push(url.origin); return route.abort(); }
+    if (!url.pathname.startsWith('/api/v1/harness')) return route.continue();
+    requests.push(url.pathname);
+    if (url.pathname === '/api/v1/harness') return route.fulfill({json:[{id:'alpha',names:['Alpha']},{id:'beta',names:['Beta']}]});
+    const convention = valid && url.pathname.endsWith('alpha')
+      ? {status:'valid',selected:0,candidates:[0],links,items,roots:[]}
+      : {status:'syntax',selected:0,candidates:[0],error:{message:'입력을 확인하세요.',line:14}};
+    return route.fulfill({json:{partial:false,convention,nodes:[
+      {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+      {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+      {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:'found'},
+    ],edges:[{from:0,to:2,line:0,reason:'지침'}]}});
+  });
+  await page.goto('/harness/');
+  const graph = page.getByRole('region',{name:'하네스 선언 그래프'});
+  const nodes = graph.getByRole('group',{name:'선언 항목과 방향선'});
+  const heading = graph.getByRole('heading',{level:2});
+  await expect(heading).toHaveText('review');
+  await expect(nodes.getByRole('button')).toHaveCount(5);
+  await nodes.getByRole('button',{name:/Claude Code/}).press('Enter');
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveText('Claude Code');
+  await graph.getByRole('button',{name:/review.*스킬 사용.*3행/}).click();
+  await nodes.getByRole('button',{name:/검사.*lint/}).click();
+  await expect(graph).toContainText('검사를 실행하지 않았습니다');
+  await graph.getByRole('button',{name:/find.*검사 지정.*10행/}).click();
+  await expect(heading).toHaveText('find');
+  await expect(graph).toContainText('harness.yaml · 7행');
+  await nodes.getByRole('button',{name:/계획.*누락/}).click();
+  await graph.getByRole('button',{name:'← 이전'}).click();
+  await expect(heading).toHaveText('find');
+  await nodes.getByRole('button',{name:/작업.*확인 불가/}).click();
+  await graph.getByRole('button',{name:'전체 구조'}).click();
+  await expect(nodes.getByRole('button')).toHaveCount(9);
+  await expect(nodes.locator('svg > g')).toHaveCount(7);
+  await graph.getByRole('button',{name:'그래프 확대'}).click();
+  await expect(graph).toContainText('115%');
+  await graph.getByRole('button',{name:'그래프 축소'}).click();
+  await page.setViewportSize({width:360,height:740});
+  await expect.poll(async () => nodes.evaluate(view => {
+    const box = view.getBoundingClientRect();
+    const card = view.querySelector('[aria-pressed=true]')!.getBoundingClientRect();
+    return card.left >= box.left && card.right <= box.right;
+  })).toBe(true);
+  const query = graph.getByLabel('선언 항목 검색');
+  await query.fill('nothing');
+  await expect(graph).toContainText('일치하는 선언 항목이 없습니다');
+  await query.fill('차단');
+  await query.press('Enter');
+  await expect(heading).toHaveText('safe');
+  await graph.getByRole('button',{name:'주변 연결'}).click();
+  await query.fill('orphan');
+  await query.press('Enter');
+  await expect(graph).toContainText('이 항목에 선언된 연결이 없습니다.');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('button',{name:'자동 분석',exact:true}).click();
+  await expect(graph).toBeHidden();
+  await page.getByRole('button',{name:'선언 그래프',exact:true}).click();
+  await expect(heading).toHaveText('orphan');
+  expect(requests).toHaveLength(2);
+  await page.getByLabel('연결된 프로젝트').selectOption('beta');
+  await expect(page.getByText(/입력을 확인하세요.*14행/)).toBeVisible();
+  await expect(graph).toHaveCount(0);
+  await page.getByLabel('연결된 프로젝트').selectOption('alpha');
+  await expect(heading).toHaveText('review');
+  valid = false;
+  await page.getByRole('button',{name:'다시 읽기'}).click();
+  await expect(graph).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'선택한 항목의 연결도'})).toContainText('AGENTS.md');
+  expect(external).toEqual([]);
 });
 
 test('standalone host explains that a Windows picker is required', async ({ page }) => {
