@@ -80,6 +80,8 @@
   .harness #project-controls button { padding:7px 9px; font-size:.82rem }
 }
 .hp { border:1px solid var(--line); border-radius:12px; background:white; padding:0 14px; font-size:.86rem; min-width:0 }
+#project-save-option:not([hidden]) { display:flex; align-items:center; gap:6px; cursor:pointer; font-size:.84rem; color:var(--muted) }
+#project-save { width:16px; height:16px; accent-color:var(--teal) }
 .hp summary { color:var(--teal); padding:10px 0; font-weight:650; cursor:pointer }
 .hp[open] { padding-bottom:12px }
 .hp-badge { background:var(--tint); padding:3px 7px; margin-left:10px; font-size:.78rem; border-radius:6px }

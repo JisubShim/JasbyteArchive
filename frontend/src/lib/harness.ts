@@ -295,6 +295,12 @@ function showReport(root:HTMLElement, project:Project, report:Report, apply:(pat
 
 export function startHarness() {
   const pick = byId<HTMLButtonElement>('pick-project');
+  const saveOption = byId('project-save-option');
+  const saveNew = byId<HTMLInputElement>('project-save');
+  let saving = false;
+  window.addEventListener('beforeunload', event=>{
+    if (saving) event.preventDefault();
+  });
   const attach = byId<HTMLButtonElement>('attach-project');
   const remove = byId<HTMLButtonElement>('remove-project');
   const refresh = byId<HTMLButtonElement>('refresh-project');
@@ -392,10 +398,10 @@ export function startHarness() {
 
   function busy(value: boolean) {
     registrations.inert = value;
-    for (const control of [pick, attach, remove, refresh, select]) control.disabled = value;
+    for (const control of [pick, saveNew, attach, remove, refresh, select]) control.disabled = value;
   }
 
-  async function read(choice?: string, automatic = false) {
+  async function read(choice?: string, automatic = false, savePicked = false) {
     cancelPoll();
     if (choice) watching = false;
     const project = projects.find(p => p.id === select.value);
@@ -414,6 +420,7 @@ export function startHarness() {
       return;
     }
     attach.hidden = project.names.length >= 2;
+    const persist = savePicked || (!!choice && registry.managed(project));
     reading = true;
     registrations.inert = true;
     archiveRoot.inert = true;
@@ -422,12 +429,21 @@ export function startHarness() {
     if (!automatic) message.textContent = '연결 근거를 확인하는 중…';
     try {
       const path = '/harness/' + project.id;
-      if (choice) busy(true);
+      if (choice || persist) busy(true);
+      saving = persist;
       if (automatic) poll = new AbortController();
       const signal = poll && AbortSignal.any([poll.signal,AbortSignal.timeout(30000)]);
       const report = choice ? await api<Report>(path + '/convention/' + choice, {method:'POST'}) :
         await api<Report>(path,signal ? {signal} : undefined);
       if (run !== generation) return;
+      if (persist) {
+        message.textContent = '프로젝트 연결을 저장하는 중…';
+        await registry.persist(project,report.connection_ticket);
+        if (run !== generation) return;
+        saving = false;
+        watching = registry.watch(project);
+        mcp.sync(projects);
+      }
       const archiveError = await syncArchive(project.id,report,signal);
       if (run !== generation) return;
       const now = Date.now();
@@ -496,22 +512,25 @@ export function startHarness() {
         dashboardRoot.inert = false;
         registrations.inert = false;
         reading = false;
-        if (choice) busy(false);
+        saving = false;
+        if (choice || persist) busy(false);
         schedule();
       }
     }
   }
 
-  async function load(chosen?: string,action?:string) {
+  async function load(chosen?: string,action?:string,savePicked=false) {
     leave();
     const run = ++generation;
     busy(true);
+    saving = savePicked || !!action?.startsWith('save/') || !!action?.startsWith('last/');
     clearReport();
     message.textContent = '프로젝트 목록을 확인하는 중…';
     try {
       const result = await registry.fetchList(action);
       if (run !== generation) return;
       projects = result.projects;
+      saveOption.hidden = !result.data;
       const restored = registry.apply(result,action);
       const preferred = chosen ?? restored;
       for (const id of logs.keys()) if (!projects.some(p=>p.id === id)) logs.delete(id);
@@ -520,10 +539,13 @@ export function startHarness() {
       controls.hidden = projects.length === 0;
       mcp.sync(projects);
       watching = registry.watch(projects.find(p=>p.id===select.value));
-      busy(false);
-      await read();
+      const persist = savePicked && !!result.data && chosen === select.value;
+      if (!persist) busy(false);
+      saving = persist;
+      await read(undefined,false,persist);
     } catch (error) {
       if (run !== generation) return;
+      saving = false;
       registry.reset();
       forget(error);
       failure(message, error, () => load(chosen));
@@ -533,6 +555,9 @@ export function startHarness() {
   async function change(action: 'new'|'attach'|'remove') {
     leave();
     const chosen = select.value;
+    const current = projects.find(p=>p.id===chosen);
+    const persist = action==='new' ? !saveOption.hidden && saveNew.checked :
+      action==='attach' && !!current && registry.managed(current);
     const run = ++generation;
     busy(true);
     clearReport();
@@ -544,7 +569,7 @@ export function startHarness() {
       });
       if (run !== generation) return;
       if (action === 'remove') logs.delete(chosen);
-      await load(result.id ?? chosen);
+      await load(result.id ?? chosen,undefined,!!result.id && persist);
     } catch (error) {
       if (run !== generation) return;
       busy(false);
@@ -559,6 +584,8 @@ export function startHarness() {
   });
   function clearPage() {
     generation++;
+    saving = false;
+    saveOption.hidden = true;
     leave();
     registry.reset();
     logs.clear();

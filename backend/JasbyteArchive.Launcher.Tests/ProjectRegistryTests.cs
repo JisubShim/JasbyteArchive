@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using JasbyteArchive.Api;
+using JasbyteArchive.Api.Endpoints;
 using JasbyteArchive.Launcher;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace JasbyteArchive.Launcher.Tests;
@@ -26,6 +28,7 @@ public sealed partial class HarnessTests
         await using var app = LocalServer.Create(ServerMode.Built, backend, 0, data,
             pickProject: () => Task.FromResult<string?>(choices.Dequeue()), protection: new WindowsHarnessProtection());
         var ct = TestContext.Current.CancellationToken;
+        app.Services.GetRequiredService<ArchiveEndpoints>().MapMcp(app);
         await app.StartAsync(ct);
         try
         {
@@ -59,6 +62,14 @@ public sealed partial class HarnessTests
             Assert.DoesNotContain(temp.Name, one.ToString());
             Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsync(save, null, ct)).StatusCode);
             var registration = Id(one.GetProperty("entries")[0]);
+            const string mcp = "/api/v1/mcp";
+            await Post(owner, mcp + "/" + a);
+            one = await Post(owner, $"{registry}save/{Version(one)}/{a}/{ticket}/5");
+            Assert.True((await owner.GetFromJsonAsync<JsonElement>(mcp, ct)).GetProperty("active").GetBoolean());
+            one = await Post(owner, $"{registry}save/{Version(one)}/{a}/{ticket}/7");
+            await Post(owner, route + "/" + a + "/convention/1/1/0");
+            Assert.False((await owner.GetFromJsonAsync<JsonElement>(mcp, ct)).GetProperty("active").GetBoolean());
+            await Post(owner, route + "/" + a + "/convention/1/0/1");
             var cookie = jar.GetCookies(new Uri(url + registry + "open"))["jasbyte_connections"]!;
             Assert.True(cookie.HttpOnly);
             Assert.True(cookie.Expires > DateTime.Now);

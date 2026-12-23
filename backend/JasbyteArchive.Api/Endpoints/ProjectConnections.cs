@@ -104,6 +104,7 @@ internal sealed partial class ArchiveEndpoints
                 }
 
                 RegisteredProject? updated = null;
+                bool sameScope = false;
                 if (command == "save")
                 {
                     if (!int.TryParse(routes["flags"] as string, out int flags) || flags is < 0 or > 7)
@@ -115,6 +116,7 @@ internal sealed partial class ArchiveEndpoints
                     if (scope == null || scope.Ticket(selected.Id) != routes["ticket"] as string)
                         throw ProjectRegistry.Conflict();
                     var old = book.Entries.Find(p => p.Id == selected.Registration);
+                    sameScope = old != null && old.Scope.Ticket(selected.Id) == scope.Ticket(selected.Id);
                     if (old == null && selected.Registration != null) throw ProjectRegistry.Conflict();
                     if (old == null && book.Entries.Count >= 12)
                         throw new ArchiveError(409, "REGISTRATION_LIMIT", "프로젝트는 12개까지 등록할 수 있어요.");
@@ -173,7 +175,9 @@ internal sealed partial class ArchiveEndpoints
                             group.RemoveAll(p => p.Registration == changed && !ReferenceEquals(p, selected));
                             group.Unavailable.Remove(changed);
                         }
-                        if (updated != null)
+                        // Saving preferences on the same live scope must not revoke a pending MCP review.
+                        // Attaching another folder or rebinding a role already replaces the project object.
+                        if (updated != null && !sameScope)
                             list[list.IndexOf(selected!)] = selected! with { Registration = updated.Id };
                     }
                     if (book.Revision != Guid.Empty)

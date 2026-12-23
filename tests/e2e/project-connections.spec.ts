@@ -7,7 +7,7 @@ const report = {
 };
 const headers = {'X-Jasbyte-Connections':'1'};
 
-test('saves only on request, restores the last project, disconnects and forgets separately',async ({page})=>{
+test('leaves existing temporary connections alone, restores the last project, disconnects and forgets separately',async ({page})=>{
   const first = {id:'alpha',names:['Source','Manual'],registration:'a'};
   const second = {id:'beta',names:['Other'],registration:'b'};
   const entry = {id:'a',names:first.names,auto:true,watch:true};
@@ -95,4 +95,93 @@ test('keeps a failed registration offline and permits temporary analysis during 
   await expect(panel).toContainText('등록 파일 오류');
   await expect(page.locator('#project-message')).toContainText('Temporary');
   await expect(panel).not.toContainText('Moved');
+});
+
+test('picker saves by default, waits for role mapping and keeps options after restart', async ({page})=>{
+  let attached=false, mapped=false, connected=false, version=0;
+  let saved:string[]=[];
+  const writes:string[]=[];
+  const state=()=>({
+    projects:connected ? [{id:'p',names:attached?['Demo','Guide']:['Demo'],registration:version?'book':undefined}]:[],
+    entries:version?[{id:'book',names:saved,auto:true,watch:version>1}]:[],
+    last:'book',version:String(version),remember:true,
+  });
+  await page.route('**/api/v1/harness**',route=>{
+    const req=route.request();
+    const path=new URL(req.url()).pathname.split('/harness')[1];
+    if (!path && req.method()==='GET') return route.fulfill({json:state().projects,headers});
+    if (!path || path==='/p/attach') {
+      connected=true;
+      attached=!!path;
+      return route.fulfill({json:{id:'p'}});
+    }
+    if (path==='/connections/open') return route.fulfill({json:state()});
+    if (path.startsWith('/connections/save/')) {
+      writes.push(path);
+      saved=state().projects[0].names;
+      version++;
+      return route.fulfill({json:{...state(),focus:'p'}});
+    }
+    if (path==='/p/convention/1/0/1') mapped=true;
+    return route.fulfill({json:attached?{...report,connection_ticket:mapped?'pair':undefined,
+      convention:{status:'valid',selected:1,candidates:[1],items:[],links:[],roots:[
+        {role:'source',alias:'app',root:mapped?0:undefined},{role:'documentation',alias:'docs',root:mapped?1:undefined},
+      ]}}:report});
+  });
+  await page.goto('/harness/');
+  const panel=page.locator('#project-registrations');
+  await expect(page.locator('#project-save')).toBeChecked();
+  await page.locator('#pick-project').click();
+  await expect(panel).toContainText('현재 프로젝트 저장됨');
+  await panel.locator('summary').click();
+  await panel.getByLabel('선택 시 1분 자동 확인').check();
+  await expect(page.getByRole('button',{name:'자동 확인 끄기'})).toBeVisible();
+  await page.locator('#attach-project').click();
+  await expect(panel).toContainText('현재 설정 저장 필요');
+  expect(writes).toHaveLength(2);
+  await page.getByLabel('app · 소스').selectOption('0');
+  await page.getByLabel('docs · 문서').selectOption('1');
+  await page.getByRole('button',{name:'폴더 대응 적용'}).click();
+  await expect(panel).toContainText('현재 프로젝트 저장됨');
+  await page.reload();
+  await expect(page.locator('#project')).toContainText('Demo + Guide');
+  await expect(page.getByRole('button',{name:'자동 확인 끄기'})).toBeVisible();
+  expect(writes).toEqual(['/connections/save/0/p/scope/5','/connections/save/1/p/scope/7','/connections/save/2/p/pair/7']);
+});
+
+test('temporary picker, cancel and failed auto-save never claim a durable registration',async ({page})=>{
+  let n=0, writes=0;
+  const projects:{id:string;names:string[]}[]=[];
+  await page.route('**/api/v1/harness**',route=>{
+    const req=route.request();
+    const path=new URL(req.url()).pathname.split('/harness')[1];
+    if (!path && req.method()==='GET') return route.fulfill({json:projects,headers});
+    if (!path) {
+      if (++n===2) return route.fulfill({json:{cancelled:true}});
+      const project={id:'p'+n,names:['Test'+n]};
+      projects.push(project);
+      return route.fulfill({json:project});
+    }
+    if (path==='/connections/open')
+      return route.fulfill({json:{projects,entries:[],version:'v',remember:true}});
+    if (path.startsWith('/connections/save/')) {
+      writes++;
+      return route.fulfill({status:409,json:{error:{code:'REGISTRATION_CHANGED',message:'목록 확인 필요'}}});
+    }
+    return route.fulfill({json:report});
+  });
+  await page.goto('/harness/');
+  const panel=page.locator('#project-registrations');
+  const save=page.locator('#project-save');
+  await save.uncheck();
+  await page.locator('#pick-project').click();
+  await expect(panel).toContainText('현재 연결은 임시');
+  await save.check();
+  await page.locator('#pick-project').click();
+  await expect(page.locator('#pick-project')).toBeEnabled();
+  await page.locator('#pick-project').click();
+  await expect(panel).toContainText('자동 저장 실패');
+  await expect(panel).not.toContainText('현재 프로젝트 저장됨');
+  await expect(page.locator('#project-message')).toContainText('Test3');
+  expect(writes).toBe(1);
 });
