@@ -18,7 +18,7 @@ internal sealed partial class HarnessScan
     private readonly HashSet<string> declaredOnly = new(StringComparer.OrdinalIgnoreCase);
     private int declaredEdges;
 
-    private ConventionReport ReadConvention(HarnessChoice? choice)
+    internal ConventionReport ReadConvention(HarnessChoice? choice)
     {
         var candidates = new List<int>();
         for (int i = 0; i < roots.Length; i++)

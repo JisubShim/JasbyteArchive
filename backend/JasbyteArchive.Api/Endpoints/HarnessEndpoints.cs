@@ -6,13 +6,19 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints
 {
-    private sealed record Project(Guid Id, HarnessRoot[] Roots, HarnessChoice? Choice = null)
+    private sealed record Project(Guid Id, HarnessRoot[] Roots, HarnessChoice? Choice = null, Guid? Registration = null)
     {
-        public object Summary => new { id = Id, names = Roots.Select(root => Path.GetFileName(root.PathName)) };
+        public object Summary => new { id = Id, names = Roots.Select(root => Path.GetFileName(root.PathName)), registration = Registration };
+    }
+
+    private sealed class Connections : List<Project>
+    {
+        internal bool Opened;
+        internal readonly HashSet<Guid> Unavailable = [];
     }
 
     // Membership and session eviction share one lock. Never hold it across a dialog or disk I/O.
-    private readonly Dictionary<string, List<Project>> projects = [];
+    private readonly Dictionary<string, Connections> projects = [];
     private readonly SemaphoreSlim picker = new(1, 1);
     private readonly SemaphoreSlim scans = new(2, 2);
 
@@ -27,6 +33,7 @@ internal sealed partial class ArchiveEndpoints
         group.MapPost("/{id:guid}/history/compare/{ticket}/{from:long}/{to:long}", handler);
         group.MapGet("/{id:guid}", handler);
         group.MapDelete("/{id:guid}", handler);
+        MapConnections(group.MapGroup("/connections"));
     }
 
     private static HarnessChoice? Choice(HttpRequest request, int count)
@@ -58,7 +65,7 @@ internal sealed partial class ArchiveEndpoints
         var busy = new ArchiveError(409, "PROJECT_BUSY", "다른 폴더 선택이나 분석이 진행 중입니다. 잠시 후 다시 시도하세요.");
         try
         {
-            List<Project> list;
+            Connections list;
             Project? current;
             lock (sessions)
             {
@@ -70,7 +77,10 @@ internal sealed partial class ArchiveEndpoints
                 var key = request.Cookies[CookieName]!;
                 if (!projects.TryGetValue(key, out list!)) projects[key] = list = [];
                 if (id is null && HttpMethods.IsGet(request.Method))
-                    return Results.Json(list.Select(item => item.Summary).ToArray());
+                {
+                    if (protection != null) context.Response.Headers["X-Jasbyte-Connections"] = "1";
+                    return Results.Json(list.Select(item => item.Summary).ToArray(), Json);
+                }
                 current = list.Find(item => item.Id == id);
                 if (id.HasValue && current is null) throw missing;
                 if (HttpMethods.IsDelete(request.Method))
@@ -105,6 +115,7 @@ internal sealed partial class ArchiveEndpoints
                         if (current is not null && !list.Any(item => ReferenceEquals(item, current))) throw missing;
                         if (list.Any(item => item.Roots.Any(other => other.Identity == root.Identity)))
                             throw new ArchiveError(409, "PROJECT_DUPLICATE", "이미 연결된 폴더입니다.");
+                        if (current == null && list.Count >= 12) throw busy;
                         var connected = current is null ? new Project(Guid.NewGuid(), [root])
                             : current with { Roots = [.. current.Roots, root] };
                         if (current is null) list.Add(connected);
@@ -150,7 +161,8 @@ internal sealed partial class ArchiveEndpoints
                     history = new HarnessArchive(dataDirectory!, protection).Access(current.Roots, report,
                         DateTimeOffset.UtcNow, CheckConnection, operation, request.RouteValues["ticket"] as string,
                         Time("from"), Time("to"));
-                    report = report with { Archive = history.State };
+                    report = report with { Archive = history.State,
+                        ConnectionTicket = ProjectScope.From(current.Roots, report.Convention)?.Ticket(current.Id) };
                 }
                 lock (sessions)
                 {
