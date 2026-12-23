@@ -9,7 +9,8 @@ using Microsoft.Data.Sqlite;
 
 namespace JasbyteArchive.Api.Endpoints;
 
-internal sealed partial class ArchiveEndpoints(string? dataDirectory, GetImage? imageTransport = null)
+internal sealed partial class ArchiveEndpoints(string? dataDirectory, GetImage? imageTransport = null,
+    Func<Task<string?>>? pickProject = null)
 {
     private ArchiveSettings? activeSettings;
     private readonly Guid instanceId = Guid.NewGuid();
@@ -27,6 +28,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory, GetImage? 
         Func<HttpContext, Task<IResult>> Handler(Operation op) => ctx => HandleAsync(ctx, op);
         var group = app.MapGroup("/api/v1");
         group.MapGet("/session", IssueSession);
+        MapHarness(group.MapGroup("/harness"));
         group.MapPost("/image-imports/{action}", Handler(Operation.ImportImage));
         group.MapGet("/organization/documents/{id}/relations", Handler(Operation.Relations));
         group.MapPut("/organization/relations", Handler(Operation.SetRelation));
@@ -70,6 +72,7 @@ internal sealed partial class ArchiveEndpoints(string? dataDirectory, GetImage? 
                     reviews.EndSession(oldest);
                     velog.EndSession(oldest);
                     EndImport(oldest);
+                    projects.Remove(oldest);
                 }
                 cookie = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
                 token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));

@@ -26,7 +26,30 @@ internal static class DesktopHost
         LocalServer.ValidateSettings(Environment.GetEnvironmentVariable);
         var data = PrepareData(Environment.GetEnvironmentVariable("ARCHIVE_DATA_DIR"),
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        return LocalServer.Create(ServerMode.Built, AppContext.BaseDirectory, dataDirectory: data);
+        return LocalServer.Create(ServerMode.Built, AppContext.BaseDirectory, dataDirectory: data,
+            pickProject: PickProjectAsync);
+    }
+
+    private static Task<string?> PickProjectAsync()
+    {
+        var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var dialog = new FolderBrowserDialog
+                {
+                    Description = "Jasbyte Archive · 지침, 스킬, 참조 문서와 검사 경로를 읽을 로컬 프로젝트 선택",
+                    UseDescriptionForTitle = true, ShowNewFolderButton = false,
+                    AddToRecent = false
+                };
+                result.SetResult(dialog.ShowDialog() == DialogResult.OK ? dialog.SelectedPath : null);
+            }
+            catch (Exception error) { result.SetException(error); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return result.Task;
     }
 
     internal static void Run(string name, Func<WebApplication> createServer, Action<EventWaitHandle> runTray)
