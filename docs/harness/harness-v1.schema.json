@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Jasbyte Harness Convention v1",
+  "description": "Structural checks on decoded data. The parser also validates YAML syntax, limits, root bindings, paths and typed references.",
+  "type": "object",
+  "required": ["version", "project", "agents"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^\\S(?:.*\\S)?$" }
+      }
+    },
+    "roots": {
+      "type": "object",
+      "minProperties": 2,
+      "maxProperties": 2,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{1,63}$" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["role"],
+        "additionalProperties": false,
+        "properties": { "role": { "enum": ["source", "documentation"] } }
+      },
+      "allOf": [
+        { "not": { "additionalProperties": { "properties": { "role": { "const": "source" } } } } },
+        { "not": { "additionalProperties": { "properties": { "role": { "const": "documentation" } } } } }
+      ]
+    },
+    "agents": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "codex": { "$ref": "#/$defs/agent" },
+        "claude-code": { "$ref": "#/$defs/agent" }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["id", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "path": { "$ref": "#/$defs/markdown" }
+        }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["id", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "path": { "$ref": "#/$defs/markdown" },
+          "requires": { "$ref": "#/$defs/references" },
+          "checks": { "$ref": "#/$defs/references" }
+        }
+      }
+    },
+    "specifications": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["id", "spec"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "spec": { "$ref": "#/$defs/markdown" },
+          "plan": { "$ref": "#/$defs/markdown" },
+          "tasks": { "$ref": "#/$defs/markdown" },
+          "checks": { "$ref": "#/$defs/references" }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["id", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "path": {
+            "type": "string", "maxLength": 512,
+            "pattern": "^.+\\.([mM][dD]|[pP][sS]1|[sS][hH]|[cC][mM][dD]|[bB][aA][tT]|[pP][yY]|[mM]?[jJ][sS])$"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+    "markdown": { "type": "string", "maxLength": 512, "pattern": "^.+\\.[mM][dD]$" },
+    "references": {
+      "type": "array",
+      "maxItems": 512,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/id" }
+    },
+    "agent": {
+      "type": "object",
+      "required": ["instructions"],
+      "additionalProperties": false,
+      "properties": {
+        "instructions": { "$ref": "#/$defs/markdown" },
+        "skills": { "$ref": "#/$defs/references" }
+      }
+    }
+  }
+}
