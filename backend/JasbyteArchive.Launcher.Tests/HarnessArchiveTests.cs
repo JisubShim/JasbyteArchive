@@ -14,6 +14,55 @@ namespace JasbyteArchive.Launcher.Tests;
 public sealed partial class HarnessTests
 {
     [Fact]
+    public void DashboardSeparatesPathsFromRowsAndOnlyCreditsConfirmedRecovery()
+    {
+        var dir = Folder("dashboard");
+        File.WriteAllText(Path.Join(dir, "harness.yaml"), SingleRoot + """
+            specifications:
+              - id: one
+                spec: spec.md
+                checks: [a]
+              - id: two
+                spec: two.md
+                checks: [a, b]
+              - id: three
+                spec: three.md
+            checks:
+              - id: a
+                path: ok.ps1
+              - id: b
+                path: absent.ps1
+            """);
+        foreach (var name in new[] { "spec.md", "two.md", "three.md", "ok.ps1" })
+            File.WriteAllText(Path.Join(dir, name), "ok");
+        File.WriteAllText(Path.Join(dir, "AGENTS.md"), "[missing](absent.ps1)");
+        var scan = new HarnessScan([Select(dir)], default).Read();
+        var totals = HarnessDiagnosis.Current(scan);
+        Assert.Equal("valid", scan.Convention.Status);
+        Assert.Equal(1, totals.Missing);
+        Assert.Equal(3, totals.Alignment!.Specs);
+        Assert.Equal(1, totals.Alignment.Covered);
+        Assert.Equal(scan.Comparison!.Files.Concat(scan.Comparison.Relations).Count(r => r.State == "pending"),
+            totals.Alignment.Pending);
+        HarnessReport Sample(params HarnessNode[] items) => scan with
+        {
+            Convention = new("absent", []), Comparison = null, Nodes = [.. items], Edges = []
+        };
+        var lost = new HarnessNode(0, 0, "note.md", "document", "missing");
+        var a = Sample(lost, lost with { Id = 1, Root = 1 }, lost with { Id = 2, Path = "third.md" });
+        var b = Sample(lost with { Path = "NOTE.md", Status = "found" }, lost with { Id = 1, Root = 1, Status = "blocked" },
+            lost with { Id = 2, Path = "new.md" });
+        var points = HarnessDiagnosis.Trend([(1, a), (2, b), (3, b)]).ToArray();
+        Assert.Null(points[0].Totals.Alignment);
+        Assert.Null(points[0].Recovered);
+        Assert.Equal(3, points[0].Totals.Missing);
+        Assert.Equal(1, points[1].NewMissing);
+        Assert.Equal(1, points[1].Recovered);
+        Assert.Equal(0, points[2].NewMissing);
+        Assert.Equal(0, points[2].Recovered);
+    }
+
+    [Fact]
     public void ProtectsAndBoundsHistoryAndKeepsLastGoodVersion()
     {
         var dir = Folder("one/demo");
@@ -60,6 +109,8 @@ public sealed partial class HarnessTests
             saved = Access("sync", state.Ticket);
         }
         Assert.Equal(30, saved.Times!.Length);
+        Assert.Equal(saved.Times, saved.Trend!.Select(p => p.Time));
+        Assert.Null(saved.Trend![0].NewMissing);
         var paused = Access("off", saved.Ticket);
         Assert.False(paused.Enabled);
         Assert.Equal(saved.Times, paused.Times);
@@ -68,6 +119,7 @@ public sealed partial class HarnessTests
         now = now.AddDays(31);
         var expired = Access();
         Assert.Empty(expired.Times!);
+        Assert.Empty(expired.Trend!);
         Assert.True(expired.Due);
         var cleaned = Access("sync", expired.Ticket);
         Assert.False(cleaned.Due);
@@ -136,6 +188,11 @@ public sealed partial class HarnessTests
             var second = (await Post(Command("sync", await Read()))).GetProperty("state");
             var times = second.GetProperty("times");
             Assert.Equal(2, times.GetArrayLength());
+            var trend = second.GetProperty("trend");
+            Assert.Equal(2, trend.GetArrayLength());
+            Assert.Equal(1, trend[1].GetProperty("new_missing").GetInt32());
+            Assert.Equal(1, second.GetProperty("current").GetProperty("missing").GetInt32());
+            Assert.DoesNotContain("extra.md", second.ToString());
             var compare = Command("compare", second);
             var pair = (await Post($"{compare}/{times[0]}/{times[1]}")).GetProperty("pair");
             Assert.Equal(2, pair.GetArrayLength());
@@ -149,6 +206,7 @@ public sealed partial class HarnessTests
             Assert.Equal(2, (await Read()).GetProperty("times").GetArrayLength());
             var cleared = (await Post(Command("clear",await Read()))).GetProperty("state");
             Assert.False(cleared.GetProperty("enabled").GetBoolean());
+            Assert.Equal(0, cleared.GetProperty("trend").GetArrayLength());
             Assert.Equal(0, (await Read()).GetProperty("times").GetArrayLength());
         }
         finally { await app.StopAsync(CancellationToken.None); }

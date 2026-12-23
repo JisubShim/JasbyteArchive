@@ -12,7 +12,8 @@ internal interface IHarnessProtection
 }
 
 internal sealed record HistoryState(string Status, bool Enabled = false, int Days = 90,
-    long[]? Times = null, string? Ticket = null, bool Due = false);
+    long[]? Times = null, string? Ticket = null, bool Due = false,
+    HarnessTotals? Current = null, HarnessPoint[]? Trend = null);
 internal sealed record HistoryFrame(long Time, string Stamp, HarnessReport Report);
 internal sealed record HistoryResult(HistoryState State, HistoryFrame[]? Pair = null);
 
@@ -65,12 +66,13 @@ internal sealed class HarnessArchive(string data, IHarnessProtection protection)
         string? action = null, string? ticket = null, long? from = null, long? to = null)
     {
         var c = report.Convention;
+        var totals = HarnessDiagnosis.Current(report);
         if (report.Partial || report.Nodes.Any(n => n.Incomplete) || c.Status is not ("absent" or "valid") ||
             c.Roots?.Any(r => r.Root == null) == true ||
             c.Items?.Any(i => i.Status is "unknown" or "unbound" || i.Id == null && i.Path == null) == true)
         {
             if (action != null) throw Stale();
-            return new(new("held"));
+            return new(new("held", Current: totals));
         }
         string scope = Scope(roots, c);
         string stamp = Stamp(report);
@@ -91,9 +93,10 @@ internal sealed class HarnessArchive(string data, IHarnessProtection protection)
                 var cutoff = now.AddDays(-book.Days).ToUnixTimeMilliseconds();
                 var expired = book.Frames.RemoveAll(f => f.Time <= cutoff) > 0;
                 string Ticket() => Digest(new { scope, stamp, book.Revision });
+                bool Due() => expired || book.Enabled && book.Frames.LastOrDefault()?.Stamp != stamp;
                 HistoryState State() => new("ready", book.Enabled, book.Days,
-                    book.Frames.Select(f => f.Time).ToArray(), Ticket(),
-                    expired || book.Enabled && book.Frames.LastOrDefault()?.Stamp != stamp);
+                    book.Frames.Select(f => f.Time).ToArray(), Ticket(), Due(), totals,
+                    HarnessDiagnosis.Trend(book.Frames.Select(f => (f.Time, f.Report))).ToArray());
                 if (action == null) return new(State());
                 if (ticket != Ticket()) throw Stale();
                 if (action == "compare")
@@ -113,7 +116,7 @@ internal sealed class HarnessArchive(string data, IHarnessProtection protection)
                 }
                 if (action == "sync")
                 {
-                    if (!State().Due) return new(State());
+                    if (!Due()) return new(State());
                 }
                 else if (action == "off" && exists) book = book with { Enabled = false };
                 else if (action is "30" or "90" or "365")
@@ -140,7 +143,7 @@ internal sealed class HarnessArchive(string data, IHarnessProtection protection)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException
             or JsonException or InvalidDataException or ArchiveError { Code: "STORAGE_UNAVAILABLE" })
         {
-            if (action == null) return new(new("unavailable"));
+            if (action == null) return new(new("unavailable", Current: totals));
             throw new ArchiveError(503, "HISTORY_UNAVAILABLE", "이력 보관 파일과 접근 권한을 확인하세요. 기존 기록을 바꾸지 않았어요.");
         }
     }
