@@ -13,7 +13,8 @@ internal sealed record HarnessNode(int Id, int Root, string Path, string Kind, s
     public bool Incomplete { get; set; }
     public string? SkillLocation { get; set; }
 }
-internal sealed record HarnessEdge(int From, int To, string Reason, int Line);
+internal sealed record HarnessCandidate(int Root, string Path, string Basis, bool Present);
+internal sealed record HarnessEdge(int From, int To, string Reason, int Line, HarnessCandidate[]? Candidates = null);
 internal sealed record HarnessBudget(int Files, int FileLimit, int Probes, int ProbeLimit, int SkippedReferences);
 internal sealed record HarnessReport(List<HarnessNode> Nodes, List<HarnessEdge> Edges, bool Partial,
     int Unprocessed, string[] Reasons, ConventionReport Convention, HarnessBudget Budget, HarnessComparison? Comparison,
@@ -30,6 +31,7 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
     private readonly HashSet<(int From, int To, string Reason)> connections = [];
     private readonly Dictionary<string, int> known = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> absent = new(StringComparer.OrdinalIgnoreCase);
+    private ConventionRoot[] bindings = [];
     private readonly HashSet<string> reasons = [];
     private readonly PriorityQueue<(HarnessNode Source, string Body, int Depth), (int Rank, int Order)> pending = new();
     private int bytesLeft = 2 * 1024 * 1024;
@@ -77,6 +79,7 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
             Visit(i, ".claude/CLAUDE.md", 1, "프로젝트 지침 후보", optional: true);
         }
         var convention = ReadConvention(choice);
+        bindings = convention.Roots ?? [];
         for (int i = 0; i < roots.Length; i++)
         {
             Discover(i, ".agents/skills", 0);
@@ -189,14 +192,30 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
     {
         if (text.Length > 300 || text.Contains("://")) return;
         string relative = text.Split('#')[0].Replace('\\', '/');
-        if (Path.GetExtension(relative).ToLowerInvariant() is not (".md" or ".ps1" or ".sh" or ".cmd" or ".bat" or ".py" or ".js" or ".mjs")) return;
+        var extension = Path.GetExtension(relative).ToLowerInvariant();
+        if (extension is not (".md" or ".ps1" or ".sh" or ".cmd" or ".bat" or ".py" or ".js" or ".mjs")) return;
+        // Decode spaces in links only. Encoded separators and traversal stay invalid.
+        if (reason == "문서 링크") relative = relative.Replace("%20", " ");
+        int colon = relative.IndexOf(':');
+        if (reason == "경로 표기" && colon > 1)
+        {
+            var binding = bindings.FirstOrDefault(b => b.Alias == relative[..colon]);
+            var target = relative[(colon + 1)..];
+            if (binding == null || !Allowed(target))
+                Notice(source, "범위 밖", "outside", reason, line);
+            else if (binding.Root is not int index)
+                Notice(source, "폴더 미연결", "unbound", "별칭 경로 · " + binding.Alias, line);
+            else
+                Visit(index, target, source.Id, "별칭 경로 · " + binding.Alias, line, depth + 1);
+            return;
+        }
         var parts = relative.Split('/');
         if (!relative.StartsWith('/') && parts.All(p => p is ".." or "." or ".agents" or ".claude" || Valid(p)))
         {
             var folder = Path.GetDirectoryName(Path.Join(roots[source.Root].PathName, source.Path))!;
             string full = Path.GetFullPath(relative, folder);
             // Explicit links and parent traversal are never repaired by looking elsewhere.
-            if (!inline || parts.Contains(".."))
+            if (!inline || parts.Contains("..") || (extension == ".md" && parts[0] == "."))
             {
                 for (int index = 0; index < roots.Length; index++)
                 {
@@ -233,26 +252,28 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
             for (int i = 0; i < roots.Length; i++)
                 if (i != source.Root || !local.Equals(plain, StringComparison.OrdinalIgnoreCase)) candidates.Add((i, plain));
 
-        (int Root, string Path)? match = null;
+        var checkedPaths = new List<HarnessCandidate>(candidates.Count);
         foreach (var candidate in candidates)
         {
             string key = candidate.Root + ":" + candidate.Path;
-            if (absent.Contains(key)) continue;
+            bool exists = false;
             if (known.TryGetValue(key, out var id))
             {
-                if (nodes[id].Status == "missing") continue;
+                if (nodes[id].Status is "blocked" or "unknown" or "limit")
+                {
+                    Notice(source, "확인 제한", nodes[id].Status, reason, line);
+                    return;
+                }
+                exists = nodes[id].Status != "missing";
             }
-            else
+            else if (!absent.Contains(key))
             {
                 if (!Room(source.Id, file: true)) { skippedReferences++; return; }
                 probes++;
                 try
                 {
-                    if (!roots[candidate.Root].ContainsFile(candidate.Path))
-                    {
-                        absent.Add(key);
-                        continue;
-                    }
+                    exists = roots[candidate.Root].ContainsFile(candidate.Path);
+                    if (!exists) absent.Add(key);
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
@@ -261,25 +282,22 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
                     return;
                 }
             }
-            if (match.HasValue)
-            {
-                Notice(source, plain, "ambiguous", reason, line);
-                return;
-            }
-            match = candidate;
+            var basis = candidate.Root != source.Root ? "다른 루트" : candidate.Path == local ? "문서 기준" : "루트 기준";
+            checkedPaths.Add(new(candidate.Root, candidate.Path, basis, exists));
         }
-        if (match is { } hit)
-        {
-            var basis = hit.Root != source.Root ? "다른 루트" : hit.Path == local ? "문서 기준" : "루트 기준";
-            Visit(hit.Root, hit.Path, source.Id, reason + " · " + basis, line, depth);
-        }
-        else Notice(source, plain, "review", reason, line);
+        var hits = checkedPaths.Where(c => c.Present).ToArray();
+        if (hits is [var hit])
+            Visit(hit.Root, hit.Path, source.Id, reason + " · " + hit.Basis, line, depth);
+        else if (hits.Length > 1)
+            Notice(source, plain, "ambiguous", reason, line, hits);
+        else Notice(source, plain, "review", reason, line, checkedPaths.ToArray());
     }
 
-    private void Notice(HarnessNode source, string label, string state, string reason, int line)
+    private void Notice(HarnessNode source, string label, string state, string reason, int line,
+        HarnessCandidate[]? candidates = null)
     {
         var key = state + ":" + source.Root + ":" + label;
-        if (known.TryGetValue(key, out int id)) Connect(source.Id, id, reason, line);
+        if (known.TryGetValue(key, out int id)) Connect(source.Id, id, reason, line, candidates);
         else if (notices >= 64)
         {
             reasons.Add("판정 안내 64개");
@@ -288,7 +306,7 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
         else if (Room(source.Id))
         {
             notices++;
-            known[key] = Add(source.Root, label, "scope", state, source.Id, reason, line).Id;
+            known[key] = Add(source.Root, label, "scope", state, source.Id, reason, line, candidates).Id;
         }
     }
 
@@ -357,17 +375,18 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
         return node;
     }
 
-    private HarnessNode Add(int root, string path, string kind, string status, int from, string reason, int line)
+    private HarnessNode Add(int root, string path, string kind, string status, int from, string reason, int line,
+        HarnessCandidate[]? candidates = null)
     {
         var node = new HarnessNode(nodes.Count, root, path, kind, status);
         nodes.Add(node);
-        Connect(from, node.Id, reason, line);
+        Connect(from, node.Id, reason, line, candidates);
         return node;
     }
 
-    private void Connect(int from, int to, string reason, int line)
+    private void Connect(int from, int to, string reason, int line, HarnessCandidate[]? candidates = null)
     {
         if (from != to && connections.Add((from, to, reason)))
-            edges.Add(new(from, to, reason, line));
+            edges.Add(new(from, to, reason, line, candidates));
     }
 }

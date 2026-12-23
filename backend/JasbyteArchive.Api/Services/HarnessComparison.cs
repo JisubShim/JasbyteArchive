@@ -41,7 +41,8 @@ internal sealed record HarnessComparison(List<HarnessDifference> Files, List<Har
         {
             "entry" or "found" or "empty" or "unverified" => null,
             "missing" => "파일 누락", "blocked" => "접근 차단", "limit" => "한도 초과",
-            "ambiguous" or "review" => "참조 불명확", "outside" => "범위 밖", _ => "읽기 미확인"
+            "ambiguous" or "review" => "참조 불명확", "outside" => "범위 밖",
+            "unbound" => "폴더 미연결", _ => "읽기 미확인"
         };
         HarnessDifference Decide(int? declaration, int? discovery, string? issue)
         {
@@ -87,19 +88,13 @@ internal sealed record HarnessComparison(List<HarnessDifference> Files, List<Har
 
         var byRelation = edges.Select((edge, index) => (edge, index)).ToLookup(x =>
             (x.edge.From, x.edge.To, Field(nodes[x.edge.From], nodes[x.edge.To], x.edge)));
-        // Inline hints can resolve at either root or beside the referring document.
-        // A different unresolved example in that document says nothing about this relation.
-        var uncertain = edges.Where(e => nodes[e.To].Status is "ambiguous" or "review")
-            .ToLookup(e => e.From, e => nodes[e.To].Path);
-        bool CouldReferTo(int from, ConventionItem target)
-        {
-            if (target.Path == null) return false;
-            var source = nodes[from];
-            var slash = source.Path.LastIndexOf('/');
-            return uncertain[from].Any(hint => target.Path.Equals(hint, StringComparison.OrdinalIgnoreCase) ||
-                (target.Root == source.Root && slash >= 0 &&
-                 target.Path.Equals(source.Path[..(slash + 1)] + hint, StringComparison.OrdinalIgnoreCase)));
-        }
+        // A shared notice can have different candidates at each source. Never infer a
+        // dependency from a name for which no candidate was actually found.
+        var uncertain = edges.Where(e => nodes[e.To].Status == "ambiguous")
+            .SelectMany(e => e.Candidates ?? [], (e, candidate) => (e.From, candidate))
+            .ToLookup(pair => pair.From, pair => pair.candidate);
+        bool CouldReferTo(int from, ConventionItem target) => uncertain[from].Any(c =>
+            c.Present && c.Root == target.Root && c.Path.Equals(target.Path, StringComparison.OrdinalIgnoreCase));
         var paired = new HashSet<int>();
         var ambiguous = new HashSet<int>();
         for (int index = 0; index < links.Length; index++)
