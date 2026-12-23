@@ -16,7 +16,11 @@ internal static class Program
         {
             DesktopHost.Run(Signal, DesktopHost.CreateServer, signal =>
             {
-                using var tray = new TrayContext(signal, OpenBrowser, Alert);
+                var profile = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "JasbyteArchive", "WebView2");
+                using var window = new ArchiveWindow(new Uri(Home), profile, OpenBrowser, Alert);
+                using var tray = new TrayContext(signal, window.Restore, Alert, window.CanQuitAsync,
+                    () => OpenBrowser(Home));
                 Application.Run(tray);
             });
             return 0;
@@ -35,9 +39,9 @@ internal static class Program
         }
     }
 
-    private static void OpenBrowser()
+    private static void OpenBrowser(string address)
     {
-        using var browser = Process.Start(new ProcessStartInfo(Home) { UseShellExecute = true });
+        using var browser = Process.Start(new ProcessStartInfo(address) { UseShellExecute = true });
     }
 
     private static void Alert(string message) =>

@@ -10,20 +10,38 @@ internal sealed class TrayContext : ApplicationContext
     internal ToolStripItem Open { get; }
     internal ToolStripItem Quit { get; }
 
-    public TrayContext(EventWaitHandle signal, Action openBrowser, Action<string> alert)
+    private readonly EventWaitHandle? update;
+    public TrayContext(EventWaitHandle signal, Action showWindow, Action<string> alert,
+        Func<bool, Task<bool>>? canQuit = null, Action? browser = null)
     {
-        void ShowHome()
+        void OpenWith(Action action)
         {
-            try { openBrowser(); }
+            try { action(); }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException or FileNotFoundException)
             {
-                alert($"기본 브라우저를 열 수 없습니다. {Program.Home} 주소를 직접 열거나 트레이에서 다시 시도하세요.");
+                alert($"창을 열 수 없습니다. {Program.Home} 주소를 직접 열거나 트레이에서 다시 시도하세요.");
             }
         }
 
-        Open = menu.Items.Add("Jasbyte Archive 열기", null, (_, _) => ShowHome());
+        bool checking = false;
+        async void RequestExit(bool forUpdate)
+        {
+            if (checking) return;
+            checking = true;
+            try
+            {
+                if (canQuit == null || await canQuit(forUpdate)) ExitThread();
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+            { alert("창의 상태를 확인하지 못했습니다. 작업 내용을 저장하고 다시 시도하세요."); }
+            finally { checking = false; }
+        }
+        Open = menu.Items.Add("Jasbyte Archive 열기", null, (_, _) => OpenWith(showWindow));
+        if (browser != null) menu.Items.Add("브라우저에서 열기", null, (_, _) => OpenWith(browser));
+        if (canQuit != null)
+            update = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\JasbyteArchive.Update.{Environment.ProcessId}");
         menu.Items.Add(new ToolStripSeparator());
-        Quit = menu.Items.Add("종료", null, (_, _) => ExitThread());
+        Quit = menu.Items.Add("종료", null, (_, _) => RequestExit(false));
         icon = new NotifyIcon
         {
             Text = "Jasbyte Archive",
@@ -31,13 +49,14 @@ internal sealed class TrayContext : ApplicationContext
             ContextMenuStrip = menu,
             Visible = true
         };
-        icon.DoubleClick += (_, _) => ShowHome();
+        icon.DoubleClick += (_, _) => OpenWith(showWindow);
         timer.Tick += (_, _) =>
         {
-            if (signal.WaitOne(0)) ShowHome();
+            if (signal.WaitOne(0)) OpenWith(showWindow);
+            if (update?.WaitOne(0) == true) RequestExit(true);
         };
         timer.Start();
-        ShowHome();
+        OpenWith(showWindow);
     }
 
     protected override void Dispose(bool disposing)
@@ -45,6 +64,7 @@ internal sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             timer.Dispose();
+            update?.Dispose();
             icon.Visible = false;
             icon.Dispose();
             menu.Dispose();

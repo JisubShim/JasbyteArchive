@@ -1,0 +1,9 @@
+<Project>
+  <!-- WebView2's managed target also adds WPF. The launcher and its tests use WinForms only. -->
+  <Target Name="UseWebView2WinFormsOnly" BeforeTargets="ResolveAssemblyReferences"
+          Condition="'$(UseWindowsForms)' == 'true' and '$(UseWPF)' != 'true'">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

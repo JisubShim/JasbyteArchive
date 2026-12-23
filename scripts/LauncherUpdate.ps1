@@ -50,9 +50,17 @@ public static class ArchiveTrayWindow {
 }
 "@
     }
-    [ArchiveTrayWindow]::Quit($app)
+    $request = $null
+    if ([Threading.EventWaitHandle]::TryOpenExisting("Local\JasbyteArchive.Update.$($app.Id)", [ref]$request)) {
+        try { [void]$request.Set() }
+        finally { $request.Dispose() }
+    } else {
+        # Older launchers only own a tray icon. Never bypass a window's unsaved-change guard.
+        if ($app.MainWindowHandle -ne [IntPtr]::Zero) { throw '앱 창에서 저장 후 종료하세요.' }
+        [ArchiveTrayWindow]::Quit($app)
+    }
     if (!$app.WaitForExit(15000) -or (Get-ArchiveTarget $ExpectedPath)) {
-        throw '실행기 종료 또는 포트 해제를 확인하지 못했습니다.'
+        throw '실행기 종료 또는 포트 해제를 확인하지 못했습니다. 편집 중인 내용을 저장하고 다시 시도하세요.'
     }
 }
 

@@ -14,6 +14,9 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" GeneratePathProperty="true" />
+    <EmbeddedResource Include="$(PkgMicrosoft_Web_WebView2)\LICENSE.txt;$(PkgMicrosoft_Web_WebView2)\NOTICE.txt"
+                      LogicalName="WebView2.%(Filename)%(Extension)" />
     <ProjectReference Include="../JasbyteArchive.Api/JasbyteArchive.Api.csproj" />
     <InternalsVisibleTo Include="JasbyteArchive.Launcher.Tests" />
   </ItemGroup>
