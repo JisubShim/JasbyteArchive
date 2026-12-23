@@ -1,0 +1,31 @@
+.hh { background:white; border:1px solid var(--line); border-radius:12px; font-size:.86rem; min-width:0 }
+.hh > .row { padding:10px 14px; background:#f4f8f7; border-radius:12px }
+.hh button { font-size:.85rem; padding:6px 10px }
+.hh [aria-expanded] { border:none; background:transparent; color:var(--teal); padding-inline:2px }
+.hh [aria-expanded]::before { content:"▸" }
+.hh [aria-expanded=true]::before { content:"▾" }
+.hh .hh-held,.hh .badge { background:#fff3de; color:#8a4a15; border-radius:6px; padding:2px 6px }
+.hh > .row [aria-pressed=true] { background:var(--teal); color:white }
+.hh-body { padding:12px 15px 16px }
+.hh-entries { display:grid; grid-template-columns:minmax(160px,22%) minmax(0,1fr); gap:18px; margin-top:12px }
+.hh-entries > p { grid-column:1/-1 }
+.hh-timeline { display:flex; flex-direction:column; gap:5px; padding:4px; max-height:410px; overflow:auto }
+.hh-timeline button { flex-direction:column; align-items:start; gap:0; text-align:left; border-color:transparent }
+.hh-timeline [aria-pressed=true] { border-color:#94b8ac; background:var(--tint); box-shadow:inset 3px 0 var(--teal) }
+.hh small,.hh .badge { font-size:.8rem }
+.hh-batch { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+.hh-batch .h-tabs { width:fit-content }
+.hh-batch ul { padding-right:6px; max-height:360px; overflow:auto }
+.hh-batch li { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:12px; padding:10px 0; border-top:1px solid var(--line) }
+.hh-batch li small { display:block; margin-top:2px }
+.hh-batch [data-action] { font-size:.78rem; padding:2px 8px; background:#eeebfb; color:#574a89; border-radius:6px }
+.hh-batch [data-action=추가] { color:#106352; background:var(--tint) }
+.hh-batch [data-action=제외] { color:#9d3c2f; background:#ffede8 }
+@container (max-width:640px) {
+  .hh-entries { grid-template-columns:minmax(0,1fr); gap:10px }
+  .hh-timeline { flex-direction:row }
+  .hh-timeline button { flex-shrink:0 }
+  .hh-body { padding:10px }
+  .hh-batch li { gap:7px }
+  .hh .h-tabs button { padding:5px 7px }
+}

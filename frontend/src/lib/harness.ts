@@ -1,6 +1,8 @@
 import { api, button, byId, el, failure, RequestError } from './api';
 import { connection, type Convention } from './harness-connection';
 import { comparisonView, type Comparison } from './harness-comparison';
+import { record, type HistoryLog } from './harness-history';
+import { historyPanel } from './harness-monitor';
 import { graph } from './harness-graph';
 
 type Project = { id: string; names: string[] };
@@ -260,16 +262,66 @@ export function startHarness() {
   let generation = 0;
   let previous: {id:string; report:Report; time:string} | undefined;
 
+  const logs = new Map<string,HistoryLog>();
+  let watching = false;
+  let reading = false;
+  let timer:number | undefined;
+  let poll:AbortController | undefined;
+  const history = historyPanel(byId('project-history'),()=>{
+    watching = !watching;
+    if (!watching) cancelPoll();
+    schedule();
+  });
+
+  function cancelPoll() {
+    window.clearTimeout(timer);
+    if (poll) {
+      generation++;
+      poll.abort();
+      poll = undefined;
+      reading = false;
+    }
+  }
+
+  function schedule() {
+    window.clearTimeout(timer);
+    history.watching(watching,reading);
+    if (!watching || document.hidden || reading) return;
+    timer = window.setTimeout(()=>{
+      if (watching && !document.hidden && !reading) void read(undefined,true);
+    },60_000);
+  }
+
+  function leave() {
+    watching = false;
+    cancelPoll();
+    history.reset();
+    previous = undefined;
+  }
+
+  function forget(error:unknown,id?:string) {
+    watching = false;
+    if (!(error instanceof RequestError)) return;
+    if (error.status === 403 || error.code === 'INSTANCE_CHANGED') logs.clear();
+    else if (error.status === 404 && id) logs.delete(id);
+    else return;
+    leave();
+    root.replaceChildren();
+  }
+
   function busy(value: boolean) {
     for (const control of [pick, attach, remove, refresh, select]) control.disabled = value;
   }
 
-  async function read(choice?: string) {
+  async function read(choice?: string, automatic = false) {
+    cancelPoll();
+    if (choice) watching = false;
     const project = projects.find(p => p.id === select.value);
     const run = ++generation;
-    root.replaceChildren();
+    if (!automatic) root.replaceChildren();
     if (!project || previous?.id !== project.id) previous = undefined;
     if (!project) {
+      leave();
       message.textContent = '먼저 프로젝트 루트 폴더를 연결하세요.';
       const intro = el('div', '', 'panel h-intro');
       intro.append(el('h2', '지침에서 검사 경로까지'), el('p', 'Codex · AGENTS.md와 .agents/skills'),
@@ -279,31 +331,51 @@ export function startHarness() {
       return;
     }
     attach.hidden = project.names.length >= 2;
-    message.textContent = '연결 근거를 확인하는 중…';
+    reading = true;
+    history.watching(watching,true);
+    if (!automatic) message.textContent = '연결 근거를 확인하는 중…';
     try {
       const path = '/harness/' + project.id;
       if (choice) busy(true);
-      const report = choice ? await api<Report>(path + '/convention/' + choice, {method:'POST'}) : await api<Report>(path);
+      if (automatic) poll = new AbortController();
+      const report = choice ? await api<Report>(path + '/convention/' + choice, {method:'POST'}) :
+        await api<Report>(path,poll ? {signal:AbortSignal.any([poll.signal,AbortSignal.timeout(30000)])} : undefined);
       if (run !== generation) return;
-      const time = new Date().toLocaleTimeString('ko-KR');
+      const now = Date.now();
+      const time = new Date(now).toLocaleTimeString('ko-KR');
+      const same = automatic && previous?.id === project.id && JSON.stringify(report) === JSON.stringify(previous.report);
+      const log = record(logs.get(project.id),report,project.names,now);
+      logs.set(project.id,log);
+      history.update(log);
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
-      showReport(root, project, report, next => void read(next));
+      if (!same) showReport(root, project, report, next => void read(next));
     } catch (error) {
       if (run !== generation) return;
+      forget(error,project.id);
+      root.replaceChildren();
+      const log = logs.get(project.id);
+      if (log) history.update({...log,message:'읽기 실패 · 자동 확인 중지',held:true});
       if (error instanceof RequestError && ['PROJECT_UNAVAILABLE','PROJECT_BUSY'].includes(error.code) && previous) {
         root.append(el('p', '이전 분석 · ' + previous.time + ' 기준', 'h-alert'));
         const old = el('div', '', 'stack');
         root.append(old);
         explore(old, project, previous.report);
       }
+      previous = undefined;
       failure(message, error, () => load(project.id));
     } finally {
-      if (choice && run === generation) busy(false);
+      if (run === generation) {
+        poll = undefined;
+        reading = false;
+        if (choice) busy(false);
+        schedule();
+      }
     }
   }
 
   async function load(chosen?: string) {
+    leave();
     const run = ++generation;
     busy(true);
     root.replaceChildren();
@@ -311,6 +383,7 @@ export function startHarness() {
     try {
       projects = await api<Project[]>('/harness');
       if (run !== generation) return;
+      for (const id of logs.keys()) if (!projects.some(p=>p.id === id)) logs.delete(id);
       select.replaceChildren(...projects.map(p => new Option(p.names.join(' + ') + ' · ' + p.id.slice(0, 6), p.id)));
       if (projects.some(p => p.id === chosen)) select.value = chosen!;
       controls.hidden = projects.length === 0;
@@ -318,11 +391,13 @@ export function startHarness() {
       await read();
     } catch (error) {
       if (run !== generation) return;
+      forget(error);
       failure(message, error, () => load(chosen));
     }
   }
 
   async function change(action: 'new'|'attach'|'remove') {
+    leave();
     const chosen = select.value;
     const run = ++generation;
     busy(true);
@@ -334,16 +409,38 @@ export function startHarness() {
         method:action === 'remove' ? 'DELETE' : 'POST', signal:AbortSignal.timeout(180000),
       });
       if (run !== generation) return;
-      if (action === 'remove' || result.id) previous = undefined;
+      if (action === 'remove') logs.delete(chosen);
       await load(result.id ?? chosen);
     } catch (error) {
       if (run !== generation) return;
       busy(false);
+      forget(error,chosen);
       failure(message, error, () => load(chosen));
     }
   }
 
-  select.onchange = () => void read();
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) cancelPoll();
+    schedule();
+  });
+  function clearPage() {
+    generation++;
+    leave();
+    logs.clear();
+    projects = [];
+    controls.hidden = true;
+    select.replaceChildren();
+    root.replaceChildren();
+    message.replaceChildren();
+  }
+  window.addEventListener('pagehide',clearPage);
+  window.addEventListener('pageshow',event=>{ if (event.persisted) void load(); });
+  window.addEventListener('archive-instance-changed',()=>{
+    clearPage();
+    busy(true);
+    message.textContent = '서버가 바뀌었어요. 페이지를 새로고침하세요.';
+  });
+  select.onchange = () => { leave(); void read(); };
   refresh.onclick = () => void read();
   pick.onclick = () => change('new');
   attach.onclick = () => change('attach');

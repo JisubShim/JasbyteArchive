@@ -1,5 +1,144 @@
 import { test, expect } from '../fixture';
 
+test('isolates structural history, holds partial results and forgets a removed project', async ({page})=>{
+  let status = 'found', partial = false, denied = false;
+  const projects = [{id:'alpha',names:['Demo']},{id:'beta',names:['Demo']}];
+  await page.route('**/api/v1/harness',route=>route.fulfill({json:projects}));
+  await page.route('**/api/v1/harness/*',route=>{
+    if (denied) return route.fulfill({status:404,json:{error:{code:'NOT_FOUND',message:'연결 없음'}}});
+    const a = route.request().url().endsWith('alpha');
+    const nodes = [
+      {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+      {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+      {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:'found'},
+      {id:3,root:0,path:a?'alpha.ps1':'beta.ps1',kind:'check',status},
+    ];
+    const edges = [{from:0,to:2,reason:'지침',line:0},{from:2,to:3,reason:'경로 표기',line:4}];
+    return route.fulfill({json:{nodes:partial?nodes.slice(0,3):nodes,edges:partial?edges.slice(0,1):edges,
+      partial,reasons:['시간 제한'],unprocessed:0}});
+  });
+  await page.goto('/harness/');
+  const history = page.getByRole('region',{name:'하네스 변경 이력'});
+  const refresh = page.getByRole('button',{name:'다시 읽기'});
+  await expect(history).toContainText('첫 분석');
+  status = 'missing';
+  await refresh.click();
+  await history.getByRole('button',{name:'변경 이력 · 1회'}).press('Enter');
+  await history.getByRole('button',{name:'새 누락 1',exact:true}).click();
+  await expect(history.locator('li')).toContainText('현재 · 누락');
+  await page.setViewportSize({width:360,height:760});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  partial = true;
+  await refresh.click();
+  await expect(history).toContainText('부분 분석 · 비교 보류');
+  await expect(history).toContainText('변경 이력 · 1회');
+  partial = false;
+  status = 'found';
+  await refresh.click();
+  await expect(history).toContainText('변경 이력 · 2회');
+  await expect(history.locator('li')).toContainText('이전 · 누락');
+  await history.locator('.hh-timeline button').last().click();
+  await expect(history.locator('li')).toContainText('현재 · 누락');
+  const select = page.locator('#project');
+  await select.selectOption('beta');
+  await expect(history).toContainText('변경 이력 · 0회');
+  await expect(history).not.toContainText('alpha.ps1');
+  await select.selectOption('alpha');
+  await expect(history).toContainText('변경 이력 · 2회');
+  denied = true;
+  await refresh.click();
+  await expect(history).toBeHidden();
+  await expect(page.locator('#project-history')).not.toContainText('alpha.ps1');
+  await expect(page.locator('.hh-entries')).toBeEmpty();
+  denied = false;
+  await refresh.click();
+  await expect(history).toContainText('변경 이력 · 0회');
+});
+
+test('polls only when opted in and visible, preserves unchanged exploration and stops on failure',async ({page})=>{
+  await page.clock.install();
+  let reads = 0, fail = false;
+  await page.route('**/api/v1/harness',route=>route.fulfill({json:[{id:'alpha',names:['Demo']},{id:'beta',names:['Demo']}]}));
+  await page.route('**/api/v1/harness/*',async route=>{
+    reads++;
+    if (fail) return route.fulfill({status:409,json:{error:{code:'PROJECT_BUSY',message:'다시 확인하세요.'}}});
+    return route.fulfill({json:{nodes:[
+      {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+      {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+      {id:2,root:0,path:'AGENTS.md',kind:'instruction',status:'found'},
+    ],edges:[{from:0,to:2,reason:'지침',line:0}],partial:false}});
+  });
+  await page.goto('/harness/');
+  const history = page.getByRole('region',{name:'하네스 변경 이력'});
+  const on = history.getByRole('button',{name:'자동 확인 켜기'});
+  await expect(on).toBeEnabled();
+  const tick = ()=>page.clock.fastForward(61000);
+  await tick();
+  expect(reads).toBe(1);
+  await page.getByLabel('항목 찾기').fill('AGENTS');
+  await on.click();
+  await tick();
+  await expect(history).toContainText('구조 변화 없음');
+  expect(reads).toBe(2);
+  await expect(page.getByLabel('항목 찾기')).toHaveValue('AGENTS');
+  const hide = (hidden:boolean)=>page.evaluate(value=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },hidden);
+  await hide(true);
+  await tick();
+  expect(reads).toBe(2);
+  await hide(false);
+  fail = true;
+  await tick();
+  await expect(history).toContainText('읽기 실패 · 자동 확인 중지');
+  await expect(on).toBeEnabled();
+  await tick();
+  expect(reads).toBe(3);
+  fail = false;
+  await on.click();
+  await tick();
+  await expect(page.getByLabel('항목 찾기')).toBeVisible();
+  await history.getByText('자동 확인 끄기').click();
+  await tick();
+  expect(reads).toBe(4);
+  await on.click();
+  await page.locator('#project').selectOption('beta');
+  await expect(on).toBeEnabled();
+  await tick();
+  expect(reads).toBe(5);
+  await page.reload();
+  await expect(history).toContainText('첫 분석');
+});
+
+test('switching projects cancels an outstanding automatic read',async ({page})=>{
+  await page.clock.install();
+  let calls = 0;
+  let release!:()=>void;
+  const delay = new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/api/v1/harness',route=>route.fulfill({json:[{id:'alpha',names:['One']},{id:'beta',names:['Two']}]}));
+  await page.route('**/api/v1/harness/*',async route=>{
+    const alpha = route.request().url().endsWith('alpha');
+    if (alpha && ++calls===2) await delay;
+    await route.fulfill({json:{nodes:[
+      {id:0,root:-1,path:'Codex',kind:'tool',status:'entry'},
+      {id:1,root:-1,path:'Claude Code',kind:'tool',status:'entry'},
+      {id:2,root:0,path:alpha?'One.md':'Two.md',kind:'instruction',status:'found'},
+    ],edges:[{from:0,to:2,reason:'지침',line:0}],partial:false}});
+  });
+  await page.goto('/harness/');
+  await page.getByText('자동 확인 켜기').click();
+  await page.clock.fastForward(61000);
+  await expect.poll(()=>calls).toBe(2);
+  const canceled = page.waitForEvent('requestfailed',request=>request.url().endsWith('/harness/alpha'));
+  await page.locator('#project').selectOption('beta');
+  release();
+  await canceled;
+  await expect(page.locator('#project-report')).toContainText('Two.md');
+  await expect(page.locator('#project-report')).not.toContainText('One.md');
+  await expect(page.getByText('자동 확인 켜기')).toBeEnabled();
+});
+
 test('compares files separately from relations and navigates both sources locally', async ({page}) => {
   let reads = 0;
   const nodes = [

@@ -1,6 +1,7 @@
 ---
 import Shell from '../layouts/Shell.astro';
 import '../styles/harness.css';
+import '../styles/harness-history.css';
 import '../styles/harness-graph.css';
 ---
 <Shell section="프로젝트 하네스">
@@ -26,6 +27,7 @@ import '../styles/harness-graph.css';
       </div>
     </div>
     <div id="project-message" role="status"></div>
+    <section id="project-history" class="hh" aria-label="하네스 변경 이력" hidden></section>
     <div id="project-report" class="stack"></div>
   </section>
 </Shell>
