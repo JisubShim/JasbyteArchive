@@ -5,9 +5,9 @@ import { record, type HistoryLog } from './harness-history';
 import { historyPanel } from './harness-monitor';
 import { archivePanel, syncArchive, type ArchiveState } from './harness-archive';
 import { dashboard } from './harness-dashboard';
+import { connections, type Project } from './project-connections';
 import { graph } from './harness-graph';
 
-type Project = { id: string; names: string[] };
 type Item = {
   id: number; root: number; path: string; kind: string; status: string;
   incomplete: boolean; skill_location?: string;
@@ -17,6 +17,7 @@ export type Report = {
   nodes: Item[]; edges: Edge[]; partial: boolean; unprocessed: number; reasons: string[];
   convention?: Convention; comparison?:Comparison;
   archive?:ArchiveState;
+  connection_ticket?:string;
   budget?:{files:number; file_limit:number; probes:number; probe_limit:number; skipped_references:number};
 };
 const kinds: Record<string, string> = {
@@ -261,6 +262,8 @@ export function startHarness() {
   const controls = byId('project-controls');
   const message = byId('project-message');
   const root = byId('project-report');
+  const registrations = byId<HTMLDetailsElement>('project-registrations');
+  const registry = connections(registrations,(action,id)=>void load(id,action));
   let projects: Project[] = [];
   let generation = 0;
   let previous: {id:string; report:Report; time:string} | undefined;
@@ -303,6 +306,7 @@ export function startHarness() {
       poll = undefined;
       archiveRoot.inert = false;
       dashboardRoot.inert = false;
+      registrations.inert = false;
       reading = false;
     }
   }
@@ -332,10 +336,12 @@ export function startHarness() {
     else if (error.status === 404 && id) logs.delete(id);
     else return;
     leave();
+    registry.reset();
     root.replaceChildren();
   }
 
   function busy(value: boolean) {
+    registrations.inert = value;
     for (const control of [pick, attach, remove, refresh, select]) control.disabled = value;
   }
 
@@ -348,6 +354,7 @@ export function startHarness() {
     if (!project || previous?.id !== project.id) previous = undefined;
     if (!project) {
       leave();
+      registry.show();
       message.textContent = '먼저 프로젝트 루트 폴더를 연결하세요.';
       const intro = el('div', '', 'panel h-intro');
       intro.append(el('h2', '지침에서 검사 경로까지'), el('p', 'Codex · AGENTS.md와 .agents/skills'),
@@ -358,6 +365,7 @@ export function startHarness() {
     }
     attach.hidden = project.names.length >= 2;
     reading = true;
+    registrations.inert = true;
     archiveRoot.inert = true;
     dashboardRoot.inert = true;
     history.watching(watching,true);
@@ -382,12 +390,16 @@ export function startHarness() {
         archive.show(project.id,project.names,report.archive,archiveError);
         diagnosis.show(report,project.names,archiveError);
       } else diagnosis.refresh();
+      if (!automatic || previous?.report.connection_ticket!==report.connection_ticket)
+        registry.show(project,report.connection_ticket);
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
       if (!same) showReport(root, project, report, next => void read(next));
     } catch (error) {
       if (run !== generation) return;
       forget(error,project.id);
+      if (error instanceof RequestError && [403,404].includes(error.status)) registry.reset();
+      else registry.show(project);
       archive.reset();
       diagnosis.reset();
       root.replaceChildren();
@@ -406,6 +418,7 @@ export function startHarness() {
         poll = undefined;
         archiveRoot.inert = false;
         dashboardRoot.inert = false;
+        registrations.inert = false;
         reading = false;
         if (choice) busy(false);
         schedule();
@@ -413,23 +426,28 @@ export function startHarness() {
     }
   }
 
-  async function load(chosen?: string) {
+  async function load(chosen?: string,action?:string) {
     leave();
     const run = ++generation;
     busy(true);
     root.replaceChildren();
     message.textContent = '프로젝트 목록을 확인하는 중…';
     try {
-      projects = await api<Project[]>('/harness');
+      const result = await registry.fetchList(action);
       if (run !== generation) return;
+      projects = result.projects;
+      const restored = registry.apply(result,action);
+      const preferred = chosen ?? restored;
       for (const id of logs.keys()) if (!projects.some(p=>p.id === id)) logs.delete(id);
       select.replaceChildren(...projects.map(p => new Option(p.names.join(' + ') + ' · ' + p.id.slice(0, 6), p.id)));
-      if (projects.some(p => p.id === chosen)) select.value = chosen!;
+      if (projects.some(p => p.id === preferred)) select.value = preferred!;
       controls.hidden = projects.length === 0;
+      watching = registry.watch(projects.find(p=>p.id===select.value));
       busy(false);
       await read();
     } catch (error) {
       if (run !== generation) return;
+      registry.reset();
       forget(error);
       failure(message, error, () => load(chosen));
     }
@@ -465,6 +483,7 @@ export function startHarness() {
   function clearPage() {
     generation++;
     leave();
+    registry.reset();
     logs.clear();
     projects = [];
     controls.hidden = true;
@@ -479,7 +498,16 @@ export function startHarness() {
     busy(true);
     message.textContent = '서버가 바뀌었어요. 페이지를 새로고침하세요.';
   });
-  select.onchange = () => { leave(); void read(); };
+  select.onchange = () => {
+    leave();
+    const project = projects.find(p=>p.id===select.value);
+    const action = project && registry.select(project);
+    if (action) void load(select.value,action);
+    else {
+      watching = registry.watch(project);
+      void read();
+    }
+  };
   refresh.onclick = () => void read();
   pick.onclick = () => change('new');
   attach.onclick = () => change('attach');

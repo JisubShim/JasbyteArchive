@@ -64,3 +64,17 @@
   .h-list { max-height:196px }
   .harness #project-controls button { padding:7px 9px; font-size:.82rem }
 }
+.hp { border:1px solid var(--line); border-radius:12px; background:white; padding:0 14px; font-size:.86rem; min-width:0 }
+.hp summary { color:var(--teal); padding:10px 0; font-weight:650; cursor:pointer }
+.hp[open] { padding-bottom:12px }
+.hp-badge { background:var(--tint); padding:3px 7px; margin-left:10px; font-size:.78rem; border-radius:6px }
+.hp-form { padding:12px; border-radius:9px; background:#f4f8f7 }
+.hp-form > .row + .row { margin:8px 0; gap:8px 18px }
+.hp label { display:flex; gap:6px; align-items:center; cursor:pointer }
+.hp input[type=checkbox] { width:16px; height:16px; accent-color:var(--teal) }
+.hp button { padding:6px 10px; font-size:.83rem }
+.hp .hp-remove { color:#9d3c2f }
+.hp li { border-bottom:1px solid var(--line); padding:10px 0 }
+.hp small,.hp > p { display:block; font-size:.79rem }
+.hp > p { margin-top:6px }
+.hp .hp-ok { color:var(--teal); margin:0 0 8px }
