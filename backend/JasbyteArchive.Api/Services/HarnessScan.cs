@@ -14,8 +14,9 @@ internal sealed record HarnessNode(int Id, int Root, string Path, string Kind, s
     public string? SkillLocation { get; set; }
 }
 internal sealed record HarnessEdge(int From, int To, string Reason, int Line);
+internal sealed record HarnessBudget(int Files, int FileLimit, int Probes, int ProbeLimit, int SkippedReferences);
 internal sealed record HarnessReport(List<HarnessNode> Nodes, List<HarnessEdge> Edges, bool Partial,
-    int Unprocessed, string[] Reasons, ConventionReport Convention);
+    int Unprocessed, string[] Reasons, ConventionReport Convention, HarnessBudget Budget, HarnessComparison? Comparison);
 
 internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken cancellation)
 {
@@ -34,6 +35,9 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
     private int entries;
     private int probes;
     private int notices;
+    private int skippedReferences;
+    private const int FileLimit = 256, DeclarationLimit = 158, ProbeLimit = 512;
+    private int FileCount => nodes.Count - 2 - notices + declaredOnly.Count;
 
     private bool TimeUp()
     {
@@ -45,10 +49,10 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
 
     private bool Room(int from, bool file = false, bool node = false, string? key = null)
     {
-        string? cause = node && nodes.Count - notices + declaredOnly.Count >= 160 &&
-            (key is null || !declaredOnly.Contains(key)) ? "파일 항목 158개"
+        string? cause = node && FileCount >= FileLimit &&
+            (key is null || !declaredOnly.Contains(key)) ? $"파일 항목 {FileLimit}개"
             : edges.Count + declaredEdges >= 1600 ? "연결 1,600개"
-            : file && probes >= 512 ? "파일 확인 512회" : null;
+            : file && probes >= ProbeLimit ? $"파일 확인 {ProbeLimit}회" : null;
         if (cause is null && !TimeUp()) return true;
         if (cause is not null) reasons.Add(cause);
         nodes[from].Incomplete = true;
@@ -106,7 +110,10 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
         foreach (var work in pending.UnorderedItems) work.Element.Source.Incomplete = true;
         foreach (var root in roots) root.Check();
         cancellation.ThrowIfCancellationRequested();
-        return new(nodes, edges, reasons.Count != 0, pending.Count, reasons.ToArray(), convention);
+        var partial = reasons.Count != 0;
+        var comparison = HarnessComparison.Create(convention, nodes, edges, partial);
+        return new(nodes, edges, partial, pending.Count, reasons.ToArray(), convention,
+            new(FileCount, FileLimit, probes, ProbeLimit, skippedReferences), comparison);
     }
 
     private void Discover(int root, string directory, int tool, bool rules = false, int depth = 0)
@@ -236,7 +243,7 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
             }
             else
             {
-                if (!Room(source.Id, file: true)) return;
+                if (!Room(source.Id, file: true)) { skippedReferences++; return; }
                 probes++;
                 try
                 {
@@ -292,7 +299,11 @@ internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken
             Connect(from, id, reason, line);
             return nodes[id];
         }
-        if (!Room(from, file: true, node: true, key: key)) return null;
+        if (!Room(from, file: true, node: true, key: key))
+        {
+            if (!optional) skippedReferences++;
+            return null;
+        }
         probes++;
         string kind = Path.GetFileName(path).ToLowerInvariant() switch
         {

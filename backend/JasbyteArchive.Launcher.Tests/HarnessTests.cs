@@ -97,9 +97,11 @@ public sealed partial class HarnessTests : IDisposable
         File.WriteAllText(Path.Join(Folder("large/.agents/skills/check"), "SKILL.md"), "local");
         File.WriteAllText(Path.Join(Folder("large/.claude/skills/test"), "SKILL.md"), "local");
         File.WriteAllText(Path.Join(Folder("large/docs"), "log.md"),
-            string.Join("\n", Enumerable.Range(0, 170).Select(i => $"[entry](note{i}.md)")) + "\n[again](../verify.ps1)");
+            string.Join("\n", Enumerable.Range(0, 270).Select(i => $"[entry](note{i}.md)")) + "\n[again](../verify.ps1)");
         var report = new HarnessScan([Select(folder)], default).Read();
         Assert.True(report.Partial);
+        Assert.Equal(256, report.Budget.Files);
+        Assert.Equal(20, report.Budget.SkippedReferences);
         Assert.Contains(report.Reasons, reason => reason.Contains("파일 항목"));
         Assert.Equal(0, report.Unprocessed);
         var source = Assert.Single(report.Nodes, n => n.SkillLocation == "참조 원본");

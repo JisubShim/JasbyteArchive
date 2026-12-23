@@ -102,6 +102,12 @@ internal sealed partial class HarnessScan
         if (!Allowed(path)) return "blocked";
         var key = root + ":" + path;
         if (checkedFiles.TryGetValue(key, out var status)) return status;
+        // Reserve room for independent discovery even with a very large declaration.
+        if (!known.ContainsKey(key) && FileCount >= DeclarationLimit)
+        {
+            reasons.Add($"선언 확인 단계 파일 항목 {DeclarationLimit}개");
+            return "unknown";
+        }
         if (!Room(0, file: true, node: !known.ContainsKey(key))) return "unknown";
         if (!known.ContainsKey(key)) declaredOnly.Add(key);
         probes++;
