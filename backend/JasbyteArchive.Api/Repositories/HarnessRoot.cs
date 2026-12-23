@@ -53,16 +53,25 @@ internal sealed record HarnessRoot(string PathName, (uint Volume, ulong File) Id
 
     internal string Read(string relative, bool script, int remaining)
     {
-        using var chain = new Chain();
-        var info = chain.Open(Resolve(relative), false, out var handle, this);
-        if (script) return "";
-        if (info.SizeHigh != 0 || info.SizeLow > Math.Min(remaining, 256 * 1024)) throw new InvalidDataException();
-        var bytes = new byte[info.SizeLow];
-        using var stream = new FileStream(handle, FileAccess.Read);
-        stream.ReadExactly(bytes);
+        var bytes = ReadBytes(relative, script, Math.Min(remaining, 256 * 1024));
         var text = new UTF8Encoding(false, true).GetString(bytes);
         if (text.Contains('\0')) throw new InvalidDataException();
         return text.TrimStart('\uFEFF');
+    }
+
+    internal byte[] ReadConvention(int remaining) =>
+        ReadBytes("harness.yaml", false, Math.Min(remaining, 64 * 1024));
+
+    private byte[] ReadBytes(string relative, bool script, int maximum)
+    {
+        using var chain = new Chain();
+        var info = chain.Open(Resolve(relative), false, out var handle, this);
+        if (script) return [];
+        if (info.SizeHigh != 0 || info.SizeLow > maximum) throw new InvalidDataException();
+        var bytes = new byte[info.SizeLow];
+        using var stream = new FileStream(handle, FileAccess.Read);
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 
     private string Resolve(string relative)

@@ -15,9 +15,9 @@ internal sealed record HarnessNode(int Id, int Root, string Path, string Kind, s
 }
 internal sealed record HarnessEdge(int From, int To, string Reason, int Line);
 internal sealed record HarnessReport(List<HarnessNode> Nodes, List<HarnessEdge> Edges, bool Partial,
-    int Unprocessed, string[] Reasons);
+    int Unprocessed, string[] Reasons, ConventionReport Convention);
 
-internal sealed class HarnessScan(HarnessRoot[] roots, CancellationToken cancellation)
+internal sealed partial class HarnessScan(HarnessRoot[] roots, CancellationToken cancellation)
 {
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UsePipeTables().Build();
     private static readonly Regex Import = new(@"(?:^|\s)@([^\s]+\.md)\b", RegexOptions.NonBacktracking);
@@ -43,10 +43,11 @@ internal sealed class HarnessScan(HarnessRoot[] roots, CancellationToken cancell
         return true;
     }
 
-    private bool Room(int from, bool file = false, bool node = false)
+    private bool Room(int from, bool file = false, bool node = false, string? key = null)
     {
-        string? cause = node && nodes.Count - notices >= 160 ? "파일 항목 158개"
-            : edges.Count >= 1600 ? "연결 1,600개"
+        string? cause = node && nodes.Count - notices + declaredOnly.Count >= 160 &&
+            (key is null || !declaredOnly.Contains(key)) ? "파일 항목 158개"
+            : edges.Count + declaredEdges >= 1600 ? "연결 1,600개"
             : file && probes >= 512 ? "파일 확인 512회" : null;
         if (cause is null && !TimeUp()) return true;
         if (cause is not null) reasons.Add(cause);
@@ -54,8 +55,9 @@ internal sealed class HarnessScan(HarnessRoot[] roots, CancellationToken cancell
         return false;
     }
 
-    internal HarnessReport Read()
+    internal HarnessReport Read(HarnessChoice? choice = null)
     {
+        cancellation.ThrowIfCancellationRequested();
         foreach (var root in roots) root.Check();
         for (int i = 0; i < roots.Length; i++)
         {
@@ -69,6 +71,7 @@ internal sealed class HarnessScan(HarnessRoot[] roots, CancellationToken cancell
             Visit(i, "CLAUDE.md", 1, "프로젝트 지침 후보", optional: true);
             Visit(i, ".claude/CLAUDE.md", 1, "프로젝트 지침 후보", optional: true);
         }
+        var convention = ReadConvention(choice);
         for (int i = 0; i < roots.Length; i++)
         {
             Discover(i, ".agents/skills", 0);
@@ -102,7 +105,8 @@ internal sealed class HarnessScan(HarnessRoot[] roots, CancellationToken cancell
         }
         foreach (var work in pending.UnorderedItems) work.Element.Source.Incomplete = true;
         foreach (var root in roots) root.Check();
-        return new(nodes, edges, reasons.Count != 0, pending.Count, reasons.ToArray());
+        cancellation.ThrowIfCancellationRequested();
+        return new(nodes, edges, reasons.Count != 0, pending.Count, reasons.ToArray(), convention);
     }
 
     private void Discover(int root, string directory, int tool, bool rules = false, int depth = 0)
@@ -288,7 +292,7 @@ internal sealed class HarnessScan(HarnessRoot[] roots, CancellationToken cancell
             Connect(from, id, reason, line);
             return nodes[id];
         }
-        if (!Room(from, file: true, node: true)) return null;
+        if (!Room(from, file: true, node: true, key: key)) return null;
         probes++;
         string kind = Path.GetFileName(path).ToLowerInvariant() switch
         {
@@ -317,6 +321,7 @@ internal sealed class HarnessScan(HarnessRoot[] roots, CancellationToken cancell
         catch (Exception error) when (error is IOException or DecoderFallbackException)
         { status = "unknown"; reasons.Add("읽기 오류"); }
         var node = Add(root, path, kind, status, from, reason, line);
+        declaredOnly.Remove(key);
         known.Add(key, node.Id);
         if (status == "found")
         {

@@ -6,7 +6,7 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints
 {
-    private sealed record Project(Guid Id, HarnessRoot[] Roots)
+    private sealed record Project(Guid Id, HarnessRoot[] Roots, HarnessChoice? Choice = null)
     {
         public object Summary => new { id = Id, names = Roots.Select(root => Path.GetFileName(root.PathName)) };
     }
@@ -22,8 +22,27 @@ internal sealed partial class ArchiveEndpoints
         group.MapGet("/", handler);
         group.MapPost("/", handler);
         group.MapPost("/{id:guid}/attach", handler);
+        group.MapPost("/{id:guid}/convention/{candidate}/{source}/{documentation}", handler);
         group.MapGet("/{id:guid}", handler);
         group.MapDelete("/{id:guid}", handler);
+    }
+
+    private static HarnessChoice? Choice(HttpRequest request, int count)
+    {
+        int? Slot(string field) => (request.RouteValues[field] as string) switch
+        {
+            "-" => null,
+            "0" => 0,
+            "1" when count == 2 => 1,
+            _ => throw ArchiveError.Invalid()
+        };
+        var candidate = Slot("candidate");
+        var source = Slot("source");
+        var documentation = Slot("documentation");
+        if (source != null && source == documentation) throw ArchiveError.Invalid();
+        if (candidate != null) return new(candidate.Value, source, documentation);
+        if (source != null || documentation != null) throw ArchiveError.Invalid();
+        return null;
     }
 
     private async Task<IResult> HarnessAsync(HttpContext context)
@@ -59,7 +78,8 @@ internal sealed partial class ArchiveEndpoints
                 }
             }
 
-            if (HttpMethods.IsPost(request.Method))
+            bool configure = request.RouteValues.ContainsKey("candidate");
+            if (HttpMethods.IsPost(request.Method) && !configure)
             {
                 if (!picker.Wait(0)) throw busy;
                 try
@@ -76,11 +96,11 @@ internal sealed partial class ArchiveEndpoints
                     lock (sessions)
                     {
                         if (!Authorized(request)) throw forbidden;
-                        if (current is not null && !list.Contains(current)) throw missing;
+                        if (current is not null && !list.Any(item => ReferenceEquals(item, current))) throw missing;
                         if (list.Any(item => item.Roots.Any(other => other.Identity == root.Identity)))
                             throw new ArchiveError(409, "PROJECT_DUPLICATE", "이미 연결된 폴더입니다.");
                         var connected = current is null ? new Project(Guid.NewGuid(), [root])
-                            : new Project(current.Id, [.. current.Roots, root]);
+                            : current with { Roots = [.. current.Roots, root] };
                         if (current is null) list.Add(connected);
                         else list[list.IndexOf(current)] = connected;
                         return Results.Json(connected.Summary);
@@ -92,11 +112,28 @@ internal sealed partial class ArchiveEndpoints
             if (!scans.Wait(0)) throw busy;
             try
             {
-                var report = new HarnessScan(current!.Roots, token).Read();
+                var choice = configure ? Choice(request, current!.Roots.Length) : current!.Choice;
+                var report = new HarnessScan(current.Roots, token).Read(choice);
+                if (configure && choice != null)
+                {
+                    if (!report.Convention.Candidates.Contains(choice.Candidate)) throw ArchiveError.Invalid();
+                    if (choice.Source != null || choice.Documentation != null)
+                    {
+                        if (report.Convention.Roots is not { Length: 2 } aliases) throw ArchiveError.Invalid();
+                        choice = choice with
+                        {
+                            SourceAlias = aliases.Single(b => b.Role == "source").Alias,
+                            DocumentationAlias = aliases.Single(b => b.Role == "documentation").Alias
+                        };
+                    }
+                }
                 lock (sessions)
                 {
+                    token.ThrowIfCancellationRequested();
                     if (!Authorized(request)) throw forbidden;
-                    if (!list.Contains(current)) throw missing;
+                    int index = list.FindIndex(item => ReferenceEquals(item, current));
+                    if (index < 0) throw missing;
+                    if (configure) list[index] = current with { Choice = choice };
                     return Results.Json(report, Json);
                 }
             }

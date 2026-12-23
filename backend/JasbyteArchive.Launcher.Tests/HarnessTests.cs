@@ -9,7 +9,7 @@ using Xunit;
 
 namespace JasbyteArchive.Launcher.Tests;
 
-public sealed class HarnessTests : IDisposable
+public sealed partial class HarnessTests : IDisposable
 {
     private readonly DirectoryInfo temp = Directory.CreateTempSubdirectory("harness-test-");
     public void Dispose() => temp.Delete(true);
@@ -160,6 +160,7 @@ public sealed class HarnessTests : IDisposable
         var folder = Folder("linked");
         File.WriteAllText(Path.Join(target, "check.md"), "[unsafe](exposed.md)");
         File.WriteAllText(Path.Join(folder, "AGENTS.md"), "[check](docs/check.md)");
+        File.WriteAllText(Path.Join(folder, "harness.yaml"), SingleRoot + "rules: [{id: linked, path: docs/check.md}]");
         var junction = Path.Join(folder, "docs");
         var setup = new System.Diagnostics.ProcessStartInfo("pwsh")
         {
@@ -177,6 +178,7 @@ public sealed class HarnessTests : IDisposable
             Assert.Throws<UnauthorizedAccessException>(() => Select(junction));
             var report = new HarnessScan([Select(folder)], default).Read();
             Assert.Contains(report.Nodes, n => n.Path == "docs/check.md" && n.Status == "blocked");
+            Assert.Contains(report.Convention.Items!, n => n.Id == "linked" && n.Status == "blocked");
             Assert.DoesNotContain(report.Nodes, n => n.Path.Contains("exposed"));
         }
         finally { Directory.Delete(junction); }
