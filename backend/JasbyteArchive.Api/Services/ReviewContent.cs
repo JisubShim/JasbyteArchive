@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using JasbyteArchive.Api.Domain;
 
@@ -7,8 +8,9 @@ namespace JasbyteArchive.Api.Services;
 internal sealed record Blocker(string Location, string Reason);
 internal sealed record PublicLink(string Host, string Url);
 internal sealed record PublicImage(int Number, string Alt, List<string> Uses);
+internal sealed record ImagePlacement(int Number, int Start, int End, bool Center, string Width);
 internal sealed record PublicDraft(string Title, string Body, string[] Tags, List<PublicImage> Images,
-    List<PublicLink> Links);
+    List<PublicLink> Links, List<ImagePlacement> Placements);
 
 // A conservative review of the supported Markdown subset. Never fetch URLs or interpret HTML.
 internal sealed class ReviewContent(Draft draft, bool export = false)
@@ -29,7 +31,9 @@ internal sealed class ReviewContent(Draft draft, bool export = false)
         @"-----BEGIN [A-Z ]*PRIVATE KEY|(?:github_pat_|gh[pousr]_|sk-[a-z0-9_-]{8}|AKIA[A-Z0-9]{16})|" +
         @"(?:api[_ -]?key|secret|token|password|passwd|authorization|jasbyte_session|csrf_token|access[_-]?key)[""'\s]*[:=]\s*\S|bearer\s+\S+");
     private static readonly Regex Html = Pattern(@"<(?:!|\?|/?[a-z](?:[a-z0-9-]*)(?:\s|/?>|$))|\b(?:javascript|data|vbscript|blob)\s*:");
-    private static readonly Regex Image = Pattern(@"!\[[^\]\n]*\]\(\.\./assets/([0-9a-f-]{36})/([0-9a-f-]{36})\.png\)");
+    private static readonly Regex Image = new(
+        """!\[[^\]\n]*\]\(\.\./assets/([0-9a-fA-F-]{36})/([0-9a-fA-F-]{36})\.png(?: "jasbyte-image-v1 (center|default) (auto|[1-9][0-9]{0,3}(?:px|%))")?\)""",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly Regex InlineCode = Pattern(@"(`+)[^`]+(`+)");
     private static readonly Regex InlineLink = Pattern(@"\[([^\[\]]*)\]\(([^()\s]+)\)");
     private static readonly Regex Url = Pattern(@"[a-z][a-z0-9+.-]*://[^\s<>""()]+");
@@ -96,10 +100,13 @@ internal sealed class ReviewContent(Draft draft, bool export = false)
         foreach (var tag in input.Tags) Inspect(tag, "공개 태그");
 
         var lines = input.Body.ReplaceLineEndings("\n").Split('\n');
+        var placements = new List<ImagePlacement>();
+        int lineStart = 0;
         string? fence = null;
         int headings = 0;
         for (var i = 0; i < lines.Length; i++)
         {
+            if (i > 0) lineStart += lines[i - 1].Length + 1;
             var where = $"본문 {i + 1}행";
             var line = lines[i];
             var marker = Fence.Match(line);
@@ -128,21 +135,47 @@ internal sealed class ReviewContent(Draft draft, bool export = false)
                 code.Enqueue(match.Value);
                 return "\0";
             });
-            var clean = Image.Replace(masked, match =>
+            // Index only generated markers, after restoring inline code. C# and JS both count UTF-16 units.
+            var clean = new StringBuilder();
+            int cursor = 0;
+            void AppendTo(int end) => clean.Append(Regex.Replace(masked[cursor..end], "\0", _ => code.Dequeue()));
+            foreach (Match match in Image.Matches(masked))
             {
+                AppendTo(match.Index);
+                cursor = match.Index + match.Length;
                 if (match.Value.Contains('\0'))
+                {
                     Block(where, "이미지 참조 안의 인라인 코드를 제거하세요.");
+                    foreach (var c in match.Value) if (c == '\0') code.Dequeue();
+                    continue;
+                }
                 if (match.Groups[1].Value != draft.Id.ToString("D") ||
                     !Guid.TryParseExact(match.Groups[2].Value, "D", out var id))
                 {
                     Block(where, "다른 원고의 이미지를 사용할 수 없습니다.");
-                    return "";
+                    continue;
                 }
+                var center = match.Groups[3].Value == "center";
+                var width = match.Groups[4].Success ? match.Groups[4].Value : "auto";
+                if (width != "auto" && int.Parse(width.TrimEnd('p', 'x', '%'),
+                    System.Globalization.CultureInfo.InvariantCulture) > (width.EndsWith('%') ? 100 : 8192))
+                    Block(where, "이미지 너비는 1~8192px 또는 1~100%로 입력하세요.");
                 var number = AddImage(id, where);
-                if (export && number != 0) return $"[이미지 {number:D2} 삽입 — {images[number-1].Alt}]";
-                return $"![이미지 {number}](image-{number})";
-            });
-            lines[i] = Regex.Replace(clean, "\0", _ => code.Dequeue());
+                if (number == 0) continue;
+                var layout = center || width != "auto";
+                if (!export)
+                {
+                    var title = layout ? $" \"jasbyte-image-v1 {match.Groups[3].Value} {width}\"" : "";
+                    clean.Append($"![이미지 {number}](image-{number}{title})");
+                    continue;
+                }
+                var start = lineStart + clean.Length;
+                var style = layout ? $" · {(center ? "가운데" : "기본")} · {width}" : "";
+                clean.Append($"[이미지 {number:D2} 삽입{style} — {images[number-1].Alt}]");
+                placements.Add(new(number, start, lineStart + clean.Length, center, width));
+            }
+            AppendTo(masked.Length);
+            lines[i] = clean.ToString();
             // Strip only generated image tokens from the check, never user-provided image syntax.
             var remaining = Image.Replace(masked, "").Replace('\0', ' ');
             var visible = InlineLink.Replace(remaining, match =>
@@ -162,6 +195,6 @@ internal sealed class ReviewContent(Draft draft, bool export = false)
             if (!target.StartsWith("#section-", StringComparison.Ordinal) ||
                 !int.TryParse(target[9..], out var n) || n < 1 || n > headings || target != $"#section-{n}")
                 Block(where, "문서 안에 일치하는 절이 없습니다.");
-        return new(input.Title, string.Join('\n', lines), input.Tags, images, links);
+        return new(input.Title, string.Join('\n', lines), input.Tags, images, links, placements);
     }
 }

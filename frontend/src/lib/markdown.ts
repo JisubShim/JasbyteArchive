@@ -97,11 +97,9 @@ export function markdown(root: HTMLElement, source: string, { pendingImage, code
           const index = existing.findIndex(node => node.getAttribute('src') === src);
           const image = index < 0 ? el('img') : existing.splice(index, 1)[0];
           image.alt = alt;
-          if(!imageUrl) {
-            image.classList.remove('note-centered');
-            image.style.removeProperty('width');
-            layoutImage(image,savedLayout(token.title));
-          }
+          image.classList.remove('note-centered');
+          image.style.removeProperty('width');
+          layoutImage(image,savedLayout(token.title));
           image.onerror = () => image.replaceWith(el('span', alt + ' (이미지를 열 수 없습니다)', 'muted'));
           if (index < 0) {
             image.loading = 'lazy';

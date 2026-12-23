@@ -1,6 +1,7 @@
 import { api, byId, button, el } from './api';
 import { match, type Asset, type Content } from './blog';
 import { insertText } from './formatBar';
+import type { Layout } from './noteImageLayout';
 
 export function draftImages(draftId:string, path:string, body:HTMLTextAreaElement, changed:()=>void) {
   const root = byId('draft-images');
@@ -9,9 +10,11 @@ export function draftImages(draftId:string, path:string, body:HTMLTextAreaElemen
   const ref = (id:string) => '../assets/' + draftId + '/' + id + '.png';
   const endpoint = (id:string) => path + '/images/' + id;
   const url = (id:string) => pending.get(id)?.url ?? '/api/v1' + endpoint(id);
-  function insert(id:string) {
+  const sourceCopies = new Map<string,string>();
+  function insert(id:string,layout?:Layout) {
     body.focus();
-    insertText(body,'![이미지](' + ref(id) + ')');
+    const title = layout ? ' "jasbyte-image-v1 ' + (layout.center?'center':'default') + ' ' + layout.width + '"' : '';
+    insertText(body,'![이미지](' + ref(id) + title + ')');
   }
   const indicators: Array<() => void> = [];
   function refresh() { for (const update of indicators) update(); }
@@ -63,10 +66,17 @@ export function draftImages(draftId:string, path:string, body:HTMLTextAreaElemen
       images = content.images.map(image => ({...image}));
       draw();
     },
-    attach(id:string,blob:Blob) {
+    fromSource(sourceId:string,blob:Blob,layout?:Layout) {
+      const existing = sourceCopies.get(sourceId);
+      if (existing && images.some(asset=>asset.id===existing)) return insert(existing,layout);
+      const id = crypto.randomUUID();
+      sourceCopies.set(sourceId,id);
+      this.attach(id,blob,layout);
+    },
+    attach(id:string,blob:Blob,layout?:Layout) {
       pending.set(id,{blob,url:URL.createObjectURL(blob),started:false});
       images.push({id,hash:'',alt:''});
-      insert(id);
+      insert(id,layout);
       draw();
       changed();
     },

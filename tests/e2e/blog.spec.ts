@@ -280,6 +280,55 @@ test('a narrow editor keeps the selected source and reviews a standalone image c
   expect(external).toEqual([]);
 });
 
+test('Velog export preserves each approved layout when a local image is reused',async({page,baseURL})=>{
+  const external:string[] = [];
+  await page.route('**/*',route=>{
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    external.push('blocked');
+    return route.abort();
+  });
+  const {csrf_token} = await (await page.request.get('/api/v1/session')).json();
+  const id = crypto.randomUUID();
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const stored = await page.request.put('/api/v1/images/'+id,{
+    headers:{Origin:baseURL!,'X-CSRF-Token':csrf_token,'Content-Type':'image/png'},data:Buffer.from(pixel,'base64'),
+  });
+  expect(stored.status()).toBe(204);
+  const source = '![비공개 설명](../jasbyte-images/'+id+'.png "jasbyte-image-v1 ';
+  await openDraft(page,baseURL!,'출처',source+'center 500px")\n\n'+source+'default 60%")');
+  await page.locator('#title').fill('렌더링 결과');
+  await page.locator('#sources summary').click();
+  const copies = page.getByRole('button',{name:'사본 넣기'});
+  await expect(copies).toHaveCount(2);
+  const body = page.locator('#body');
+  await copies.first().click();
+  await expect(body).toHaveValue(/center 500px/);
+  await body.press('Enter');
+  await body.press('Enter');
+  await copies.last().click();
+  await expect(body).toHaveValue(/default 60%/);
+  await page.getByLabel('대체 텍스트').fill('비교 "A" & B');
+  await body.press('Enter');
+  await body.press('Enter');
+  await pasteImage(page);
+  await page.getByLabel('대체 텍스트').nth(1).fill('두 번째');
+  const written = await body.inputValue();
+  await page.locator('#save').click();
+  await expect(page.locator('#save-state')).toHaveText('저장됨');
+  await page.reload();
+  await expect(body).toHaveValue(written);
+  await page.locator('#open-review').click();
+  const reviewed = page.locator('#review article img');
+  await expect(reviewed).toHaveCount(3);
+  await expect(reviewed.first()).toHaveClass(/note-centered/);
+  await expect(reviewed.first()).toHaveAttribute('style',/500px/);
+  await expect(reviewed.nth(1)).toHaveAttribute('style',/60%/);
+  await approveExport(page);
+  await expect(page.getByRole('button',{name:'이미지 저장',exact:true})).toHaveCount(2);
+  await expect(page.getByLabel('내보낼 본문')).toHaveValue(/01 삽입 · 가운데 · 500px/);
+  expect(external).toEqual([]);
+});
+
 async function approveExport(page:Page) {
   await page.locator('#open-export').click();
   const checks = page.locator('#review input');

@@ -35,6 +35,48 @@ public sealed partial class ArchiveTests
     }
 
     [Fact]
+    public async Task ExportTracksOnlyApprovedOccurrencesWithBoundedLayout()
+    {
+        await Login();
+        var draft = await Written();
+        var url = Drafts + "/" + draft["id"];
+        var image = Guid.NewGuid();
+        var asset = await DraftPng($"{url}/images/{image}", Rev(draft), Pixel());
+        asset!["alt"] = "그래프";
+        var content = draft["content"]!;
+        content["images"]!.AsArray().Add(asset);
+        string Ref(string width) => $"![비공개](../assets/{draft["id"]}/{image}.png \"jasbyte-image-v1 center {width}\")";
+        var example = "~~~\n[이미지 01 삽입 — 그래프]\n~~~\n";
+        content["body"] = example + "📈 `예제` " + Ref("500px") + Ref("60%");
+        draft = await Send("PUT", url, content, revision:Rev(draft));
+        var post = (await ExportDraft(draft))["output"]!;
+        Assert.Single(post["images"]!.AsArray());
+        Assert.DoesNotContain("비공개", post.ToString());
+        Assert.DoesNotContain("jasbyte-image", post.ToString());
+        var body = post["body"]!.ToString();
+        Assert.StartsWith(example, body);
+        var positions = post["placements"]!.AsArray();
+        Assert.Equal(2, positions.Count);
+        foreach (var (index, width) in new[] {"500px","60%"}.Index())
+        {
+            var p = positions[index]!;
+            Assert.Equal(1, p["number"]!.GetValue<int>());
+            Assert.True(p["center"]!.GetValue<bool>());
+            Assert.Equal(width, p["width"]!.ToString());
+            Assert.Equal($"[이미지 01 삽입 · 가운데 · {width} — 그래프]",
+                body[p["start"]!.GetValue<int>()..p["end"]!.GetValue<int>()]);
+        }
+        foreach (var width in new[] {"101%", "8193px", "0px", "1px\" onerror=\"x", "auto\" ../assets/"})
+        {
+            content["body"] = Ref(width);
+            draft = await Send("PUT", url, content, revision:Rev(draft));
+            var blocked = await Send("POST", url + "/prepare", new {}, revision:Rev(draft));
+            Assert.Null(blocked["prepare_id"]);
+            Assert.NotEmpty(blocked["issues"]!.AsArray());
+        }
+    }
+
+    [Fact]
     public async Task OrderedImagesUseOneBoundGrantAndNoPrivateMetadata()
     {
         await Login();

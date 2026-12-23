@@ -1,8 +1,10 @@
 import { api, byId, button, el, failure, request, reindexLink } from './api';
 import { sourceLabel, type Draft, type State, type Source } from './blog';
 import { detail } from './notes';
+import { marked } from 'marked';
+import { savedLayout, type Layout } from './noteImageLayout';
 
-export function draftSources(changed:()=>void, insert:(text:string)=>void, attach:(id:string,blob:Blob)=>void,
+export function draftSources(changed:()=>void, insert:(text:string)=>void, attach:(sourceId:string,blob:Blob,layout?:Layout)=>void,
   preparing:(busy:boolean)=>void) {
   const panel = byId<HTMLDetailsElement>('sources');
   const select = byId<HTMLSelectElement>('source-list');
@@ -41,26 +43,32 @@ export function draftSources(changed:()=>void, insert:(text:string)=>void, attac
 
   function showImages(text:string, current:number) {
     const seen = new Set<string>();
-    for (const found of text.matchAll(/!\[([^\]\n]*)\]\(\.\.\/jasbyte-images\/([a-f0-9-]{36})\.png\)/g)) {
-      const [,alt,id] = found;
-      if (seen.has(id)) continue;
-      seen.add(id);
+    marked.walkTokens(marked.lexer(text),token=>{
+      if (token.type !== 'image') return;
+      const id = /^\.\.\/jasbyte-images\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.png$/.exec(token.href)?.[1];
+      if (!id) return;
+      const layout = savedLayout(token.title);
+      const label = layout ? (layout.center ? '가운데' : '기본') + ' · ' + layout.width : '';
+      if (seen.has(id+label)) return;
+      seen.add(id+label);
       const thumbnail = el('img');
       thumbnail.src = '/api/v1/images/' + id;
-      thumbnail.alt = alt || '출처 이미지';
+      thumbnail.alt = token.text || '출처 이미지';
       const copy = button('사본 넣기', async () => {
         preparing(true);
         copy.disabled = true;
         try {
           const blob = await (await request('/images/' + id)).blob();
-          if (ticket === current) attach(crypto.randomUUID(),blob);
+          if (ticket === current) attach(id,blob,layout);
         } catch (error) { failure(info,error); }
         finally { copy.disabled = false; preparing(false); }
       });
       const row = el('div','','row');
-      row.append(thumbnail,copy);
+      row.append(thumbnail);
+      if (label) row.append(el('small',label));
+      row.append(copy);
       copies.append(row);
-    }
+    });
   }
 
   async function show() {

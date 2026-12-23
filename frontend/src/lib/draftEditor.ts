@@ -67,10 +67,10 @@ function edit(draft:Draft) {
   const sources = draftSources(changed, text => {
     write();
     insertText(body,text);
-  }, (id,blob) => {
+  }, (sourceId,blob,layout) => {
     preparing(false);
     write();
-    images.attach(id,blob);
+    images.fromSource(sourceId,blob,layout);
   }, preparing);
   const clipboard = bindClipboardImages(body,preparing,(id,blob) => {
     preparing(false);
