@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints(string? dataDirectory, GetImage? imageTransport = null,
-    Func<Task<string?>>? pickProject = null)
+    Func<Task<string?>>? pickProject = null, IHarnessProtection? protection = null)
 {
     private ArchiveSettings? activeSettings;
     private readonly Guid instanceId = Guid.NewGuid();

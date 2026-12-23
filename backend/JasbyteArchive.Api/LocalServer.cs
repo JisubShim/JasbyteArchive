@@ -1,5 +1,6 @@
 using System.Net;
 using JasbyteArchive.Api.Endpoints;
+using JasbyteArchive.Api.Repositories;
 using JasbyteArchive.Api.Services;
 
 namespace JasbyteArchive.Api;
@@ -29,7 +30,7 @@ internal static class LocalServer
     }
 
     internal static WebApplication Create(ServerMode mode, string baseDirectory, int port = 8000, string? dataDirectory = null,
-        GetImage? imageTransport = null, Func<Task<string?>>? pickProject = null)
+        GetImage? imageTransport = null, Func<Task<string?>>? pickProject = null, IHarnessProtection? protection = null)
     {
         var dist = mode == ServerMode.Built ? StaticUi.FindRoot(baseDirectory) : null;
 
@@ -56,7 +57,7 @@ internal static class LocalServer
         });
 
         app.MapGet("/api/v1/health", () => Results.Json(new { status = "ok" }));
-        new ArchiveEndpoints(dataDirectory, imageTransport, pickProject).Map(app);
+        new ArchiveEndpoints(dataDirectory, imageTransport, pickProject, protection).Map(app);
         app.MapGet("/api/{**path}", () => Error(404, "NOT_FOUND", "요청한 API를 찾을 수 없습니다."));
         if (dist is not null)
             StaticUi.Mount(app, dist);

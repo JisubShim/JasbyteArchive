@@ -1,8 +1,18 @@
 using JasbyteArchive.Api;
 using JasbyteArchive.Api.Domain;
+using JasbyteArchive.Api.Repositories;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 
 namespace JasbyteArchive.Launcher;
+
+internal sealed class WindowsHarnessProtection : IHarnessProtection
+{
+    public byte[] Protect(byte[] bytes, byte[] scope) =>
+        ProtectedData.Protect(bytes, scope, DataProtectionScope.CurrentUser);
+    public byte[] Unprotect(byte[] bytes, byte[] scope) =>
+        ProtectedData.Unprotect(bytes, scope, DataProtectionScope.CurrentUser);
+}
 
 internal static class DesktopHost
 {
@@ -27,7 +37,7 @@ internal static class DesktopHost
         var data = PrepareData(Environment.GetEnvironmentVariable("ARCHIVE_DATA_DIR"),
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         return LocalServer.Create(ServerMode.Built, AppContext.BaseDirectory, dataDirectory: data,
-            pickProject: PickProjectAsync);
+            pickProject: PickProjectAsync, protection: new WindowsHarnessProtection());
     }
 
     private static Task<string?> PickProjectAsync()

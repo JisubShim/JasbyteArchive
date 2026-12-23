@@ -23,6 +23,8 @@ internal sealed partial class ArchiveEndpoints
         group.MapPost("/", handler);
         group.MapPost("/{id:guid}/attach", handler);
         group.MapPost("/{id:guid}/convention/{candidate}/{source}/{documentation}", handler);
+        group.MapPost("/{id:guid}/history/{operation}/{ticket}", handler);
+        group.MapPost("/{id:guid}/history/compare/{ticket}/{from:long}/{to:long}", handler);
         group.MapGet("/{id:guid}", handler);
         group.MapDelete("/{id:guid}", handler);
     }
@@ -79,7 +81,11 @@ internal sealed partial class ArchiveEndpoints
             }
 
             bool configure = request.RouteValues.ContainsKey("candidate");
-            if (HttpMethods.IsPost(request.Method) && !configure)
+            bool compare = request.RouteValues.ContainsKey("from");
+            string? operation = compare ? "compare" : request.RouteValues["operation"] as string;
+            if (operation != null && (protection == null || (!compare && operation is not ("sync" or "off" or "clear" or "30" or "90" or "365"))))
+                throw ArchiveError.Invalid();
+            if (HttpMethods.IsPost(request.Method) && !configure && operation == null)
             {
                 if (!picker.Wait(0)) throw busy;
                 try
@@ -127,6 +133,25 @@ internal sealed partial class ArchiveEndpoints
                         };
                     }
                 }
+                void CheckConnection()
+                {
+                    foreach (var root in current.Roots) root.Check();
+                    lock (sessions)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (!Authorized(request)) throw forbidden;
+                        if (!list.Any(p => ReferenceEquals(p,current))) throw missing;
+                    }
+                }
+                HistoryResult? history = null;
+                if (protection != null)
+                {
+                    long? Time(string field) => long.TryParse(request.RouteValues[field] as string, out var time) ? time : null;
+                    history = new HarnessArchive(dataDirectory!, protection).Access(current.Roots, report,
+                        DateTimeOffset.UtcNow, CheckConnection, operation, request.RouteValues["ticket"] as string,
+                        Time("from"), Time("to"));
+                    report = report with { Archive = history.State };
+                }
                 lock (sessions)
                 {
                     token.ThrowIfCancellationRequested();
@@ -134,6 +159,7 @@ internal sealed partial class ArchiveEndpoints
                     int index = list.FindIndex(item => ReferenceEquals(item, current));
                     if (index < 0) throw missing;
                     if (configure) list[index] = current with { Choice = choice };
+                    if (operation != null) return Results.Json(history, Json);
                     return Results.Json(report, Json);
                 }
             }
