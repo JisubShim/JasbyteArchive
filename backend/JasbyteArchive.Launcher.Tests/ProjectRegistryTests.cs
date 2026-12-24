@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using JasbyteArchive.Api;
 using JasbyteArchive.Api.Endpoints;
+using JasbyteArchive.Api.Services;
 using JasbyteArchive.Launcher;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -99,6 +100,7 @@ public sealed partial class HarnessTests
             var secret = Convert.FromHexString(cookie.Value);
             var legacy = JsonNode.Parse(protection.Unprotect(File.ReadAllBytes(file), secret))!;
             Assert.False(legacy["Entries"]![0]!.AsObject().ContainsKey("Watch"));
+            legacy["Entries"]![0]!.AsObject().Remove("Knowledge");
             legacy["Entries"]![0]!["Watch"] = true;
             File.WriteAllBytes(file, protection.Protect(JsonSerializer.SerializeToUtf8Bytes(legacy), secret));
             using var next = await Restart();
@@ -109,6 +111,29 @@ public sealed partial class HarnessTests
             var read = await next.GetFromJsonAsync<JsonElement>(route + "/" + restored, ct);
             Assert.Equal(1, read.GetProperty("convention").GetProperty("selected").GetInt32());
             Assert.DoesNotContain("unbound", read.ToString());
+            var settings = new ArchiveSettings(data);
+            settings.Initialize();
+            var archive = new ArchiveService(settings);
+            archive.Rebuild();
+            var fields = new JasbyteArchive.Api.Domain.Fields("before","Inbox",["cache"],"decision","draft","local_only",[],"content");
+            var note = archive.Save(fields,null,null,ct);
+            async Task<JsonElement> LinksAsync(string action, string version, Guid? id = null)
+            {
+                var response = await next.PostAsJsonAsync(registry+"knowledge/"+restored,
+                    new {version,action,note=id,query="CACHE"},ct);
+                return await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+            }
+            var initial = await LinksAsync("list",Version(opened));
+            Assert.Empty(initial.GetProperty("linked").EnumerateArray());
+            Assert.Equal(1,initial.GetProperty("total").GetInt32());
+            var linked = await LinksAsync("link",Version(opened),note.Id);
+            note = archive.Save(fields with {Title="after"},note.Id,note.Revision,ct);
+            Assert.Contains("after",(await LinksAsync("list",Version(linked))).GetProperty("linked").ToString());
+            archive.Move(note.Id,false,note.Revision,ct);
+            var hidden = await LinksAsync("list",Version(linked));
+            Assert.False(hidden.GetProperty("linked")[0].TryGetProperty("title",out _));
+            opened = await LinksAsync("unlink",Version(linked),note.Id);
+            Assert.Empty(opened.GetProperty("linked").EnumerateArray());
             (await next.DeleteAsync(route + "/" + restored, ct)).EnsureSuccessStatusCode();
             Assert.Empty((await Post(next, registry + "open")).GetProperty("projects").EnumerateArray());
             var reconnected = await Post(next, $"{registry}restore/{Version(opened)}/{second}");

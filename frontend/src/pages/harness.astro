@@ -38,9 +38,13 @@ import '../styles/harness-workflow.css';
       </div>
     </div>
     <details id="project-registrations" class="hp" hidden></details>
+    <details id="project-knowledge" class="hp pk" hidden>
+      <summary>프로젝트 지식 <span class="hp-badge"></span></summary>
+      <div class="pk-content"></div>
+    </details>
     <details class="h-scope" id="mcp-panel" hidden>
       <summary>Codex · Claude Code <span class="badge" id="mcp-state">MCP 조회 꺼짐</span></summary>
-      <p>선택한 프로젝트의 지침·규칙·스킬과 보관함 전체에서 ‘외부 전송 허용’으로 저장한 기록을 조회할 수 있어요. 요청마다 Windows 창에서 결과를 직접 확인하고 한 번씩 허용하세요.</p>
+      <p>선택한 프로젝트의 지침·규칙·스킬과 이 프로젝트에 연결한 ‘외부 전송 허용’ 기록만 조회할 수 있어요. 연결한 기록이 없으면 개인 기록 검색 결과도 비어 있어요. 요청마다 Windows 창에서 결과를 직접 확인하고 한 번씩 허용하세요.</p>
       <p>질문과 결과는 외부 AI로 전송될 수 있으며 보낸 내용은 회수할 수 없어요. 화면에서 다른 프로젝트를 선택해도 조회 대상은 유지됩니다.</p>
       <p id="mcp-status" role="status"></p>
       <div class="row">

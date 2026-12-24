@@ -14,6 +14,8 @@ internal sealed partial class ArchiveEndpoints
     {
         Func<HttpContext, IResult> handler = ConnectionRequest;
         group.MapPost("/open", handler);
+        Func<HttpContext, Guid, Task<IResult>> knowledge = ProjectKnowledgeAsync;
+        group.MapPost("/knowledge/{target:guid}", knowledge);
         group.MapPost("/save/{version:guid}/{target:guid}/{ticket}/{flags:int}", handler);
         group.MapPost("/{command}/{version:guid}/{target:guid}", handler);
     }
@@ -94,7 +96,7 @@ internal sealed partial class ArchiveEndpoints
                                 list.Unavailable.Add(item.Id);
                                 continue;
                             }
-                            var restored = new Project(Guid.NewGuid(), roots, item.Scope.Choice, item.Id);
+                            var restored = new Project(Guid.NewGuid(), roots, item.Scope.Choice, item.Id, item.Knowledge);
                             list.Add(restored);
                             list.Unavailable.Remove(item.Id);
                             if (command == "restore") focus = restored.Id;
@@ -124,7 +126,7 @@ internal sealed partial class ArchiveEndpoints
                         selected.Roots.Any(r => r.Identity == (f.Volume, f.File)))))
                         throw new ArchiveError(409, "REGISTRATION_DUPLICATE", "이미 등록된 폴더예요. 기존 등록에서 다시 연결하거나 등록을 삭제하세요.");
                     // Ignore the retired bit 2 when an older client saves a registration.
-                    updated = new(old?.Id ?? Guid.NewGuid(), scope, (flags & 1) != 0);
+                    updated = new(old?.Id ?? Guid.NewGuid(), scope, (flags & 1) != 0, old?.Knowledge);
                     if (old == null) book.Entries.Add(updated);
                     else book.Entries[book.Entries.IndexOf(old)] = updated;
                     var remember = (flags & 4) != 0;
@@ -178,8 +180,8 @@ internal sealed partial class ArchiveEndpoints
                         }
                         // Saving preferences on the same live scope must not revoke a pending MCP review.
                         // Attaching another folder or rebinding a role already replaces the project object.
-                        if (updated != null && !sameScope)
-                            list[list.IndexOf(selected!)] = selected! with { Registration = updated.Id };
+                        if (updated != null && (!sameScope || (selected!.Knowledge == null && updated.Knowledge != null)))
+                            list[list.IndexOf(selected!)] = selected! with { Registration = updated.Id, Knowledge = updated.Knowledge };
                     }
                     if (book.Revision != Guid.Empty)
                     {

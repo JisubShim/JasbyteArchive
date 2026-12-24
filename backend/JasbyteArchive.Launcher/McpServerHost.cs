@@ -45,7 +45,7 @@ internal static class McpServerHost
                     ListToolsHandler = (_, _) => ValueTask.FromResult(new ListToolsResult { Tools = [
                         Describe("get_project_context", "List project instructions, rules and skills in Jasbyte."),
                         Describe("read_project_document", "Read a Markdown ID from get_project_context.", "id"),
-                        Describe("search_documents", "Search eligible personal notes across the archive by title or body.", "query", true),
+                        Describe("search_documents", "Search eligible notes linked to the selected project by title or body.", "query", true),
                         Describe("read_document", "Read a personal note by search result ID.", "id"),
                         Describe("get_related_documents", "List eligible outgoing links of a personal note.", "id", true)
                     ] }),

@@ -6,7 +6,8 @@ namespace JasbyteArchive.Api.Endpoints;
 
 internal sealed partial class ArchiveEndpoints
 {
-    private sealed record Project(Guid Id, HarnessRoot[] Roots, HarnessChoice? Choice = null, Guid? Registration = null)
+    private sealed record Project(Guid Id, HarnessRoot[] Roots, HarnessChoice? Choice = null,
+        Guid? Registration = null, Guid[]? Knowledge = null)
     {
         public object Summary => new { id = Id, names = Roots.Select(root => Path.GetFileName(root.PathName)), registration = Registration };
     }
@@ -120,7 +121,7 @@ internal sealed partial class ArchiveEndpoints
                             throw new ArchiveError(409, "PROJECT_DUPLICATE", "이미 연결된 폴더입니다.");
                         if (current == null && list.Count >= 12) throw busy;
                         var connected = current is null ? new Project(Guid.NewGuid(), [root])
-                            : current with { Roots = [.. current.Roots, root] };
+                            : current with { Roots = [.. current.Roots, root], Knowledge = null };
                         if (current is null) list.Add(connected);
                         else list[list.IndexOf(current)] = connected;
                         return Results.Json(connected.Summary);
@@ -173,7 +174,7 @@ internal sealed partial class ArchiveEndpoints
                     if (!Authorized(request)) throw forbidden;
                     int index = list.FindIndex(item => ReferenceEquals(item, current));
                     if (index < 0) throw missing;
-                    if (configure) list[index] = current with { Choice = choice };
+                    if (configure) list[index] = current with { Choice = choice, Knowledge = null };
                     if (operation != null) return Results.Json(history, Json);
                     return Results.Json(report with { Documents = HarnessFile.List(current.Id, report) }, Json);
                 }

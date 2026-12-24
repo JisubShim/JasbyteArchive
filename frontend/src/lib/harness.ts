@@ -4,6 +4,7 @@ import { connection, type Convention } from './harness-connection';
 import { comparisonView, type Comparison } from './harness-comparison';
 import { record, type HistoryLog } from './harness-history';
 import { historyPanel } from './harness-monitor';
+import { knowledgePanel } from './project-knowledge';
 import { archivePanel, syncArchive, type ArchiveState } from './harness-archive';
 import { dashboard } from './harness-dashboard';
 import { connections, type Project } from './project-connections';
@@ -319,6 +320,13 @@ export function startHarness() {
   }
   const registrations = byId<HTMLDetailsElement>('project-registrations');
   const registry = connections(registrations,(action,id)=>void load(id,action));
+  const knowledgeRoot = byId<HTMLDetailsElement>('project-knowledge');
+  const knowledge = knowledgePanel(knowledgeRoot,locked=>{
+    busy(locked);
+    root.inert = archiveRoot.inert = dashboardRoot.inert = byId('mcp-panel').inert = locked;
+    saving = locked;
+    if (!locked) mcp.sync(projects);
+  },()=>void load(select.value));
   let projects: Project[] = [];
   let generation = 0;
   let previous: {id:string; report:Report; time:string} | undefined;
@@ -344,6 +352,7 @@ export function startHarness() {
   const history = historyPanel(byId('project-history'));
 
   function leave() {
+    knowledge.reset();
     fileSession={};
     history.reset();
     archive.reset();
@@ -363,10 +372,12 @@ export function startHarness() {
 
   function busy(value: boolean) {
     registrations.inert = value;
+    knowledgeRoot.inert = value;
     for (const control of [pick, saveNew, attach, remove, refresh, select]) control.disabled = value;
   }
 
   async function read(choice?: string, savePicked = false) {
+    knowledge.reset();
     const project = projects.find(p => p.id === select.value);
     const run = ++generation;
     clearReport();
@@ -412,6 +423,7 @@ export function startHarness() {
       archive.show(project.id,project.names,report.archive,archiveError);
       diagnosis.show(report,project.names,archiveError);
       registry.show(project,report.connection_ticket);
+      if (!saveOption.hidden) knowledge.show(project,report.connection_ticket ? registry.knowledge(project) : undefined);
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
       const apply=(next:string)=>void read(next);

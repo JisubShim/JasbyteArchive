@@ -26,8 +26,9 @@ public sealed partial class HarnessTests
             archive.Save(new(title,"Inbox",[],"knowledge",status,policy,links,body), null, null, token);
         var local = Add("forbidden-local", "local_only");
         var ok = Add("allowed-target");
+        var otherProject = Add("forbidden-unlinked");
         var source = Add("allowed-source", body:$"needle [forbidden-label](#jasbyte-note-{local.Id})",
-            links:[local.Id,ok.Id]);
+            links:[local.Id,ok.Id,otherProject.Id]);
         var archived = Add("forbidden-archive", status:"archived");
         var trash = Add("forbidden-trash");
         archive.Move(trash.Id, false, trash.Revision, token);
@@ -40,7 +41,8 @@ public sealed partial class HarnessTests
         File.WriteAllLines(PathOf(missing), File.ReadAllLines(PathOf(missing)).Where(l=>!l.StartsWith("ai_policy:")));
         File.WriteAllText(PathOf(invalid), File.ReadAllText(PathOf(invalid)).Replace("allow_external", "maybe"));
         string Result(string tool, object input) => JsonSerializer.Serialize(
-            McpQuery.Parse(tool, JsonSerializer.SerializeToElement(input)).Knowledge(settings));
+            McpQuery.Parse(tool, JsonSerializer.SerializeToElement(input)).Knowledge(settings,
+                files.Entries.Keys.Where(id => id != otherProject.Id).ToArray()));
         const string project = "example";
         var search = Result("search_documents", new { project, query="needle", limit=10 });
         var related = Result("get_related_documents", new { project, id=source.Id });
@@ -49,7 +51,7 @@ public sealed partial class HarnessTests
         Assert.Contains("allowed-target", related);
         Assert.Contains("needle", read);
         Assert.DoesNotContain("forbidden", search + related + read);
-        foreach (var note in new[] {local, archived, trash, stale, missing, invalid})
+        foreach (var note in new[] {local, archived, trash, stale, missing, invalid, otherProject})
         {
             Assert.DoesNotContain(note.Id.ToString(), search + related + read);
             foreach (var tool in new[] {"read_document", "get_related_documents"})
@@ -86,7 +88,7 @@ public sealed partial class HarnessTests
         var note = archive.Save(fields,null,null,TestContext.Current.CancellationToken);
         var folders = new Queue<string>([folder, Folder("other")]);
         await using var app = LocalServer.Create(ServerMode.Built, backend, 0, data,
-            pickProject: () => Task.FromResult<string?>(folders.Dequeue()));
+            pickProject: () => Task.FromResult<string?>(folders.Dequeue()), protection: new WindowsHarnessProtection());
         var clock = new ReviewClock();
         var endpoints = app.Services.GetRequiredService<ArchiveEndpoints>();
         McpPipe.Attach(app, (request, result, _) => Task.FromResult(
@@ -125,6 +127,25 @@ public sealed partial class HarnessTests
                 },token);
             Assert.Null(await QueryAsync(context,new {project}));
             Assert.Equal(HttpStatusCode.NotFound,(await other.PostAsync(access+"/"+first,null,token)).StatusCode);
+            const string connections = harness + "/connections/";
+            async Task<JsonElement> PostAsync(string path) => await (await owner.PostAsync(connections+path,null,token))
+                .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(token);
+            var book = await PostAsync("open");
+            var report = await owner.GetFromJsonAsync<JsonElement>(harness+"/"+first,token);
+            var save = $"/{first}/{report.GetProperty("connection_ticket")}/5";
+            book = await PostAsync("save/" + book.GetProperty("version") + save);
+            var version = book.GetProperty("version").GetGuid();
+            var links = connections+"knowledge/"+first;
+            var input = new {version,action="link",note=note.Id};
+            Assert.Equal(HttpStatusCode.Forbidden,(await other.PostAsJsonAsync(links,input,token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(connections+"knowledge/"+second,input,token)).StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity,(await owner.PostAsJsonAsync(links,new {version,action="list",path="x"},token)).StatusCode);
+            var linked = await (await owner.PostAsJsonAsync(links,input,token)).EnsureSuccessStatusCode()
+                .Content.ReadFromJsonAsync<JsonElement>(token);
+            Assert.Single(linked.GetProperty("linked").EnumerateArray());
+            Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(links,input,token)).StatusCode);
+            book = await PostAsync("save/"+linked.GetProperty("version")+save);
+            version = book.GetProperty("version").GetGuid();
             (await owner.PostAsync(access+"/"+first,null,token)).EnsureSuccessStatusCode();
             Assert.Null(await QueryAsync(context,new {project="other"}));
             Assert.Equal(0,count);
@@ -140,17 +161,31 @@ public sealed partial class HarnessTests
                 File.AppendAllText(file, "changed outside page");
                 return Task.FromResult(true);
             }));
+            Assert.Contains("allowed", await QueryAsync("search_documents",new {project,query="sample"}));
+            bool reviewed = false;
             await Assert.ThrowsAsync<ArchiveError>(()=>QueryAsync("read_document",new {project,id=note.Id},() =>
             {
+                reviewed = true;
                 archive.Save(fields with {AiPolicy="local_only"},note.Id,note.Revision,token);
                 return Task.FromResult(true);
             }));
+            Assert.True(reviewed);
+            Assert.Null(await QueryAsync("search_documents",new {project,query="sample"},async () =>
+            {
+                var changed = await owner.PostAsJsonAsync(links,new {version,action="unlink",note=note.Id},token);
+                changed.EnsureSuccessStatusCode();
+                return true;
+            }));
+            Assert.False((await owner.GetFromJsonAsync<JsonElement>(access,token)).GetProperty("active").GetBoolean());
+            (await owner.PostAsync(access+"/"+first,null,token)).EnsureSuccessStatusCode();
             Assert.Null(await QueryAsync(context,new {project},async () =>
             {
                 (await owner.PostAsync(access+"/"+second,null,token)).EnsureSuccessStatusCode();
                 return true;
             }));
             await Assert.ThrowsAsync<ArchiveError>(()=>QueryAsync(open,new {project="other",id}));
+            Assert.Contains("[]",await QueryAsync("search_documents",new {project="other",query="sample"}));
+            await Assert.ThrowsAsync<ArchiveError>(()=>QueryAsync("read_document",new {project="other",id=note.Id}));
             clock.Now = clock.Now.AddMinutes(30);
             Assert.Null(await QueryAsync(context,new {project="other"}));
             (await owner.PostAsync(access+"/"+first,null,token)).EnsureSuccessStatusCode();

@@ -86,10 +86,17 @@ internal sealed record McpQuery(string Tool, string Project, Guid Id, string? Qu
         return clean.Contains("#jasbyte-note-", StringComparison.OrdinalIgnoreCase) ? "[내부 링크 포함]" : clean;
     }
 
-    internal object Knowledge(ArchiveSettings settings)
+    internal object Knowledge(ArchiveSettings settings, Guid[] linked)
     {
+        if (linked.Length == 0)
+        {
+            if (Tool == "search_documents") return new { items = Array.Empty<object>() };
+            throw ArchiveError.Missing();
+        }
+        var scope = linked.ToHashSet();
         var inventory = new MarkdownRepository(settings).Scan();
         var allowed = new SqliteIndex(settings).Exportable(inventory)
+            .Where(e => scope.Contains(e.Note.Id))
             .OrderByDescending(e => e.Note.UpdatedAt).ThenBy(e => e.Note.Id).ToDictionary(e => e.Note.Id);
         if (Tool == "search_documents")
         {

@@ -81,7 +81,7 @@ internal sealed partial class ArchiveEndpoints
                 lock (sessions) if (!ReferenceEquals(Active(), scope)) return null;
                 foreach (var root in project.Roots) root.Check();
                 object result = context ? query.Context(project.Id, project.Roots, project.Choice, token)
-                    : query.Knowledge(new ArchiveSettings(dataDirectory));
+                    : query.Knowledge(new ArchiveSettings(dataDirectory), project.Knowledge ?? []);
                 var json = JsonSerializer.Serialize(result, Preview);
                 token.ThrowIfCancellationRequested();
                 lock (sessions) return ReferenceEquals(Active(), scope) ? json : null;

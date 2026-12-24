@@ -43,7 +43,12 @@ internal sealed record ProjectScope(RegisteredFolder[] Folders, HarnessChoice? C
     }
 }
 
-internal sealed record RegisteredProject(Guid Id, ProjectScope Scope, bool Auto);
+internal sealed record RegisteredProject(Guid Id, ProjectScope Scope, bool Auto, Guid[]? Knowledge = null)
+{
+    internal const int MaxNotes = 200;
+    internal bool ValidLinks => Knowledge == null || Knowledge.Length <= MaxNotes &&
+        !Knowledge.Contains(Guid.Empty) && Knowledge.Distinct().Count() == Knowledge.Length;
+}
 internal sealed record ProjectBook(int Version, Guid Revision, List<RegisteredProject> Entries,
     bool Remember = true, Guid? Last = null);
 
@@ -104,7 +109,7 @@ internal sealed class ProjectRegistry(string data, IHarnessProtection protection
         stream.ReadExactly(bytes);
         var book = JsonSerializer.Deserialize<ProjectBook>(protection.Unprotect(bytes, secret));
         if (book is not { Version: 1, Entries.Count: <= 12 } || book.Revision == Guid.Empty ||
-            book.Entries.Any(e => e is not { Scope.Folders.Length: 1 or 2 } || e.Id == Guid.Empty ||
+            book.Entries.Any(e => e is not { Scope.Folders.Length: 1 or 2, ValidLinks: true } || e.Id == Guid.Empty ||
                 e.Scope.Folders.Any(f => f == null || string.IsNullOrWhiteSpace(f.PathName))) ||
             book.Entries.Select(e => e.Id).Distinct().Count() != book.Entries.Count)
             throw new InvalidDataException();

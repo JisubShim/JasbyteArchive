@@ -165,7 +165,7 @@ export function connections(root:HTMLDetailsElement,run:(action:string,id?:strin
         const actions = el('div','','row');
         if (!connected) actions.append(button('다시 연결',()=>run('restore/'+data.version+'/'+item.id)));
         actions.append(button('등록 삭제',()=>{
-          if (window.confirm(title(item)+' 등록을 삭제하고 관련 연결을 해제할까요? 프로젝트 파일과 이력은 남습니다.'))
+          if (window.confirm(title(item)+' 등록과 이 프로젝트의 지식 연결을 삭제할까요? 기록 원문과 프로젝트 파일, 이력은 남습니다.'))
             run('forget/'+data.version+'/'+item.id,project?.id);
         },'hp-remove'));
         row.append(info,actions);
@@ -180,5 +180,8 @@ export function connections(root:HTMLDetailsElement,run:(action:string,id?:strin
     if (registry?.remember && saved(project) && project.registration!==registry.last)
       return 'last/'+registry.version+'/'+project.id;
   }
-  return {fetchList,apply,show,reset,select,persist,managed:(p:Project)=>!!saved(p)||pending.has(p.id)};
+  function knowledge(project:Project) {
+    return saved(project) && !pending.has(project.id) ? registry : undefined;
+  }
+  return {fetchList,apply,show,reset,select,persist,knowledge,managed:(p:Project)=>!!saved(p)||pending.has(p.id)};
 }

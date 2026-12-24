@@ -95,3 +95,18 @@
 .hp small,.hp > p { display:block; font-size:.79rem }
 .hp > p { margin-top:6px }
 .hp .hp-ok { color:var(--teal); margin:0 0 8px }
+.pk-content { padding:0 2px 4px }
+.pk-content [role=status]:not(:empty) { margin-top:10px; color:var(--teal) }
+.pk-columns { display:grid; grid-template-columns:1fr 1fr; gap:22px; margin-top:14px }
+.pk-columns > *,.pk-columns li > div { min-width:0; overflow-wrap:anywhere }
+.pk-columns h3 { font-size:.94rem; font-weight:650; margin:0 0 10px }
+.pk-columns ul { max-height:360px; overflow:auto; margin:0; padding:0 4px }
+.pk-columns li { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.pk-columns button { flex:none }
+.pk-columns input { flex:1; min-width:0; width:100%; padding:7px 10px }
+.pk-columns small { margin-top:3px }
+.pk-columns .row { gap:8px; margin-top:8px }
+@container (max-width: 660px) {
+  .pk-columns { grid-template-columns:minmax(0,1fr); gap:16px }
+  .pk summary { overflow-wrap:anywhere }
+}
