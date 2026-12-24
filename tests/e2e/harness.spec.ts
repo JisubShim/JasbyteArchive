@@ -232,7 +232,7 @@ test('isolates structural history, holds partial results and forgets a removed p
   await expect(history).toContainText('변경 이력 · 0회');
 });
 
-test('polls only when opted in and visible, preserves unchanged exploration and stops on failure',async ({page})=>{
+test('leaves the project idle until manual refresh, even after a failed read',async ({page})=>{
   await page.clock.install();
   let reads = 0, fail = false;
   await page.route('**/api/v1/harness',route=>route.fulfill({json:[{id:'alpha',names:['Demo']},{id:'beta',names:['Demo']}]}));
@@ -247,49 +247,30 @@ test('polls only when opted in and visible, preserves unchanged exploration and 
   });
   await page.goto('/harness/');
   const history = page.getByRole('region',{name:'하네스 변경 이력'});
-  const on = history.getByRole('button',{name:'자동 확인 켜기'});
-  await expect(on).toBeEnabled();
-  const tick = ()=>page.clock.fastForward(61000);
-  await tick();
-  expect(reads).toBe(1);
+  const refresh = page.getByRole('button',{name:'다시 읽기'});
+  await expect(history).toContainText('첫 분석');
+  await expect(history).not.toContainText('자동 확인');
   await page.getByLabel('항목 찾기').fill('AGENTS');
-  await on.click();
-  await tick();
+  await page.clock.fastForward(185000);
+  await expect(page.getByLabel('항목 찾기')).toHaveValue('AGENTS');
+  expect(reads).toBe(1);
+  await refresh.click();
   await expect(history).toContainText('구조 변화 없음');
   expect(reads).toBe(2);
-  await expect(page.getByLabel('항목 찾기')).toHaveValue('AGENTS');
-  const hide = (hidden:boolean)=>page.evaluate(value=>{
-    Object.defineProperty(document,'hidden',{configurable:true,value});
-    document.dispatchEvent(new Event('visibilitychange'));
-  },hidden);
-  await hide(true);
-  await tick();
-  expect(reads).toBe(2);
-  await hide(false);
   fail = true;
-  await tick();
-  await expect(history).toContainText('읽기 실패 · 자동 확인 중지');
-  await expect(on).toBeEnabled();
-  await tick();
+  await refresh.click();
+  await expect(history).toContainText('읽기 실패 · 비교 보류');
+  await page.clock.fastForward(185000);
   expect(reads).toBe(3);
   fail = false;
-  await on.click();
-  await tick();
-  await expect(page.getByLabel('항목 찾기')).toBeVisible();
-  await history.getByText('자동 확인 끄기').click();
-  await tick();
+  await refresh.click();
+  await expect(history).toContainText('구조 변화 없음');
   expect(reads).toBe(4);
-  await on.click();
-  await page.locator('#project').selectOption('beta');
-  await expect(on).toBeEnabled();
-  await tick();
-  expect(reads).toBe(5);
   await page.reload();
   await expect(history).toContainText('첫 분석');
 });
 
-test('switching projects cancels an outstanding automatic read',async ({page})=>{
-  await page.clock.install();
+test('switching projects ignores a late manual refresh',async ({page})=>{
   let calls = 0;
   let release!:()=>void;
   const delay = new Promise<void>(resolve=>{release=resolve;});
@@ -304,16 +285,16 @@ test('switching projects cancels an outstanding automatic read',async ({page})=>
     ],edges:[{from:0,to:2,reason:'지침',line:0}],partial:false}});
   });
   await page.goto('/harness/');
-  await page.getByText('자동 확인 켜기').click();
-  await page.clock.fastForward(61000);
+  await expect(page.locator('#project-report')).toContainText('One.md');
+  await page.getByRole('button',{name:'다시 읽기'}).click();
   await expect.poll(()=>calls).toBe(2);
-  const canceled = page.waitForEvent('requestfailed',request=>request.url().endsWith('/harness/alpha'));
+  const finished = page.waitForEvent('requestfinished',request=>request.url().endsWith('/harness/alpha'));
   await page.locator('#project').selectOption('beta');
+  await expect(page.locator('#project-report')).toContainText('Two.md');
   release();
-  await canceled;
+  await finished;
   await expect(page.locator('#project-report')).toContainText('Two.md');
   await expect(page.locator('#project-report')).not.toContainText('One.md');
-  await expect(page.getByText('자동 확인 켜기')).toBeEnabled();
 });
 
 test('compares files separately from relations and navigates both sources locally', async ({page}) => {

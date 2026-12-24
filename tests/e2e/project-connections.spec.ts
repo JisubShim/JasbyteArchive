@@ -8,6 +8,8 @@ const report = {
 const headers = {'X-Jasbyte-Connections':'1'};
 
 test('leaves existing temporary connections alone, restores the last project, disconnects and forgets separately',async ({page})=>{
+  await page.clock.install();
+  let reads=0;
   const first = {id:'alpha',names:['Source','Manual'],registration:'a'};
   const second = {id:'beta',names:['Other'],registration:'b'};
   const entry = {id:'a',names:first.names,auto:true,watch:true};
@@ -20,6 +22,7 @@ test('leaves existing temporary connections alone, restores the last project, di
     const req = route.request();
     const path = new URL(req.url()).pathname.split('/harness')[1];
     if (!path) return route.fulfill({json:projects,headers});
+    if (path==='/alpha' && req.method()==='GET') reads++;
     if (path==='/alpha' && req.method()==='DELETE') {
       projects=[second];
       return route.fulfill({json:{removed:true}});
@@ -29,7 +32,7 @@ test('leaves existing temporary connections alone, restores the last project, di
     expect(req.postData()).toBeNull();
     const command = path.slice('/connections/'.length);
     if (command!=='open') calls.push(command);
-    if (command==='save/current/alpha/scope/7') {
+    if (command==='save/current/alpha/scope/5') {
       projects=[second,first]; entries.push(entry); last='a';
     } else if (command==='restore/current/a') {
       projects.push(first); last='a';
@@ -45,14 +48,18 @@ test('leaves existing temporary connections alone, restores the last project, di
   const panel = page.locator('#project-registrations');
   await panel.locator('summary').press('Enter');
   await expect(panel).toContainText('현재 연결은 임시');
-  await expect(panel.getByLabel('선택 시 1분 자동 확인')).not.toBeChecked();
-  await panel.getByLabel('선택 시 1분 자동 확인').check();
+  await expect(panel.getByLabel(/자동 확인/)).toHaveCount(0);
   expect(calls).toEqual([]);
   await panel.getByRole('button',{name:'프로젝트 등록 저장'}).press('Enter');
   await expect(panel).toContainText('연결 설정을 저장했어요');
   await page.reload();
   await expect(project).toHaveValue('alpha');
-  await expect(page.getByRole('button',{name:'자동 확인 끄기'})).toBeVisible();
+  await expect(page.locator('#project-history')).toContainText('첫 분석');
+  await expect(panel).not.toContainText('자동 확인');
+  const restoredReads=reads;
+  await page.clock.fastForward(185000);
+  await expect(page.locator('#project-history')).toContainText('첫 분석');
+  expect(reads).toBe(restoredReads);
   await page.locator('#remove-project').click();
   await expect(project).toHaveValue('beta');
   await panel.locator('summary').press('Enter');
@@ -63,11 +70,10 @@ test('leaves existing temporary connections alone, restores the last project, di
   await page.setViewportSize({width:360,height:780});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await project.selectOption('beta');
-  await expect(page.getByRole('button',{name:'자동 확인 켜기'})).toBeVisible();
   await expect(panel.locator('li').filter({hasText:'Other'})).toContainText('마지막 선택');
   page.once('dialog',d=>d.dismiss());
   await row.getByText('등록 삭제').click();
-  expect(calls).toEqual(['save/current/alpha/scope/7','restore/current/a','last/current/beta']);
+  expect(calls).toEqual(['save/current/alpha/scope/5','restore/current/a','last/current/beta']);
   page.once('dialog',d=>d.accept());
   await row.getByText('등록 삭제').click();
   await expect(row).toHaveCount(0);
@@ -103,8 +109,8 @@ test('picker saves by default, waits for role mapping and keeps options after re
   const writes:string[]=[];
   const state=()=>({
     projects:connected ? [{id:'p',names:attached?['Demo','Guide']:['Demo'],registration:version?'book':undefined}]:[],
-    entries:version?[{id:'book',names:saved,auto:true,watch:version>1}]:[],
-    last:'book',version:String(version),remember:true,
+    entries:version?[{id:'book',names:saved,auto:true}]:[],
+    last:'book',version:String(version),remember:version<2,
   });
   await page.route('**/api/v1/harness**',route=>{
     const req=route.request();
@@ -134,8 +140,8 @@ test('picker saves by default, waits for role mapping and keeps options after re
   await page.locator('#pick-project').click();
   await expect(panel).toContainText('현재 프로젝트 저장됨');
   await panel.locator('summary').click();
-  await panel.getByLabel('선택 시 1분 자동 확인').check();
-  await expect(page.getByRole('button',{name:'자동 확인 끄기'})).toBeVisible();
+  await panel.getByLabel('마지막 등록 프로젝트 기억').uncheck();
+  await expect(panel).toContainText('연결 설정을 저장했어요');
   await page.locator('#attach-project').click();
   await expect(panel).toContainText('현재 설정 저장 필요');
   expect(writes).toHaveLength(2);
@@ -145,8 +151,8 @@ test('picker saves by default, waits for role mapping and keeps options after re
   await expect(panel).toContainText('현재 프로젝트 저장됨');
   await page.reload();
   await expect(page.locator('#project')).toContainText('Demo + Guide');
-  await expect(page.getByRole('button',{name:'자동 확인 끄기'})).toBeVisible();
-  expect(writes).toEqual(['/connections/save/0/p/scope/5','/connections/save/1/p/scope/7','/connections/save/2/p/pair/7']);
+  await expect(panel.getByLabel('마지막 등록 프로젝트 기억')).not.toBeChecked();
+  expect(writes).toEqual(['/connections/save/0/p/scope/5','/connections/save/1/p/scope/1','/connections/save/2/p/pair/1']);
 });
 
 test('temporary picker, cancel and failed auto-save never claim a durable registration',async ({page})=>{

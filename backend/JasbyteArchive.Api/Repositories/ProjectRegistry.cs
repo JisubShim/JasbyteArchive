@@ -43,7 +43,7 @@ internal sealed record ProjectScope(RegisteredFolder[] Folders, HarnessChoice? C
     }
 }
 
-internal sealed record RegisteredProject(Guid Id, ProjectScope Scope, bool Auto, bool Watch);
+internal sealed record RegisteredProject(Guid Id, ProjectScope Scope, bool Auto);
 internal sealed record ProjectBook(int Version, Guid Revision, List<RegisteredProject> Entries,
     bool Remember = true, Guid? Last = null);
 

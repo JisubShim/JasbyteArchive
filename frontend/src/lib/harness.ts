@@ -324,18 +324,12 @@ export function startHarness() {
   let previous: {id:string; report:Report; time:string} | undefined;
 
   const logs = new Map<string,HistoryLog>();
-  let watching = false;
-  let reading = false;
-  let timer:number | undefined;
-  let poll:AbortController | undefined;
   const archiveRoot = byId<HTMLDetailsElement>('project-archive');
   const dashboardRoot = byId<HTMLDetailsElement>('project-dashboard');
   const archive = archivePanel(archiveRoot,locked=>{
     busy(locked);
     root.inert = locked;
     dashboardRoot.inert = locked;
-    reading = locked;
-    schedule();
   },error=>{
     forget(error,select.value);
     if (error instanceof RequestError && [403,404].includes(error.status))
@@ -347,38 +341,10 @@ export function startHarness() {
     diagnosis.show(previous.report,project.names);
   });
   const diagnosis = dashboard(dashboardRoot,archive.compare);
-  const history = historyPanel(byId('project-history'),()=>{
-    watching = !watching;
-    if (!watching) cancelPoll();
-    schedule();
-  });
-
-  function cancelPoll() {
-    window.clearTimeout(timer);
-    if (poll) {
-      generation++;
-      poll.abort();
-      poll = undefined;
-      archiveRoot.inert = false;
-      dashboardRoot.inert = false;
-      registrations.inert = false;
-      reading = false;
-    }
-  }
-
-  function schedule() {
-    window.clearTimeout(timer);
-    history.watching(watching,reading);
-    if (!watching || document.hidden || reading || editing) return;
-    timer = window.setTimeout(()=>{
-      if (watching && !document.hidden && !reading) void read(undefined,true);
-    },60_000);
-  }
+  const history = historyPanel(byId('project-history'));
 
   function leave() {
     fileSession={};
-    watching = false;
-    cancelPoll();
     history.reset();
     archive.reset();
     diagnosis.reset();
@@ -386,7 +352,6 @@ export function startHarness() {
   }
 
   function forget(error:unknown,id?:string) {
-    watching = false;
     if (!(error instanceof RequestError)) return;
     if (error.status === 403 || error.code === 'INSTANCE_CHANGED') logs.clear();
     else if (error.status === 404 && id) logs.delete(id);
@@ -401,12 +366,10 @@ export function startHarness() {
     for (const control of [pick, saveNew, attach, remove, refresh, select]) control.disabled = value;
   }
 
-  async function read(choice?: string, automatic = false, savePicked = false) {
-    cancelPoll();
-    if (choice) watching = false;
+  async function read(choice?: string, savePicked = false) {
     const project = projects.find(p => p.id === select.value);
     const run = ++generation;
-    if (!automatic) clearReport();
+    clearReport();
     if (!project || previous?.id !== project.id) previous = undefined;
     if (!project) {
       leave();
@@ -421,71 +384,57 @@ export function startHarness() {
     }
     attach.hidden = project.names.length >= 2;
     const persist = savePicked || (!!choice && registry.managed(project));
-    reading = true;
     registrations.inert = true;
     archiveRoot.inert = true;
     dashboardRoot.inert = true;
-    history.watching(watching,true);
-    if (!automatic) message.textContent = '연결 근거를 확인하는 중…';
+    message.textContent = '연결 근거를 확인하는 중…';
     try {
       const path = '/harness/' + project.id;
       if (choice || persist) busy(true);
       saving = persist;
-      if (automatic) poll = new AbortController();
-      const signal = poll && AbortSignal.any([poll.signal,AbortSignal.timeout(30000)]);
       const report = choice ? await api<Report>(path + '/convention/' + choice, {method:'POST'}) :
-        await api<Report>(path,signal ? {signal} : undefined);
+        await api<Report>(path);
       if (run !== generation) return;
       if (persist) {
         message.textContent = '프로젝트 연결을 저장하는 중…';
         await registry.persist(project,report.connection_ticket);
         if (run !== generation) return;
         saving = false;
-        watching = registry.watch(project);
         mcp.sync(projects);
       }
-      const archiveError = await syncArchive(project.id,report,signal);
+      const archiveError = await syncArchive(project.id,report);
       if (run !== generation) return;
       const now = Date.now();
       const time = new Date(now).toLocaleTimeString('ko-KR');
-      const same = automatic && previous?.id === project.id && JSON.stringify(report) === JSON.stringify(previous.report);
       const log = record(logs.get(project.id),report,project.names,now);
       logs.set(project.id,log);
       history.update(log);
-      if (!same || archiveError) {
-        archive.show(project.id,project.names,report.archive,archiveError);
-        diagnosis.show(report,project.names,archiveError);
-      } else diagnosis.refresh();
-      if (!automatic || previous?.report.connection_ticket!==report.connection_ticket)
-        registry.show(project,report.connection_ticket);
+      archive.show(project.id,project.names,report.archive,archiveError);
+      diagnosis.show(report,project.names,archiveError);
+      registry.show(project,report.connection_ticket);
       previous = {id:project.id, report, time};
       message.textContent = project.names.join(' + ') + ' · ' + time + '에 읽음';
-      if (!same) {
-        clearReport();
-        const apply=(next:string)=>void read(next);
-        if (report.documents?.length) {
-          const advanced=el('details','','hf-advanced');
-          const panels=el('div','','stack');
-          advanced.append(el('summary','고급 분석 · 워크플로우와 연결 근거'),panels);
-          const workspace=fileWorkspace(project,report,fileSession,locked=>{
-            editing=locked;
-            if (locked) cancelPoll();
-            busy(locked);
-            const settings=root.querySelector<HTMLElement>('.h-convention');
-            if (settings) settings.inert=locked;
-            advanced.inert=archiveRoot.inert=dashboardRoot.inert=byId('project-history').inert=locked;
-            schedule();
-          },()=>void read());
-          root.append(workspace.root,advanced);
-          if (report.partial) root.prepend(el('small','일부 분석 제한 · '+report.reasons.join(' / '),'h-alert'));
-          const cleanup=showReport(panels,project,report,apply,workspace);
-          const convention=panels.querySelector('.h-convention');
-          if (convention && (report.convention?.status!=='valid' ||
-              report.convention.roots?.some(binding=>binding.root===undefined))) root.prepend(convention);
-          dispose=()=>{workspace.dispose();cleanup?.();};
-        } else {
-          dispose=showReport(root,project,report,apply);
-        }
+      const apply=(next:string)=>void read(next);
+      if (report.documents?.length) {
+        const advanced=el('details','','hf-advanced');
+        const panels=el('div','','stack');
+        advanced.append(el('summary','고급 분석 · 워크플로우와 연결 근거'),panels);
+        const workspace=fileWorkspace(project,report,fileSession,locked=>{
+          editing=locked;
+          busy(locked);
+          const settings=root.querySelector<HTMLElement>('.h-convention');
+          if (settings) settings.inert=locked;
+          advanced.inert=archiveRoot.inert=dashboardRoot.inert=byId('project-history').inert=locked;
+        },()=>void read());
+        root.append(workspace.root,advanced);
+        if (report.partial) root.prepend(el('small','일부 분석 제한 · '+report.reasons.join(' / '),'h-alert'));
+        const cleanup=showReport(panels,project,report,apply,workspace);
+        const convention=panels.querySelector('.h-convention');
+        if (convention && (report.convention?.status!=='valid' ||
+            report.convention.roots?.some(binding=>binding.root===undefined))) root.prepend(convention);
+        dispose=()=>{workspace.dispose();cleanup?.();};
+      } else {
+        dispose=showReport(root,project,report,apply);
       }
     } catch (error) {
       if (run !== generation) return;
@@ -496,7 +445,7 @@ export function startHarness() {
       diagnosis.reset();
       clearReport();
       const log = logs.get(project.id);
-      if (log) history.update({...log,message:'읽기 실패 · 자동 확인 중지',held:true});
+      if (log) history.update({...log,message:'읽기 실패 · 비교 보류',held:true});
       if (error instanceof RequestError && ['PROJECT_UNAVAILABLE','PROJECT_BUSY'].includes(error.code) && previous) {
         root.append(el('p', '이전 분석 · ' + previous.time + ' 기준', 'h-alert'));
         const old = el('div', '', 'stack');
@@ -507,14 +456,11 @@ export function startHarness() {
       failure(message, error, () => load(project.id));
     } finally {
       if (run === generation) {
-        poll = undefined;
         archiveRoot.inert = false;
         dashboardRoot.inert = false;
         registrations.inert = false;
-        reading = false;
         saving = false;
         if (choice || persist) busy(false);
-        schedule();
       }
     }
   }
@@ -538,11 +484,10 @@ export function startHarness() {
       if (projects.some(p => p.id === preferred)) select.value = preferred!;
       controls.hidden = projects.length === 0;
       mcp.sync(projects);
-      watching = registry.watch(projects.find(p=>p.id===select.value));
       const persist = savePicked && !!result.data && chosen === select.value;
       if (!persist) busy(false);
       saving = persist;
-      await read(undefined,false,persist);
+      await read(undefined,persist);
     } catch (error) {
       if (run !== generation) return;
       saving = false;
@@ -578,10 +523,6 @@ export function startHarness() {
     }
   }
 
-  document.addEventListener('visibilitychange',()=>{
-    if (document.hidden) cancelPoll();
-    schedule();
-  });
   function clearPage() {
     generation++;
     saving = false;
@@ -613,10 +554,7 @@ export function startHarness() {
     const project = projects.find(p=>p.id===select.value);
     const action = project && registry.select(project);
     if (action) void load(select.value,action);
-    else {
-      watching = registry.watch(project);
-      void read();
-    }
+    else void read();
   };
   refresh.onclick = () => void read();
   pick.onclick = () => change('new');

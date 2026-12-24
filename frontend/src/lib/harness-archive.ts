@@ -12,16 +12,16 @@ export type ArchiveState = {
 type Saved = {state:ArchiveState; pair?:{time:number;report:Report}[]};
 const date = (value:number)=>new Date(value).toLocaleString('ko-KR',{hour12:false});
 
-function command(id:string, state:ArchiveState, action:string, range = '', signal?:AbortSignal) {
+function command(id:string, state:ArchiveState, action:string, range = '') {
   return api<Saved>('/harness/'+id+'/history/'+action+'/'+state.ticket+range,
-    {method:'POST',...(signal ? {signal} : {})});
+    {method:'POST'});
 }
 
-export async function syncArchive(id:string, report:Report, signal?:AbortSignal) {
+export async function syncArchive(id:string, report:Report) {
   const state = report.archive;
   if (state?.status !== 'ready' || !state.due) return '';
   try {
-    report.archive = (await command(id,state,'sync','',signal)).state;
+    report.archive = (await command(id,state,'sync')).state;
     return '';
   } catch (error) {
     if (error instanceof RequestError && [403,404].includes(error.status)) throw error;

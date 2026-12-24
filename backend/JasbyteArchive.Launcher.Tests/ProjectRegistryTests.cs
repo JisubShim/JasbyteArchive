@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using JasbyteArchive.Api;
 using JasbyteArchive.Api.Endpoints;
 using JasbyteArchive.Launcher;
@@ -94,11 +95,17 @@ public sealed partial class HarnessTests
                 cookies.Add(new Uri(url), new Cookie(cookie.Name, cookie.Value, cookie.Path));
                 return Login(cookies);
             }
+            var protection = new WindowsHarnessProtection();
+            var secret = Convert.FromHexString(cookie.Value);
+            var legacy = JsonNode.Parse(protection.Unprotect(File.ReadAllBytes(file), secret))!;
+            Assert.False(legacy["Entries"]![0]!.AsObject().ContainsKey("Watch"));
+            legacy["Entries"]![0]!["Watch"] = true;
+            File.WriteAllBytes(file, protection.Protect(JsonSerializer.SerializeToUtf8Bytes(legacy), secret));
             using var next = await Restart();
             var opened = await Post(next, registry + "open");
             var restored = Id(Assert.Single(opened.GetProperty("projects").EnumerateArray()));
             Assert.NotEqual(a, restored);
-            Assert.True(opened.GetProperty("entries")[0].GetProperty("watch").GetBoolean());
+            Assert.False(opened.GetProperty("entries")[0].TryGetProperty("watch", out _));
             var read = await next.GetFromJsonAsync<JsonElement>(route + "/" + restored, ct);
             Assert.Equal(1, read.GetProperty("convention").GetProperty("selected").GetInt32());
             Assert.DoesNotContain("unbound", read.ToString());

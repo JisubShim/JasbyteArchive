@@ -61,21 +61,15 @@ export function batchView(batch:Batch) {
   return pane;
 }
 
-export function historyPanel(root:HTMLElement, toggle:()=>void) {
-  const bar = el('div','','row between');
+export function historyPanel(root:HTMLElement) {
+  const bar = el('div','','row');
   const open = button('변경 이력',()=>{
     body.hidden = !body.hidden;
     open.setAttribute('aria-expanded',String(!body.hidden));
   });
   const state = el('span');
   state.setAttribute('aria-live','polite');
-  const watch = button('자동 확인 켜기',toggle);
-  const status = el('small');
-  const actions = el('div','','row');
-  actions.append(status,watch);
-  const info = el('div','','row');
-  info.append(open,state);
-  bar.append(info,actions);
+  bar.append(open,state);
   const body = el('div','','hh-body');
   const entries = el('div','','hh-entries');
   body.append(el('small','페이지 이력은 최근 변경 20회를 기억해요. 선언과 자동 근거를 따로 셉니다. 제외는 분석에서 더 이상 보이지 않는다는 뜻이에요.'),entries);
@@ -99,7 +93,7 @@ export function historyPanel(root:HTMLElement, toggle:()=>void) {
     open.textContent = '변경 이력 · '+shown.length+'회';
     entries.replaceChildren();
     if (!shown.length) {
-      entries.append(el('p',log.baseline ? '다시 읽거나 자동 확인을 켜면 다음 변경부터 표시해요.' :
+      entries.append(el('p',log.baseline ? '프로젝트를 변경한 뒤 다시 읽기를 누르면 차이를 표시해요.' :
         '분석이 완료되면 비교 기준을 설정해요.','muted'));
       return;
     }
@@ -118,13 +112,6 @@ export function historyPanel(root:HTMLElement, toggle:()=>void) {
     entries.append(timeline,content);
     choose(shown[0],timeline.querySelector('button')!);
   }
-  function watching(active:boolean,reading:boolean) {
-    status.textContent = active ? document.hidden ? '숨김 · 일시 정지' : reading ? '확인 중' : '1분마다 확인 중' : '1분 간격';
-    watch.textContent = active ? '자동 확인 끄기' : '자동 확인 켜기';
-    watch.disabled = reading && !active;
-    watch.setAttribute('aria-pressed',String(active));
-  }
   reset();
-  watching(false,false);
-  return {reset, update, watching};
+  return {reset, update};
 }

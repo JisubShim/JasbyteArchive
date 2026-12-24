@@ -123,7 +123,8 @@ internal sealed partial class ArchiveEndpoints
                     if (book.Entries.Any(p => p != old && p.Scope.Folders.Any(f =>
                         selected.Roots.Any(r => r.Identity == (f.Volume, f.File)))))
                         throw new ArchiveError(409, "REGISTRATION_DUPLICATE", "이미 등록된 폴더예요. 기존 등록에서 다시 연결하거나 등록을 삭제하세요.");
-                    updated = new(old?.Id ?? Guid.NewGuid(), scope, (flags & 1) != 0, (flags & 2) != 0);
+                    // Ignore the retired bit 2 when an older client saves a registration.
+                    updated = new(old?.Id ?? Guid.NewGuid(), scope, (flags & 1) != 0);
                     if (old == null) book.Entries.Add(updated);
                     else book.Entries[book.Entries.IndexOf(old)] = updated;
                     var remember = (flags & 4) != 0;
@@ -191,7 +192,7 @@ internal sealed partial class ArchiveEndpoints
                         projects = list.Select(p => p.Summary).ToArray(),
                         entries = book.Entries.Select(p => new
                         {
-                            p.Id, p.Auto, p.Watch, unavailable = list.Unavailable.Contains(p.Id),
+                            p.Id, p.Auto, unavailable = list.Unavailable.Contains(p.Id),
                             names = p.Scope.Folders.Select(f => Path.GetFileName(f.PathName)).ToArray()
                         }).ToArray()
                     }, Json);

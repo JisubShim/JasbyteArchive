@@ -152,5 +152,5 @@ export function dashboard(root:HTMLDetailsElement,compare:(a:number,b:number)=>v
     };
     refresh();
   }
-  return {show,reset,refresh:()=>refresh()};
+  return {show,reset};
 }

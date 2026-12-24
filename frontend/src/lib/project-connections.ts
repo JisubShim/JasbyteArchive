@@ -1,7 +1,7 @@
 import { api, button, el, failure, request, RequestError } from './api';
 
 export type Project = {id:string; names:string[]; registration?:string};
-type Entry = {id:string; names:string[]; auto:boolean; watch:boolean; unavailable:boolean};
+type Entry = {id:string; names:string[]; auto:boolean; unavailable:boolean};
 type Registry = {
   version:string; entries:Entry[]; projects:Project[]; remember:boolean; last?:string; focus?:string;
 };
@@ -71,7 +71,7 @@ export function connections(root:HTMLDetailsElement,run:(action:string,id?:strin
     failed.delete(project.id);
     if (!ticket) return;
     const entry = saved(project);
-    const flags = Number(entry?.auto ?? true) + 2*Number(entry?.watch ?? false) + 4*Number(data.remember);
+    const flags = Number(entry?.auto ?? true) + 4*Number(data.remember);
     const action = ['save',data.version,project.id,ticket,flags].join('/');
     try {
       const result = await fetchList(action);
@@ -130,19 +130,18 @@ export function connections(root:HTMLDetailsElement,run:(action:string,id?:strin
     if (project) {
       const form = el('div','','hp-form');
       const auto = option('새 세션에서 자동 연결',entry?.auto ?? true);
-      const watch = option('선택 시 1분 자동 확인',entry?.watch ?? false);
       const remember = option('마지막 등록 프로젝트 기억',data.remember);
       const save = button(entry?'등록 설정 저장':'프로젝트 등록 저장',()=>{
         if (!ticket) return;
-        const flags = Number(auto.box.checked)+2*Number(watch.box.checked)+4*Number(remember.box.checked);
+        const flags = Number(auto.box.checked)+4*Number(remember.box.checked);
         run(['save',data.version,project.id,ticket,flags].join('/'),project.id);
       },'primary');
       save.disabled = !ticket;
       if (entry && ticket && !changed) {
-        for (const item of [auto,watch,remember]) item.box.onchange = ()=>save.click();
+        for (const item of [auto,remember]) item.box.onchange = ()=>save.click();
       }
       const options = el('div','','row');
-      options.append(auto.label,watch.label,remember.label);
+      options.append(auto.label,remember.label);
       const header = el('div','','row between');
       header.append(el('strong',title(project)),save);
       form.append(header,options);
@@ -162,7 +161,7 @@ export function connections(root:HTMLDetailsElement,run:(action:string,id?:strin
         const info = el('div');
         const state = connected ? '연결됨' : item.unavailable ? '재연결 필요' : '연결 해제됨';
         info.append(el('strong',title(item)),el('small',[state,item.auto?'자동 연결':'수동 연결',
-          item.watch?'1분 자동 확인':'',item.id===data.last?'마지막 선택':''].filter(Boolean).join(' · '),'muted'));
+          item.id===data.last?'마지막 선택':''].filter(Boolean).join(' · '),'muted'));
         const actions = el('div','','row');
         if (!connected) actions.append(button('다시 연결',()=>run('restore/'+data.version+'/'+item.id)));
         actions.append(button('등록 삭제',()=>{
@@ -181,6 +180,5 @@ export function connections(root:HTMLDetailsElement,run:(action:string,id?:strin
     if (registry?.remember && saved(project) && project.registration!==registry.last)
       return 'last/'+registry.version+'/'+project.id;
   }
-  return {fetchList,apply,show,reset,select,persist,managed:(p:Project)=>!!saved(p)||pending.has(p.id),
-    watch:(project?:Project)=>saved(project)?.watch ?? false};
+  return {fetchList,apply,show,reset,select,persist,managed:(p:Project)=>!!saved(p)||pending.has(p.id)};
 }
